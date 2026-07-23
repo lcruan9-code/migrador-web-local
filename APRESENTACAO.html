@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<style>
+  @page { size: A4; margin: 11mm 12mm; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1f2a37; font-size: 10.5pt; line-height: 1.35; }
+  .brand { color: #0e63b3; }
+  .accent { color: #0ea5a5; }
+
+  header { background: linear-gradient(100deg,#0e3a5b,#0e63b3); color:#fff; border-radius:10px; padding:16px 20px; }
+  header h1 { font-size: 22pt; letter-spacing:.3px; }
+  header .tag { font-size: 11pt; opacity:.92; margin-top:3px; }
+
+  .ps { display:flex; gap:12px; margin:14px 0 4px; }
+  .ps .card { flex:1; border:1px solid #e3e8ef; border-radius:8px; padding:10px 12px; background:#f8fafc; }
+  .ps .lab { font-size:8.5pt; font-weight:700; text-transform:uppercase; letter-spacing:.6px; }
+  .ps .red { color:#b42318; } .ps .grn { color:#0e9f6e; }
+  .ps p { margin-top:3px; }
+
+  h2 { font-size: 11.5pt; color:#0e3a5b; margin:15px 0 7px; padding-bottom:4px; border-bottom:2px solid #e3e8ef; }
+
+  .nums { display:flex; gap:12px; }
+  .nums .n { flex:1; text-align:center; border:1px solid #e3e8ef; border-radius:10px; padding:10px 6px; }
+  .nums .big { font-size: 30pt; font-weight:800; color:#0ea5a5; line-height:1; }
+  .nums .cap { font-size:8.3pt; color:#52606d; margin-top:6px; }
+
+  .steps { display:flex; gap:10px; }
+  .steps .s { flex:1; }
+  .steps .circ { width:24px; height:24px; border-radius:50%; background:#0e63b3; color:#fff; font-weight:700;
+                 display:flex; align-items:center; justify-content:center; font-size:10pt; margin-bottom:5px; }
+  .steps .t { font-weight:700; font-size:9.5pt; }
+  .steps .d { font-size:8.7pt; color:#52606d; margin-top:2px; }
+
+  .why { display:grid; grid-template-columns:1fr 1fr; gap:8px 18px; }
+  .why .i { display:flex; gap:8px; align-items:flex-start; }
+  .why .mk { color:#0ea5a5; font-weight:800; font-size:11pt; line-height:1.1; }
+  .why b { color:#1f2a37; }
+  .why span { font-size:9pt; color:#52606d; }
+
+  .status { margin-top:6px; border-left:4px solid #0ea5a5; background:#f0fdfa; border-radius:0 8px 8px 0; padding:8px 12px; }
+  .status div { font-size:9.3pt; margin:2px 0; }
+  .ok { color:#0e9f6e; font-weight:700; } .next { color:#0e63b3; font-weight:700; }
+
+  footer { margin-top:14px; text-align:center; color:#8a97a6; font-size:8pt; border-top:1px solid #e3e8ef; padding-top:6px; }
+</style>
+</head>
+<body>
+
+  <header>
+    <h1>Migrador Web — LC Sistemas</h1>
+    <div class="tag">Migração automática de sistemas legados para o LC, direto pelo navegador.</div>
+  </header>
+
+  <div class="ps">
+    <div class="card"><div class="lab red">O problema</div>
+      <p>Trazer os dados do sistema antigo de cada cliente para o LC era manual, lento e sujeito a erro.</p></div>
+    <div class="card"><div class="lab grn">A solução</div>
+      <p>O cliente envia o backup do banco antigo pelo site. O Migrador lê, converte e devolve <b>tudo pronto para importar</b>.</p></div>
+  </div>
+
+  <h2>Em números</h2>
+  <div class="nums">
+    <div class="n"><div class="big">14</div><div class="cap">sistemas de origem suportados</div></div>
+    <div class="n"><div class="big">3</div><div class="cap">bancos lidos<br>(Firebird · PostgreSQL · SQL Server)</div></div>
+    <div class="n"><div class="big">2</div><div class="cap">migrações simultâneas (fila + ETA)</div></div>
+    <div class="n"><div class="big">1</div><div class="cap">arquivo final pronto p/ importar</div></div>
+  </div>
+
+  <h2>Como funciona — 4 passos</h2>
+  <div class="steps">
+    <div class="s"><div class="circ">1</div><div class="t">Envia</div><div class="d">Cliente escolhe o sistema e sobe o arquivo do banco antigo.</div></div>
+    <div class="s"><div class="circ">2</div><div class="t">Lê a origem</div><div class="d">O motor sobe o banco certo (Firebird / Postgres / SQL Server) automaticamente.</div></div>
+    <div class="s"><div class="circ">3</div><div class="t">Converte</div><div class="d">Tabela a tabela para o formato do LC: produtos, clientes, fornecedores, fiscal, financeiro.</div></div>
+    <div class="s"><div class="circ">4</div><div class="t">Entrega</div><div class="d">Gera o <b>.sql pronto</b>, com acompanhamento em tempo real e log completo.</div></div>
+  </div>
+
+  <h2>Por que é confiável</h2>
+  <div class="why">
+    <div class="i"><span class="mk">◆</span><div><b>Cada sistema tem seu tratamento</b> <span>— isolado; mexer em um não quebra os outros.</span></div></div>
+    <div class="i"><span class="mk">◆</span><div><b>À prova de dado sujo</b> <span>— um registro ruim não derruba a migração; tudo é registrado.</span></div></div>
+    <div class="i"><span class="mk">◆</span><div><b>Qualidade automatizada</b> <span>— validador pega erro de coluna antes de rodar + protocolo padrão para novos sistemas.</span></div></div>
+    <div class="i"><span class="mk">◆</span><div><b>Painel administrativo</b> <span>— métricas, histórico, logs e cancelamento.</span></div></div>
+  </div>
+
+  <h2>Status &amp; próximos passos</h2>
+  <div class="status">
+    <div><span class="ok">✓ Em operação</span> — motor v2.1, com 14 sistemas migrando.</div>
+    <div><span class="next">▸ Próximo</span> — publicar online (HTTPS, controle de acesso e exclusão automática / LGPD).</div>
+    <div><span class="next">▸ Próximo</span> — validação automática origem × destino (conferência por contagem de registros).</div>
+  </div>
+
+  <footer>LC Sistemas · Migrador Web · Migration Engine v2.1</footer>
+
+</body>
+</html>

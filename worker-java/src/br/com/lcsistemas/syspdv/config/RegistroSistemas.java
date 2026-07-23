@@ -1,0 +1,135 @@
+package br.com.lcsistemas.syspdv.config;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Registro central de metadados de ORIGEM por sistema.
+ *
+ * <p>Define, para cada {@code sistema} (chave enviada pelo portal), qual o tipo
+ * de banco de origem e — quando PostgreSQL — qual schema/banco usar no restore.
+ *
+ * <p>Sistemas não listados aqui são tratados como <b>Firebird</b> (default),
+ * garantindo que todo o fluxo existente continue idêntico.
+ *
+ * <p>Para adicionar um novo sistema Postgres: basta uma linha no bloco estático.
+ */
+public final class RegistroSistemas {
+
+    /** Metadados de origem de um sistema. */
+    public static final class Origem {
+        /** "firebird" (default), "postgres" ou "sqlserver". */
+        public final String tipo;
+        /** Schema das tabelas: Postgres ex "public"; SQL Server ex "dbo". */
+        public final String schema;
+        /** Banco a conectar após restore/attach. Postgres default "postgres"; SQL Server = nome do DB. */
+        public final String database;
+
+        public Origem(String tipo, String schema, String database) {
+            this.tipo     = tipo;
+            this.schema   = schema;
+            // Default "postgres" só faz sentido p/ Postgres; demais tipos passam o nome explícito.
+            this.database = (database == null || database.isEmpty())
+                ? ("postgres".equals(tipo) ? "postgres" : "")
+                : database;
+        }
+    }
+
+    private static final Origem FIREBIRD_DEFAULT = new Origem("firebird", "", "");
+
+    private static final Map<String, Origem> MAP = new HashMap<>();
+    static {
+        // ── Sistemas PostgreSQL ────────────────────────────────────────────────
+        // ARPA: tabelas ficam no schema "public" do banco "control" (confirmado
+        // via DDL do backup — CREATE TABLE sem qualificação = public).
+        MAP.put("arpa", new Origem("postgres", "public", "postgres"));
+        // GESTORES/BRAJAN: schema public do banco "gestores" (Postgres 12).
+        MAP.put("gestores", new Origem("postgres", "public", "postgres"));
+        // TRIDO: schema public (Postgres 9.4). Auto-peças; regime NORMAL; sem receber/pagar.
+        MAP.put("trido", new Origem("postgres", "public", "postgres"));
+        // LC WEB: schema public (Postgres 17). Produto via variação+tributação; pessoa cli/forn.
+        MAP.put("lcweb", new Origem("postgres", "public", "postgres"));
+        // YZIDRO: schema public (Postgres 13). Tributação por estado (es_codigo via UF da tela).
+        MAP.put("yzidro", new Origem("postgres", "public", "postgres"));
+        // LINK PRO: schema public (backup .backup). Produto/marca/grupo/subgrupo/unidade/
+        // fornecedor/cliente/cidade. Tributação por regime (CST tabela A/B). SEM receber/pagar
+        // (tabelas do .txt são planilhas EXCEL, não estão no backup — só a view vw_contas_pagar_receber).
+        MAP.put("linkpro", new Origem("postgres", "public", "postgres"));
+        // (novos sistemas Postgres entram aqui)
+
+        // ── Sistemas MySQL ─────────────────────────────────────────────────────
+        // DIGISAT: banco "digisat" (ex-dump MongoDB). Apenas REGISTRO de tipo aqui;
+        // a infra de engine/Gerenciador MySQL será feita em outra fase (Fase 2).
+        MAP.put("digisat", new Origem("mysql", "", "digisat"));
+
+        // ── Sistemas MySQL via dump .sql (mysqldump restaurado em container 5.7) ─
+        // STI3 POWER STOCK: dump .sql cria o schema "sti3database" (CREATE DATABASE +
+        // CREATE TABLE `sti3database`.`x`). Produto/Cliente/Fornecedor + Receber/Pagar +
+        // lookups (Categoria/Fabricante/Unidade/NCM/CEST) e tributação por regime.
+        // Isolado em br.com.lcsistemas.syspdv.sti3.
+        MAP.put("sti3", new Origem("mysqldump", "", "sti3database"));
+        // SUPERMARKET / Sam System: dump .sql (origem Access 97 exportado) cria o schema
+        // "supermarketdb". PRODUTO (mercadorias⋈mercadorias2)/CLIENTE (clientes⋈clientes2)/
+        // FORNECEDOR + lookups (Categoria por depart, Unidade por tipoun). Regime SIMPLES
+        // (CST tabela B). SEM NCM/CEST nem receber/pagar. Isolado em br...syspdv.supermarket.
+        MAP.put("supermarket", new Origem("mysqldump", "", "supermarketdb"));
+
+        // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
+        // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".
+        MAP.put("vrsystem", new Origem("sqlserver", "dbo", "vr_system"));
+        // SICNET: tabelas no schema "dbo" do banco restaurado "sicnet" (.bak).
+        MAP.put("sicnet", new Origem("sqlserver", "dbo", "sicnet"));
+        // BETTER DESKTOP: tabelas no schema "dbo" do banco restaurado "better" (.bak).
+        // Produto (cadastroprodutosbd+saldosbd)/cliente/fornecedor (pessoasbd) + lookups
+        // (categoria/fabricante/unidade/ncm/cest). Sem contas a receber/pagar. Tributação
+        // por NCM via NOVOGRUPOTRIB2 (produto sem CST). Isolado em br...syspdv.better.
+        MAP.put("better", new Origem("sqlserver", "dbo", "better"));
+        // HIPER: tabelas no schema "dbo" do banco restaurado "hiper" (.bak SQL Server 2025).
+        // Produto (produto+produto_variacao/grade, saldo_estoque)/cliente/fornecedor (entidade+
+        // pessoa_fisica/juridica) + lookups (categoria/fabricante/unidade/ncm/cest). Sem contas.
+        // Isolado em br...syspdv.hiper. ATENÇÃO: backup é v998 (2025) → precisa imagem 2025-latest.
+        MAP.put("hiper", new Origem("sqlserver", "dbo", "hiper"));
+        // ESYSTEM / AMAZON SYSTEM (AM GERENCIADOR): .MDF+.LDF (SQL Server 2025), schema dbo,
+        // banco anexado "esystem". Produto/cliente/fornecedor + lookups + receber (titulo).
+        // SEM contas a pagar (não está no MDF + pedido do cliente). Isolado em br...syspdv.esystem.
+        MAP.put("esystem", new Origem("sqlserver", "dbo", "esystem"));
+        // (novos sistemas SQL Server entram aqui)
+
+        // ── Importador genérico de EXCEL/planilha ──────────────────────────────
+        // Origem não é banco: o portal envia as linhas já normalizadas (JSON) como
+        // "arquivo"; o MigracaoEngine lê o JSON e injeta os registros no contexto.
+        MAP.put("excel", new Origem("excel", "", ""));
+
+        // ── Sistemas Firebird ──────────────────────────────────────────────────
+        // syspdv, gdoor, clipp, sgbr, hotline → default (não precisam de entrada).
+    }
+
+    private RegistroSistemas() {}
+
+    /** Retorna os metadados de origem do sistema; Firebird se não cadastrado. */
+    public static Origem origem(String sistema) {
+        if (sistema == null) return FIREBIRD_DEFAULT;
+        Origem o = MAP.get(sistema.trim().toLowerCase());
+        return o != null ? o : FIREBIRD_DEFAULT;
+    }
+
+    /** Atalho: true se o sistema usa PostgreSQL como origem. */
+    public static boolean isPostgres(String sistema) {
+        return "postgres".equals(origem(sistema).tipo);
+    }
+
+    /** Atalho: true se o sistema usa SQL Server como origem. */
+    public static boolean isSqlServer(String sistema) {
+        return "sqlserver".equals(origem(sistema).tipo);
+    }
+
+    /** Atalho: true se o sistema usa MySQL como origem. */
+    public static boolean isMysql(String sistema) {
+        return "mysql".equals(origem(sistema).tipo);
+    }
+
+    /** Atalho: true se o sistema é o importador de Excel (origem = planilha, não banco). */
+    public static boolean isExcel(String sistema) {
+        return "excel".equals(origem(sistema).tipo);
+    }
+}

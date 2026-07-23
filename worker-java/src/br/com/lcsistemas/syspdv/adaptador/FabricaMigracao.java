@@ -1,0 +1,304 @@
+package br.com.lcsistemas.syspdv.adaptador;
+
+import br.com.lcsistemas.syspdv.core.MigracaoContext;
+import br.com.lcsistemas.syspdv.engine.MigracaoEngine;
+import br.com.lcsistemas.syspdv.versao.VersaoFirebird;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.logging.Logger;
+
+/**
+ * Fábrica de estratégias de migração.
+ *
+ * <p>Recebe a {@link VersaoFirebird} detectada em runtime e retorna a lista
+ * ordenada de {@link AdaptadorMigracao} a ser tentada pelo {@link ExecutorMigracao}.
+ *
+ * <p>A lista é ordenada por <b>prioridade de confiança</b>: o primeiro adaptador
+ * é sempre o mais aderente à versão detectada. Se falhar, o executor tenta o próximo.
+ *
+ * <p><b>Design:</b> Para adicionar suporte a uma nova versão do Gdoor:
+ * <ol>
+ *   <li>Crie uma nova classe implementando {@link AdaptadorMigracao}.</li>
+ *   <li>Adicione um novo {@code case} no switch abaixo.</li>
+ *   <li>Nenhum outro arquivo precisa ser alterado.</li>
+ * </ol>
+ *
+ * Mapeamento atual:
+ * <pre>
+ *   sistema=hotline → [MigracaoHostHotline]
+ *   sistema=clipp   → [MigracaoClipp]
+ *   sistema=gdoor   → [MigracaoGdoor5]    (Firebird: ESTOQUE/FORNECEDOR/CLIENTE)
+ *   sistema=sgbr    → [MigracaoSgbr]      (Firebird: TESTOQUE/TFORNECEDOR/TCLIENTE/TRECEBER/TPAGAR)
+ *   demais/syspdv   → [MigracaoSyspdv]    (Firebird: tabela PRODUTO)
+ * </pre>
+ */
+public final class FabricaMigracao {
+
+    private static final Logger LOG = Logger.getLogger(FabricaMigracao.class.getName());
+
+    /** Classe utilitária — não instanciar. */
+    private FabricaMigracao() {}
+
+    /**
+     * Retorna a lista ordenada de adaptadores para a versão do Firebird detectada.
+     *
+     * @param versao      Versão detectada pelo {@link br.com.lcsistemas.syspdv.versao.DetectorFirebird}.
+     * @param ctx         Contexto com conexões e configuração já montados.
+     * @param listener    Listener de progresso para a UI (pode ser nulo).
+     * @param cancelCheck Supplier para verificar cancelamento.
+     * @return Lista imutável e ordenada de adaptadores.
+     */
+    public static List<AdaptadorMigracao> getMigradores(
+            VersaoFirebird versao,
+            MigracaoContext ctx,
+            MigracaoEngine.ProgressListener listener,
+            AdaptadorMigracao.CancelCheck cancelCheck) {
+
+        String sistema = ctx.getConfig().getSistema();
+        LOG.info("[FabricaMigracao] Montando estratégias para: " + versao + " | sistema=" + sistema);
+
+        // Roteia pelo sistema de origem configurado
+        if ("hotline".equalsIgnoreCase(sistema)) {
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.host_hotline.adaptador.MigracaoHostHotline(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("clipp".equals(sistema)) {
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.clipp.MigracaoClipp(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("clippro".equalsIgnoreCase(sistema)) {
+            // CLIP PRO / CLIPP STORE Firebird — sistema SEPARADO do clipp legado.
+            // Produto via ponte TB_EST_IDENTIFICADOR + contas a receber/pagar + lotes.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.clipppro.MigracaoClipPro(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("prodo".equalsIgnoreCase(sistema)) {
+            // PRODO Firebird — PRODUTO/GRUPO/MARCA/PESSOA(cli+forn)/CRECEBER/CPAGAR.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.prodo.MigracaoProdo(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("salepro".equalsIgnoreCase(sistema)) {
+            // SALEPRO Firebird — PRODUTO/GRUPO/PESSOA(cli+forn)/CPAGAR/CRECEBER. CST só SIMPLES; cidade por nome+UF.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.salepro.MigracaoSalepro(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("gdoor".equalsIgnoreCase(sistema)) {
+            // MigracaoGdoor5 tem CancelCheck própria — bridge via lambda
+            final AdaptadorMigracao.CancelCheck cc = cancelCheck;
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.gdoor.MigracaoGdoor5(ctx, listener, cc != null ? () -> cc.isCancelado() : null)
+            );
+        }
+
+        if ("sgbr".equalsIgnoreCase(sistema)) {
+            // SGBR Firebird: tabelas com prefixo T (TESTOQUE, TFORNECEDOR, TCLIENTE, TRECEBER, TPAGAR)
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sgbr.MigracaoSgbr(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("conectpdv".equalsIgnoreCase(sistema)) {
+            // CONECT PDV Firebird: CADASTRODESCRICAO/FORNECEDOR/SETORES/FABRICANTES/CLIENTE/CONTA.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.conectpdv.MigracaoConectPdv(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("gfil".equalsIgnoreCase(sistema)) {
+            // GFIL Firebird 4 (ODS 13). Banco LIBERADO (BD_BloqueadoParaGFIL.fdb) via ferramenta
+            // oficial — sem senha do GFIL. PRODUTOS/MARCAS/CATEGORIAS/PRECOS/ESTOQUE/GRUPOS_TRIBUTACAO
+            // + CLIENTES/FORNECEDORES + CONTASRECEBER/CONTASPAGAR. Tributação via NOVOGRUPOTRIB2.
+            // Sistema ISOLADO em pacote próprio br.com.lcsistemas.syspdv.gfil.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.gfil.MigracaoGfil(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("sief".equalsIgnoreCase(sistema)) {
+            // SIEF Firebird 3.0 (ODS 12). PRODUTOS/FORNECEDORES/CLIENTES + NCM/UNIDADE/CATEGORIA/
+            // SUBCATEGORIA derivados de PRODUTOS; estoque por ESTOQUES.REFERENCIA, código de barras
+            // por CODIGOS_BARRAS.REFERENCIA. CST 40 → '300' (tabela B), id_cfop=289. SEM contas
+            // a receber/pagar. Sistema ISOLADO em pacote próprio br.com.lcsistemas.syspdv.sief.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sief.MigracaoSief(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("athenas".equalsIgnoreCase(sistema)) {
+            // ATHENAS - WHITELABEL Firebird 2.5 (ODS 11.2). Tabelas cXXXXXX (C000025 PRODUTO,
+            // C000017 GRUPO, C000018 SUBGRUPO, C000009 FORNECEDOR, C000007 CLIENTE,
+            // C000049 RECEBER, C000046 PAGAR, C000100 ESTOQUE). Origem somente-leitura; FKs
+            // resolvidas em memória. Sistema ISOLADO em pacote próprio br.com.lcsistemas.syspdv.athenas.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.athenas.MigracaoAthenas(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("arpa".equalsIgnoreCase(sistema)) {
+            // ARPA PostgreSQL: tabelas no schema public (produtos, clientes, fornecedores,
+            // parcelas, apagar, ...) — instância PG preparada em Docker pelo MigracaoEngine.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.arpa.MigracaoArpa(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("digisat".equalsIgnoreCase(sistema)) {
+            // DIGISAT MySQL (banco digisat, ex-dump MongoDB) — PRODUTO/CLIENTE/FORNECEDOR
+            // + tributos (NCM/CEST/CSOSN/CFOP/PIS/COFINS/IPI). UF=PA, Simples Nacional (CSOSN).
+            // Sem contas a receber/pagar. Sistema ISOLADO em pacote próprio
+            // br.com.lcsistemas.syspdv.digisat. (infra de ingestão MySQL = Fase 2)
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.digisat.MigracaoDigisat(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("sti3".equalsIgnoreCase(sistema)) {
+            // STI3 POWER STOCK — origem MySQL via dump .sql (schema sti3database) restaurado
+            // em container 5.7. PRODUTO (estoque+produtos)/FORNECEDOR/CLIENTE + RECEBER + PAGAR
+            // + lookups (CATEGORIA/FABRICANTE/UNIDADE/NCM/CEST). Tributação por regime
+            // (SIMPLES→CST tabela B; NORMAL→CST tabela A). Isolado em br.com.lcsistemas.syspdv.sti3.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sti3.MigracaoSti3(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("supermarket".equalsIgnoreCase(sistema)) {
+            // SUPERMARKET / Sam System — origem MySQL via dump .sql (schema supermarketdb)
+            // restaurado em container 5.7. Dump gerado do Access 97. PRODUTO (mercadorias+
+            // mercadorias2)/FORNECEDOR/CLIENTE (clientes+clientes2) + lookups (CATEGORIA por
+            // depart/UNIDADE por tipoun). Regime SIMPLES (CST tabela B). SEM NCM/CEST nem
+            // receber/pagar. Isolado em br.com.lcsistemas.syspdv.supermarket.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.supermarket.MigracaoSupermarket(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("gestores".equalsIgnoreCase(sistema)) {
+            // GESTORES/BRAJAN PostgreSQL (schema public) — sem contas a pagar, sem CST.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.gestores.MigracaoGestores(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("lcweb".equalsIgnoreCase(sistema)) {
+            // LC WEB PostgreSQL 17 (schema public) — produto via variação+tributação; pessoa cli/forn.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.lcweb.MigracaoLcWeb(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("yzidro".equalsIgnoreCase(sistema)) {
+            // YZIDRO PostgreSQL 13 (schema public) — tributação por estado (es_codigo via UF da tela).
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.yzidro.MigracaoYzidro(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("linkpro".equalsIgnoreCase(sistema)) {
+            // LINK PRO PostgreSQL (schema public) — PRODUTO/FORNECEDOR/CLIENTE + lookups
+            // (NCM/CEST/CATEGORIA/SUBCATEGORIA/UNIDADE/FABRICANTE) + tributação por regime.
+            // SEM contas a receber/pagar (planilhas EXCEL, fora do backup). Isolado em pacote
+            // próprio br.com.lcsistemas.syspdv.linkpro.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.linkpro.MigracaoLinkPro(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("vrsystem".equalsIgnoreCase(sistema)) {
+            // E-Trade / VR System SQL Server (schema dbo) — sem contas a pagar.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.vrsystem.MigracaoVrSystem(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("sicnet".equalsIgnoreCase(sistema)) {
+            // SICNET SQL Server (schema dbo) — PRODUTO/FORNECEDOR/CLIENTE + RECEBER + PAGAR.
+            // Tributação por regime (SIMPLES→CST tabela B; NORMAL→CST tabela A). Isolado em
+            // pacote próprio br.com.lcsistemas.syspdv.sicnet.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sicnet.MigracaoSicnet(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("better".equalsIgnoreCase(sistema)) {
+            // BETTER DESKTOP SQL Server (.BAK, schema dbo) — PRODUTO (cadastroprodutosbd+
+            // saldosbd)/FORNECEDOR/CLIENTE (pessoasbd) + lookups (CATEGORIA/FABRICANTE/
+            // UNIDADE/NCM/CEST). Sem contas a receber/pagar; tributação por NCM via
+            // NOVOGRUPOTRIB2. Isolado em pacote próprio br.com.lcsistemas.syspdv.better.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.better.MigracaoBetter(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("esystem".equalsIgnoreCase(sistema)) {
+            // ESYSTEM / AMAZON SYSTEM (AM GERENCIADOR) SQL Server (.MDF+.LDF, schema dbo) —
+            // PRODUTO (produto+barra+movest)/FORNECEDOR/CLIENTE + lookups (UNIDADE/CATEGORIA/
+            // FABRICANTE/NCM/CEST/CST) + RECEBER (titulo em aberto). Tributação por regime.
+            // SEM contas a pagar. Cidade por IBGE. Isolado em br.com.lcsistemas.syspdv.esystem.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.esystem.MigracaoEsystem(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("hiper".equalsIgnoreCase(sistema)) {
+            // HIPER SQL Server (.BAK 2025, schema dbo) — PRODUTO (produto+produto_variacao/grade +
+            // saldo_estoque)/FORNECEDOR/CLIENTE (entidade+pessoa_fisica/juridica) + lookups
+            // (CATEGORIA/FABRICANTE/UNIDADE/NCM/CEST). Sem contas a receber/pagar. Cidade por IBGE.
+            // Isolado em pacote próprio br.com.lcsistemas.syspdv.hiper.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.hiper.MigracaoHiper(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("acmil".equalsIgnoreCase(sistema)) {
+            // ACMIL Firebird 2.5 (ODS 11, Cp1252) — empresa única (CODEMP=1), soft-delete EXCLUIDO='*'.
+            // PRODUTO (TB_PRODUTO + TB_UNIDADE/TB_SUBGRUPO/TB_GRUPO/TB_NCM/TB_CEST/TB_FABRICANTE +
+            // TB_PRODUTOEAN + TB_PRODUTO_FORNECEDOR)/FORNECEDOR/CLIENTE (endereço por IBGE via
+            // TB_CIDADE/TB_BAIRRO). Sem contas a receber/pagar. Tributação via GrupoTributacaoStep.
+            // Isolado em pacote próprio br.com.lcsistemas.syspdv.acmil.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.acmil.MigracaoAcmil(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("trido".equalsIgnoreCase(sistema)) {
+            // TRIDO PostgreSQL (schema public) — auto-peças; CST por classesimpostos; sem receber/pagar.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.trido.MigracaoTrido(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("excel".equalsIgnoreCase(sistema)) {
+            // IMPORTADOR GENÉRICO DE EXCEL — origem = planilha (JSON normalizado do portal),
+            // não banco. Só PRODUTOS (+ lookups NCM/CEST/CATEGORIA/UNIDADE/FABRICANTE +
+            // tributação por regime). Isolado em br.com.lcsistemas.syspdv.excel.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.excel.MigracaoExcel(ctx, listener, cancelCheck)
+            );
+        }
+
+        // Fallback: SYSPDV e demais sistemas Firebird
+        switch (versao) {
+            case FB25:
+            case FB30:
+            case FB40:
+            case FB50:
+            case DESCONHECIDA:
+            default:
+                return Arrays.<AdaptadorMigracao>asList(
+                    new MigracaoSyspdv(ctx, listener, cancelCheck)
+                );
+        }
+    }
+}

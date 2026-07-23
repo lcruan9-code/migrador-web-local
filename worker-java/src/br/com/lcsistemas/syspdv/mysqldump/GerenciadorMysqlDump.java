@@ -1,0 +1,324 @@
+package br.com.lcsistemas.syspdv.mysqldump;
+
+import br.com.lcsistemas.syspdv.config.MigracaoConfig;
+import br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird.LogCallback;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.net.ServerSocket;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
+
+/**
+ * Gerencia o ciclo de vida de uma instância efêmera de <b>MySQL 5.7</b> em Docker,
+ * usada para restaurar um <b>dump {@code .sql}</b> (mysqldump) e servir os steps de
+ * migração que leem do banco restaurado.
+ *
+ * <p>É o equivalente "dump .sql" do {@link br.com.lcsistemas.syspdv.digisat.GerenciadorDigisat}
+ * (que importa um dump MongoDB): sobe um container {@code mysql:5.7}, espera o servidor
+ * aceitar conexões JDBC (SEM database — o dump ainda não criou o schema), roda
+ * {@code mysql -uroot -p<senha>} com o {@code .sql} inteiro no stdin e ajusta
+ * {@code config.mysqlOrigemPorta}. Destruído ao final.
+ *
+ * <p><b>Caso STI3 Power Stock:</b> o próprio dump contém {@code CREATE DATABASE sti3database}
+ * e {@code CREATE TABLE `sti3database`.`x`}, logo NÃO passamos {@code MYSQL_DATABASE}. A
+ * imagem 5.7 casa com o dump (charset latin1 preservado pelos CHARSET por tabela).
+ *
+ * <p><b>Instância por job</b> (não estático): cada migração cria seu próprio gerenciador
+ * com nome de container único, permitindo jobs concorrentes sem conflito de porta.
+ *
+ * <p>Fluxo:
+ * <pre>
+ *   GerenciadorMysqlDump gd = new GerenciadorMysqlDump(null);
+ *   gd.prepararInstancia(config, sqlFile, log);  // sobe + restaura + seta config.mysqlOrigemPorta
+ *   // ... engine conecta via JDBC (database=sti3database) e lê ...
+ *   gd.encerrar(log);                             // docker rm -f
+ * </pre>
+ */
+public class GerenciadorMysqlDump {
+
+    private static final Logger LOG = Logger.getLogger(GerenciadorMysqlDump.class.getName());
+
+    /** Mesmo label dos demais gerenciadores — usado p/ limpeza de órfãos. */
+    public static final String LABEL = "migrador-job";
+
+    private static final String IMAGEM = "mysql:5.7";
+
+    // Timeouts (segundos)
+    private static final long TIMEOUT_RUN     = 600;    // inclui pull da imagem na 1ª vez
+    private static final long TIMEOUT_CURTO   = 30;
+    private static final long TIMEOUT_RESTORE = 1200;   // dump grande (74 MB) no stdin
+
+    // Espera de readiness via JDBC
+    private static final long READY_TIMEOUT_MS = 120_000;
+    private static final long READY_SLEEP_MS   = 2_000;
+
+    private final String  containerName;
+    private volatile boolean iniciado = false;
+
+    /**
+     * @param jobId identificador opcional para rastreabilidade; se nulo, gera um único.
+     */
+    public GerenciadorMysqlDump(String jobId) {
+        String base = (jobId != null && !jobId.trim().isEmpty())
+            ? jobId.trim().replaceAll("[^A-Za-z0-9_-]", "")
+            : Long.toHexString(System.nanoTime());
+        if (base.length() > 16) base = base.substring(0, 16);
+        this.containerName = "migrador-mysqldump-" + base;
+    }
+
+    public String getContainerName() { return containerName; }
+
+    // =========================================================================
+    //  API pública
+    // =========================================================================
+
+    /** Verifica se o Docker está disponível e respondendo. */
+    public static boolean dockerDisponivel(LogCallback log) {
+        try {
+            DockerResult r = exec(log, false, TIMEOUT_CURTO, null, "docker", "version", "--format", "{{.Server.Version}}");
+            if (r.exit == 0) {
+                if (log != null) log.log("[MysqlDump] Docker disponível (server " + r.out.trim() + ").");
+                return true;
+            }
+            if (log != null) log.log("[MysqlDump] Docker não respondeu (exit " + r.exit + ").");
+            return false;
+        } catch (Exception e) {
+            if (log != null) log.log("[MysqlDump] Docker não encontrado: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Remove containers órfãos de jobs anteriores que crasharam (mesmo label).
+     * Deve ser chamado no startup do worker.
+     */
+    public static void limparOrfaos(LogCallback log) {
+        try {
+            DockerResult ls = exec(log, false, TIMEOUT_CURTO, null,
+                "docker", "ps", "-aq", "--filter", "label=" + LABEL);
+            String ids = ls.out.trim();
+            if (ids.isEmpty()) return;
+            List<String> args = new ArrayList<>();
+            args.add("docker"); args.add("rm"); args.add("-f");
+            for (String id : ids.split("\\r?\\n")) {
+                if (!id.trim().isEmpty()) args.add(id.trim());
+            }
+            exec(log, false, TIMEOUT_CURTO, null, args.toArray(new String[0]));
+            if (log != null) log.log("[MysqlDump] Containers órfãos removidos.");
+        } catch (Exception e) {
+            LOG.warning("[GerenciadorMysqlDump] limparOrfaos: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Sobe o container MySQL 5.7, restaura o dump {@code .sql} e ajusta
+     * {@code config.mysqlOrigemPorta}/{@code mysqlOrigemHost}.
+     *
+     * @return {@code true} se a instância ficou pronta para conexão.
+     */
+    public boolean prepararInstancia(MigracaoConfig config, File sqlFile, java.util.function.Consumer<String> logSink) {
+        final LogCallback log = (logSink != null) ? logSink::accept : msg -> {};
+
+        if (!dockerDisponivel(log)) {
+            log.log("[MysqlDump] ❌ Docker é obrigatório para restaurar o dump .sql. "
+                + "Instale o Docker Desktop (Windows) ou docker engine (Linux).");
+            return false;
+        }
+
+        if (sqlFile == null || !sqlFile.isFile()) {
+            log.log("[MysqlDump] ❌ Arquivo .sql não encontrado: " + sqlFile);
+            return false;
+        }
+
+        // 1. docker run -d com retry de porta (Windows/WinNAT pode reservar faixas)
+        int porta = -1;
+        for (int tentativa = 1; tentativa <= 8 && porta < 0; tentativa++) {
+            int p = portaLivre();
+            if (p <= 0) continue;
+            // Limpa qualquer resíduo da tentativa anterior com este nome
+            exec(log, false, TIMEOUT_CURTO, null, "docker", "rm", "-f", containerName);
+            log.log("[MysqlDump] Subindo container " + containerName + " (porta " + p
+                + ") — pode levar minutos no 1º uso (download da imagem)...");
+            // Cria o schema no init (MYSQL_DATABASE) para que os INSERTs NÃO-qualificados
+            // do dump (MySQL-Front não emite USE) tenham um database default. O
+            // CREATE DATABASE IF NOT EXISTS do próprio dump vira no-op (idempotente).
+            DockerResult run = exec(log, true, TIMEOUT_RUN, null,
+                "docker", "run", "-d",
+                "--name", containerName,
+                "--label", LABEL + "=" + containerName,
+                "-e", "MYSQL_ROOT_PASSWORD=" + config.getMysqlOrigemSenha(),
+                "-e", "MYSQL_DATABASE=" + config.getMysqlOrigemDatabase(),
+                "-p", "127.0.0.1:" + p + ":3306",
+                IMAGEM,
+                // sql_mode não-estrito NO SERVIDOR (arg do mysqld, sem shell/aspas): tolera
+                // truncamento em vez de abortar (ERROR 1406/1366) — evita o inferno de aspas
+                // de um --init-command dentro do sh -c.
+                "--sql-mode=NO_ENGINE_SUBSTITUTION");
+            if (run.exit == 0) { porta = p; break; }
+            String o = (run.out == null ? "" : run.out.toLowerCase());
+            boolean erroPorta = o.contains("ports are not available")
+                             || o.contains("bind") || o.contains("address already in use")
+                             || o.contains("permission");
+            if (erroPorta) {
+                log.log("[MysqlDump] Porta " + p + " indisponível (WinNAT?) — tentando outra...");
+                continue;
+            }
+            log.log("[MysqlDump] ❌ Falha ao subir container: " + run.out.trim());
+            return false;   // erro não relacionado a porta — aborta
+        }
+        if (porta < 0) {
+            log.log("[MysqlDump] ❌ Não foi possível alocar porta para o container após várias tentativas.");
+            exec(log, false, TIMEOUT_CURTO, null, "docker", "rm", "-f", containerName);
+            return false;
+        }
+        iniciado = true; // container existe — precisa de teardown mesmo se etapas seguintes falharem
+
+        // Ajusta a porta/host na config para que buildUrlMysqlOrigem aponte ao container
+        config.setMysqlOrigemPorta(porta);
+        config.setMysqlOrigemHost("localhost");
+
+        // 2. Esperar o servidor aceitar conexões JDBC (SEM database — sti3database ainda não existe)
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException e) {
+            try { Class.forName("com.mysql.jdbc.Driver"); } catch (ClassNotFoundException ignored) {}
+        }
+
+        if (!esperarPronto(config, log)) {
+            log.log("[MysqlDump] ❌ Servidor MySQL não ficou pronto a tempo.");
+            return false;
+        }
+
+        // 3. Restaurar o dump .sql via stdin do cliente mysql dentro do container
+        log.log("[MysqlDump] Restaurando dump .sql (" + (sqlFile.length() / 1_048_576) + " MB) — pode levar minutos...");
+        // Restauração robusta para dumps MySQL-Front (sem SET NAMES):
+        //  - database default (positional) para os INSERTs NÃO-qualificados do dump;
+        //  - --default-character-set=utf8mb4: o dump é majoritariamente utf8; sem isso o
+        //    cliente 5.7 assume latin1 e lê os bytes utf8 inflados → "Data too long";
+        //  - SET sql_mode='' (init-command): desliga o strict mode do 5.7 (STRICT_TRANS_TABLES),
+        //    tolerando truncamento de valores residuais em vez de abortar (ERROR 1406/1366).
+        // Prepend SET FOREIGN_KEY_CHECKS=0 ao stream: o dump MySQL-Front cria tabelas em
+        // ordem alfabética, então FKs referenciam tabelas ainda não criadas (ERROR 1215).
+        // Como só LEMOS os dados, desligar as checagens de FK/unique resolve a ordem sem
+        // precisar de --init-command (que quebra por aspas dentro do sh -c). `cat` injeta o
+        // dump (stdin do redirectInput) logo após os SETs, tudo canalizado para o mysql.
+        // O `sed '1s/^\xef\xbb\xbf//'` remove o BOM UTF-8 da 1ª linha do dump: como o
+        // prepend do echo tira o BOM da 1ª posição do stream, o cliente mysql não o
+        // descarta mais e quebraria (ERROR 1064 near 'ï»¿ ... CREATE DATABASE').
+        DockerResult rest = exec(log, true, TIMEOUT_RESTORE, sqlFile,
+            "docker", "exec", "-i", containerName,
+            "sh", "-c", "{ echo 'SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0;'; sed '1s/^\\xef\\xbb\\xbf//'; } | "
+                + "mysql --force -uroot -p" + config.getMysqlOrigemSenha()
+                + " --default-character-set=utf8mb4 "
+                + config.getMysqlOrigemDatabase());
+        if (rest.exit != 0) {
+            log.log("[MysqlDump] ❌ Restauração falhou (exit " + rest.exit + "): " + abbrev(rest.out));
+            return false;
+        }
+        log.log("[MysqlDump] ✅ Dump restaurado com sucesso.");
+        log.log("[MysqlDump] Instância pronta: " + config.buildUrlMysqlOrigem());
+        return true;
+    }
+
+    /** Para e remove o container desta instância (se foi iniciado por este gerenciador). */
+    public void encerrar(LogCallback log) {
+        if (!iniciado) return;
+        try {
+            exec(log, false, TIMEOUT_CURTO, null, "docker", "rm", "-f", containerName);
+            if (log != null) log.log("[MysqlDump] Container " + containerName + " removido.");
+        } catch (Exception e) {
+            LOG.warning("[GerenciadorMysqlDump] encerrar: " + e.getMessage());
+        } finally {
+            iniciado = false;
+        }
+    }
+
+    // =========================================================================
+    //  Internos
+    // =========================================================================
+
+    /**
+     * Tenta abrir uma conexão JDBC ao servidor SEM database (usa "mysql") até aceitar.
+     * NÃO usa sti3database no readiness — o dump ainda não o criou.
+     */
+    private boolean esperarPronto(MigracaoConfig config, LogCallback log) {
+        long fim = System.currentTimeMillis() + READY_TIMEOUT_MS;
+        int tentativa = 0;
+        String url = "jdbc:mysql://" + config.getMysqlOrigemHost() + ":" + config.getMysqlOrigemPorta()
+            + "/mysql?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+        while (System.currentTimeMillis() < fim) {
+            tentativa++;
+            try (Connection c = DriverManager.getConnection(url,
+                    config.getMysqlOrigemUsuario(), config.getMysqlOrigemSenha())) {
+                log.log("[MysqlDump] Servidor MySQL pronto (tentativa " + tentativa + ").");
+                return true;
+            } catch (Exception ignored) {
+                dormir(READY_SLEEP_MS);
+            }
+        }
+        return false;
+    }
+
+    private static int portaLivre() {
+        try (ServerSocket s = new ServerSocket(0)) {
+            return s.getLocalPort();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static void dormir(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    private static String abbrev(String s) {
+        if (s == null) return "";
+        return s.length() > 1500 ? s.substring(0, 1000) + "\n...\n" + s.substring(s.length() - 400) : s.trim();
+    }
+
+    /** Resultado de um comando externo. */
+    private static final class DockerResult {
+        final int exit;
+        final String out;
+        DockerResult(int exit, String out) { this.exit = exit; this.out = out; }
+    }
+
+    /**
+     * Executa um comando externo (docker/...), captura stdout+stderr e aguarda
+     * até {@code timeoutSec}. Se {@code streamToLog}, ecoa cada linha no log.
+     * Se {@code stdinFile} != null, redireciona o arquivo para o stdin do processo
+     * (usado para restaurar o dump .sql via {@code mysql} no container).
+     * Nunca lança: falhas viram {@code DockerResult} com exit -1.
+     */
+    private static DockerResult exec(LogCallback log, boolean streamToLog, long timeoutSec,
+                                     File stdinFile, String... args) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder(args);
+            pb.redirectErrorStream(true);
+            if (stdinFile != null) pb.redirectInput(stdinFile);
+            Process p = pb.start();
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    sb.append(line).append('\n');
+                    if (streamToLog && log != null) log.log("    " + line);
+                }
+            }
+            boolean done = p.waitFor(timeoutSec, TimeUnit.SECONDS);
+            if (!done) {
+                p.destroyForcibly();
+                return new DockerResult(-1, sb.toString() + "\n[timeout após " + timeoutSec + "s]");
+            }
+            return new DockerResult(p.exitValue(), sb.toString());
+        } catch (Exception e) {
+            return new DockerResult(-1, "exec falhou: " + e.getMessage());
+        }
+    }
+}

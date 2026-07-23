@@ -1,0 +1,225 @@
+package br.com.lcsistemas.syspdv.excel.step;
+
+import br.com.lcsistemas.syspdv.step.*;
+
+import br.com.lcsistemas.syspdv.core.MigracaoContext;
+import br.com.lcsistemas.syspdv.core.MigracaoException;
+import br.com.lcsistemas.syspdv.excel.ExcelValores;
+
+import java.sql.*;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * EXCEL (registros normalizados) → lc_sistemas.produto
+ *
+ * <p>Uma linha da planilha = um produto. Resolve FKs pelos mapas montados pelos
+ * steps anteriores:
+ * <ul>
+ *   <li>ncm/cest por código (mapaNcmExcel/mapaCestExcel);</li>
+ *   <li>categoria/unidade/fabricante por nome UPPER (mapaCategoriaExcel/
+ *       mapaUnidadeExcel/mapaFabricanteExcel); unidade default "UN";</li>
+ *   <li>CST por REGIME (mapaCstA/B) — coluna "cst" opcional; se vazia, usa o
+ *       padrão do regime (SIMPLES→'102' tabela B; NORMAL→'00' tabela A);</li>
+ *   <li>CFOP = id_cst do DESTINO 9|22 → 355, senão 289.</li>
+ * </ul>
+ * Não há fornecedor nem subcategoria (fora do escopo v1) → NULL.
+ */
+@SuppressWarnings("unchecked")
+public class ExcelProdutoStep extends StepBase {
+
+    @Override public String getNome() { return "ProdutoStep"; }
+
+    private static final int CFOP_VENDA = 289;
+    private static final int CFOP_ST    = 355;
+
+    @Override
+    public void execute(MigracaoContext ctx) throws MigracaoException {
+        Connection my = ctx.getDestinoConn();
+        List<Map<String, String>> regs = ctx.get("excelRegistros");
+        if (regs == null) regs = Collections.emptyList();
+
+        exec(my, "DELETE FROM lc_sistemas.produto");
+        execIgnore(my, "ALTER TABLE lc_sistemas.produto AUTO_INCREMENT = 100000", "reset AI produto");
+
+        boolean simples = "SIMPLES".equalsIgnoreCase(ctx.getConfig().getRegimeTributario());
+
+        Map<String, Integer> mNcm  = mapaStr(ctx, "mapaNcmExcel");
+        Map<String, Integer> mCest = mapaStr(ctx, "mapaCestExcel");
+        Map<String, Integer> mCat  = mapaStr(ctx, "mapaCategoriaExcel");
+        Map<String, Integer> mUnid = mapaStr(ctx, "mapaUnidadeExcel");
+        Map<String, Integer> mFab  = mapaStr(ctx, "mapaFabricanteExcel");
+        Map<String, Integer> mCstA = mapaStr(ctx, "mapaCstA");
+        Map<String, Integer> mCstB = mapaStr(ctx, "mapaCstB");
+
+        int ins = 0, err = 0, ign = 0;
+        PreparedStatement pst = null;
+        try {
+            pst = my.prepareStatement(
+                "INSERT INTO lc_sistemas.produto(" +
+                "pode_lerpeso, pode_balanca, pode_fracionado, codigo, codigo_barras, referencia, " +
+                "nome, estoque, trib_icmsaliqsaida, preco_custo, preco_venda, descricao, " +
+                "estoque_minimo, id_ncm, id_subcategoria, id_categoria, id_unidade, id_fabricante, " +
+                "id_fornecedor, id_cest, id_cst, id_cfop, id_empresa, ativo, " +
+                "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
+                "preco_venda2, preco_venda3, qtd_minimapv2, qtd_minimapv3, observacoes) " +
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?)");
+
+            for (Map<String, String> r : regs) {
+                String nome = ExcelValores.campo(r, "nome");
+                if (nome.isEmpty()) { ign++; continue; }
+                String codigo = ExcelValores.campo(r, "codigo");   // código interno do outro sistema → produto.codigo
+
+                // Código de barras: a coluna pode trazer 1-2 (ou mais) códigos juntos em qualquer
+                // separador e/ou códigos com dígitos demais. Extrai os VÁLIDOS (GTIN 8/12/13/14):
+                // o último vira codigo_barras; o outro vira referência (se vazia). O valor ORIGINAL
+                // completo é preservado em observacoes sempre que houver tratamento.
+                String barrasRaw = ExcelValores.campo(r, "codigo_barras");
+                java.util.List<String> validas = ExcelValores.codigosBarrasValidos(barrasRaw);
+                String codBarras = validas.isEmpty() ? "" : validas.get(validas.size() - 1);
+                String refDeBarras = "";
+                for (String v : validas) { if (!v.equals(codBarras)) { refDeBarras = v; break; } }
+                String referencia = ExcelValores.campo(r, "referencia");
+                if (referencia.isEmpty() && !refDeBarras.isEmpty()) referencia = refDeBarras;
+                String obsBarras = "";
+                if (!barrasRaw.trim().isEmpty()
+                        && (validas.size() > 1 || !ExcelValores.digits(barrasRaw).equals(codBarras))) {
+                    obsBarras = "COD. BARRAS ORIGINAL: " + barrasRaw.trim();
+                }
+                String descricao  = ExcelValores.campo(r, "descricao");
+                double precoCusto = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "preco_custo")));
+                double precoVenda = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "preco_venda")));
+                double estoque    = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque")));
+
+                String codNcm  = ExcelValores.digits(ExcelValores.campo(r, "ncm"));
+                String codCest = ExcelValores.digits(ExcelValores.campo(r, "cest"));
+                String sitCst  = ExcelValores.campo(r, "cst");
+                String pisCst  = ExcelValores.campo(r, "pis");
+                double pisAliq = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "pis_aliquota")));
+                String cofCst  = ExcelValores.campo(r, "cofins");
+                double cofAliq = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "cofins_aliquota")));
+                String catTxt  = ExcelValores.campo(r, "categoria").toUpperCase();
+                String fabTxt  = ExcelValores.campo(r, "fabricante").toUpperCase();
+                String uniTxt  = ExcelValores.campo(r, "unidade").toUpperCase();
+                if (uniTxt.isEmpty()) uniTxt = "UN";
+                String balancaSN = parseSN(ExcelValores.campo(r, "balanca"));  // pode_balanca + pode_fracionado
+
+                Integer idNcm  = codNcm.length() == 8 ? mNcm.get(codNcm) : null;
+                Integer idCest = codCest.length() == 7 ? mCest.get(codCest) : null;
+                Integer idCat  = catTxt.isEmpty() ? null : mCat.get(catTxt);
+                Integer idFab  = fabTxt.isEmpty() ? null : mFab.get(fabTxt);
+                Integer idUnid = mUnid.get(uniTxt);
+                if (idUnid == null) idUnid = mUnid.get("UN");
+
+                Integer idCst  = resolverCst(sitCst, simples, mCstA, mCstB);
+                Integer idCfop = (idCst != null) ? ((idCst == 9 || idCst == 22) ? CFOP_ST : CFOP_VENDA) : null;
+
+                try {
+                    pst.setString(1,  "N");                       // pode_lerpeso
+                    pst.setString(2,  balancaSN);                 // pode_balanca
+                    pst.setString(3,  balancaSN);                 // pode_fracionado (junto com balança)
+                    pst.setString(4,  fit(codigo, 50));           // codigo (interno do sistema origem)
+                    pst.setString(5,  fit(codBarras, 15));
+                    pst.setString(6,  fit(referencia, 50));
+                    pst.setString(7,  fit(nome, 250).toUpperCase());
+                    pst.setDouble(8,  estoque);
+                    pst.setDouble(9,  0);                         // trib_icmsaliqsaida
+                    pst.setDouble(10, precoCusto);
+                    pst.setDouble(11, precoVenda);
+                    pst.setString(12, fit(descricao, 250));
+                    pst.setDouble(13, 0);                         // estoque_minimo
+                    setIntOrNull(pst, 14, idNcm);
+                    setIntOrNull(pst, 15, null);                  // id_subcategoria
+                    setIntOrNull(pst, 16, idCat);
+                    setIntOrNull(pst, 17, idUnid);
+                    setIntOrNull(pst, 18, idFab);
+                    setIntOrNull(pst, 19, null);                  // id_fornecedor
+                    setIntOrNull(pst, 20, idCest);
+                    setIntOrNull(pst, 21, idCst);
+                    setIntOrNull(pst, 22, idCfop);
+                    pst.setString(23, "1");                       // ativo
+                    pst.setString(24, fit(pisCst, 2));           // trib_pissaida (CST PIS)
+                    pst.setDouble(25, pisAliq);                   // trib_pisaliqsaida
+                    pst.setString(26, fit(cofCst, 2));           // trib_cofinssaida (CST COFINS)
+                    pst.setDouble(27, cofAliq);                   // trib_cofinsaliqsaida
+                    setDoubleOrNull(pst, 28, null);              // preco_venda2
+                    setDoubleOrNull(pst, 29, null);              // preco_venda3
+                    setDoubleOrNull(pst, 30, null);              // qtd_minimapv2
+                    setDoubleOrNull(pst, 31, null);              // qtd_minimapv3
+                    pst.setString(32, obsBarras);                // observacoes (barras original, se tratado)
+                    pst.executeUpdate();
+                    ins++;
+                } catch (SQLException e) {
+                    LOG.warning("[ExcelProdutoStep] nome=" + nome + ": " + e.getMessage());
+                    guardarAmostraErro(ctx, "produto nome=" + nome + " → " + e.getMessage());
+                    err++;
+                }
+                if ((ins + err) % 500 == 0) { try { my.commit(); } catch (SQLException ex) {} }
+            }
+            my.commit();
+        } catch (SQLException e) {
+            throw new MigracaoException(getNome(), "Erro inserindo produto: " + e.getMessage(), e);
+        } finally { close(pst); }
+
+        contarInseridos(ctx, ins);
+        contarIgnorados(ctx, ign);
+        contarErros(ctx, err);
+    }
+
+    /** SIMPLES usa tabela 'B'; NORMAL usa 'A'. Espelha o LinkProProdutoStep. */
+    private static Integer resolverCst(String sitRaw, boolean simples,
+                                       Map<String, Integer> mCstA, Map<String, Integer> mCstB) {
+        String sit = sitRaw == null ? "" : sitRaw.trim();
+        String num = sit.replaceAll("[^0-9]", "");
+        if (simples) {
+            String cod = num.isEmpty() ? "102" : num;
+            return mCstB.get(cod);
+        }
+        String cod;
+        if (num.isEmpty()) cod = "00";
+        else switch (num) {
+            case "102": cod = "00"; break;
+            case "500": cod = "60"; break;
+            case "400": cod = "41"; break;
+            default:    cod = num;
+        }
+        return mCstA.get(cod);
+    }
+
+    private static Map<String, Integer> mapaStr(MigracaoContext ctx, String chave) {
+        Map<String, Integer> m = ctx.get(chave);
+        return m != null ? m : new HashMap<String, Integer>();
+    }
+
+    private static void setIntOrNull(PreparedStatement pst, int idx, Integer v) throws SQLException {
+        if (v != null) pst.setInt(idx, v); else pst.setNull(idx, Types.INTEGER);
+    }
+
+    private static void setDoubleOrNull(PreparedStatement pst, int idx, Double v) throws SQLException {
+        if (v != null) pst.setDouble(idx, v); else pst.setNull(idx, Types.DOUBLE);
+    }
+
+    /** Texto → "S"/"N" (default "N"). Aceita S/SIM/1/TRUE/Y e "balança". */
+    private static String parseSN(String v) {
+        if (v == null) return "N";
+        String t = v.trim().toUpperCase();
+        if (t.isEmpty()) return "N";
+        if (t.startsWith("S") || t.startsWith("1") || t.startsWith("T") || t.startsWith("Y") || t.contains("BALAN"))
+            return "S";
+        return "N";
+    }
+
+    /** Limita valores absurdos que estouram double(12,4) do destino. */
+    private static double clamp(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return 0;
+        if (v > 99999999.9999 || v < -99999999.9999) return 0;
+        return v;
+    }
+
+    @Override
+    public void rollback(MigracaoContext ctx) {
+        execIgnore(ctx.getDestinoConn(), "DELETE FROM lc_sistemas.produto", "rollback ExcelProdutoStep");
+    }
+}

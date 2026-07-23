@@ -1,0 +1,731 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, CSSProperties } from "react";
+import * as XLSX from "xlsx";
+
+/* Paleta — espelha a do portal principal (page.tsx). */
+const C = {
+  bg0: "#07060d", bg1: "#0d0b17", card: "#15122a", card2: "#1b1736",
+  line: "#2a2446", line2: "#3a2f63", text: "#e8e6f5", textDim: "#a49fc7", textMute: "#6e6895",
+  indigo: "#6366f1", violet: "#8b5cf6", green: "#22c55e", red: "#ef4444",
+  grad: "linear-gradient(90deg,#7c3aed 0%,#6366f1 50%,#22d3ee 100%)",
+};
+
+type Campo = { key: string; label: string; req?: boolean };
+type Entidade = "produto" | "cliente" | "receber";
+type Dataset = { fileName: string; headers: string[]; rows: unknown[][]; mapping: Record<string, string> };
+type Estado = { id: number; uf: string; nome: string; iduf: string };
+type Cidade = { id: number; nome: string };
+
+const EMPTY_DS: Dataset = { fileName: "", headers: [], rows: [], mapping: {} };
+
+/* ── Filtros por aba ── */
+type Regra = { coluna: string; op: string; valor: string };   // coluna = índice do header, ou "__calc__"
+type Filtro = {
+  ativo: boolean;
+  calc: boolean; colA: string; op: string; colB: string; destino: string;  // resultado = colA op colB → destino (campo LC)
+  comb: "E" | "OU";
+  regras: Regra[];
+};
+const EMPTY_FILTRO: Filtro = { ativo: false, calc: false, colA: "", op: "-", colB: "", destino: "", comb: "E", regras: [] };
+
+const OPERADORES: { k: string; n: string }[] = [
+  { k: "=", n: "= igual" }, { k: "!=", n: "≠ diferente" },
+  { k: ">", n: "> maior" }, { k: "<", n: "< menor" },
+  { k: ">=", n: "≥ maior/igual" }, { k: "<=", n: "≤ menor/igual" },
+  { k: "contem", n: "contém" }, { k: "ncontem", n: "não contém" },
+  { k: "vazio", n: "vazio" }, { k: "nvazio", n: "não vazio" },
+];
+
+/** Número tolerante a pt-BR/us (para cálculo e comparação numérica no filtro). */
+function parseNum(raw: string): number {
+  if (!raw) return 0;
+  let v = raw.trim().replace(/[^0-9,.-]/g, "");
+  if (!v || v === "-") return 0;
+  const temV = v.includes(","), temP = v.includes(".");
+  if (temV && temP) v = v.lastIndexOf(",") > v.lastIndexOf(".") ? v.replace(/\./g, "").replace(",", ".") : v.replace(/,/g, "");
+  else if (temV) v = v.replace(",", ".");
+  const n = parseFloat(v);
+  return isNaN(n) ? 0 : n;
+}
+
+/* Campos do LC que uma linha de PRODUTO pode preencher (v1). */
+const CAMPOS_PRODUTO: Campo[] = [
+  { key: "nome",          label: "Nome do produto", req: true },
+  { key: "codigo",        label: "Código (interno do sistema)" },
+  { key: "referencia",    label: "Referência" },
+  { key: "codigo_barras", label: "Código de barras (EAN)" },
+  { key: "descricao",     label: "Descrição complementar" },
+  { key: "ncm",           label: "NCM" },
+  { key: "cest",          label: "CEST" },
+  { key: "cst",           label: "CST / CSOSN" },
+  { key: "pis",           label: "PIS (CST)" },
+  { key: "pis_aliquota",  label: "Alíquota PIS (%)" },
+  { key: "cofins",        label: "COFINS (CST)" },
+  { key: "cofins_aliquota", label: "Alíquota COFINS (%)" },
+  { key: "preco_custo",   label: "Preço de custo" },
+  { key: "preco_venda",   label: "Preço de venda" },
+  { key: "estoque",       label: "Estoque (quantidade)" },
+  { key: "balanca",       label: "Balança (S/N → pesável + fracionado)" },
+  { key: "unidade",       label: "Unidade (UN, KG…)" },
+  { key: "categoria",     label: "Categoria" },
+  { key: "fabricante",    label: "Fabricante / marca" },
+];
+
+/* Campos do LC que uma linha de CLIENTE pode preencher (cadastro básico). */
+const CAMPOS_CLIENTE: Campo[] = [
+  { key: "codigo",      label: "Código (→ nº cartão)" },
+  { key: "nome",        label: "Nome / Razão social", req: true },
+  { key: "apelido",     label: "Apelido / Nome fantasia" },
+  { key: "cpf_cnpj",    label: "CPF / CNPJ" },
+  { key: "tipo",        label: "Tipo pessoa (F/J)" },
+  { key: "logradouro",  label: "Logradouro" },
+  { key: "numero",      label: "Número" },
+  { key: "complemento", label: "Complemento" },
+  { key: "referencia",  label: "Referência" },
+  { key: "bairro",      label: "Bairro" },
+  { key: "cidade",      label: "Cidade" },
+  { key: "estado",      label: "Estado (UF)" },
+  { key: "cep",         label: "CEP" },
+  { key: "telefone",    label: "Telefone" },
+  { key: "email",       label: "E-mail" },
+  { key: "ativo",       label: "Ativo" },
+];
+
+/* Campos do LC que uma linha de CONTAS A RECEBER (em aberto) pode preencher. */
+const CAMPOS_RECEBER: Campo[] = [
+  { key: "cliente_codigo", label: "Código do cliente (liga por nº cartão)" },
+  { key: "cliente_nome",   label: "Nome do cliente (liga por nome)" },
+  { key: "documento",      label: "Documento / nº doc" },
+  { key: "parcela",        label: "Parcela" },
+  { key: "emissao",        label: "Emissão / lançamento" },
+  { key: "vencimento",     label: "Vencimento" },
+  { key: "valor",          label: "Valor", req: true },
+  { key: "obs",            label: "Observação" },
+];
+
+/* Sinônimos: os curtos (<4) só casam por igualdade EXATA; os >=4 também por "contém".
+   Evitamos genéricos demais (ex.: "codigo","obs","preco") que geravam falso-positivo. */
+const SINONIMOS_PRODUTO: Record<string, string[]> = {
+  nome:            ["nome", "produto", "descricao", "nome do produto", "mercadoria"],
+  codigo:          ["codigo", "cod", "codprod", "cod prod", "codigo produto", "cod produto"],
+  referencia:      ["referencia", "ref", "codigo interno", "plu"],
+  codigo_barras:   ["codigo de barras", "codigo barras", "ean", "gtin", "barras", "codbarras"],
+  descricao:       ["descricao complementar", "detalhe", "complemento", "observacao"],
+  ncm:             ["ncm"],
+  cest:            ["cest"],
+  cst:             ["cst", "csosn", "cst csosn", "situacao tributaria"],
+  pis:             ["pis", "cst pis", "pis saida", "situacao pis"],
+  pis_aliquota:    ["aliquota pis", "aliq pis", "pis aliquota", "percentual pis"],
+  cofins:          ["cofins", "cst cofins", "cofins saida", "situacao cofins"],
+  cofins_aliquota: ["aliquota cofins", "aliq cofins", "cofins aliquota", "percentual cofins"],
+  preco_custo:     ["preco custo", "preco de custo", "custo", "vlr custo", "valor custo"],
+  preco_venda:     ["preco venda", "preco de venda", "venda", "pvenda", "valor venda", "vlr venda"],
+  estoque:         ["estoque", "quantidade", "saldo", "qtde", "estoque atual", "qtd"],
+  balanca:         ["balanca", "pesavel", "produto balanca", "pesa"],
+  unidade:         ["unidade", "unid", "und", "un", "medida", "unidade medida"],
+  categoria:       ["categoria", "grupo", "secao", "departamento", "familia"],
+  fabricante:      ["fabricante", "marca"],
+};
+
+const SINONIMOS_CLIENTE: Record<string, string[]> = {
+  codigo:      ["codigo", "cod", "codigo cliente", "matricula", "id"],
+  nome:        ["nome", "razao social", "nome razao social", "razao", "cliente", "nome cliente"],
+  apelido:     ["apelido", "nome fantasia", "fantasia", "apelido nome fantasia"],
+  cpf_cnpj:    ["cpf cnpj", "cnpj cpf", "cpf", "cnpj", "documento", "doc"],
+  tipo:        ["tipo pessoa", "tipo", "pessoa", "fisica juridica"],
+  logradouro:  ["logradouro", "endereco", "rua", "end"],
+  numero:      ["numero", "num", "nro", "n"],
+  complemento: ["complemento", "compl"],
+  referencia:  ["referencia", "ponto de referencia", "ref"],
+  bairro:      ["bairro"],
+  cidade:      ["cidade", "municipio"],
+  estado:      ["estado", "uf"],
+  cep:         ["cep"],
+  telefone:    ["telefone", "fone", "celular", "tel", "contato", "whatsapp"],
+  email:       ["email", "e mail", "correio"],
+  ativo:       ["ativo", "situacao", "status"],
+};
+
+const SINONIMOS_RECEBER: Record<string, string[]> = {
+  cliente_codigo: ["codigo cliente", "cod cliente", "codigo", "cod", "cliente codigo", "id cliente"],
+  cliente_nome:   ["cliente", "nome cliente", "nome", "razao social", "sacado", "cliente nome"],
+  documento:      ["documento", "doc", "n documento", "numero documento", "nf", "nota"],
+  parcela:        ["parcela", "parc", "parcelas"],
+  emissao:        ["emissao", "data emissao", "lancamento", "data lancamento", "data"],
+  vencimento:     ["vencimento", "data vencimento", "venc", "data venc"],
+  valor:          ["valor", "valor parcela", "valor titulo", "vlr", "saldo", "valor aberto", "valor em aberto"],
+  obs:            ["obs", "observacao", "historico", "descricao"],
+};
+
+const norm = (s: string) =>
+  s.toLowerCase().normalize("NFD")
+    .split("").filter((c) => { const n = c.charCodeAt(0); return n < 0x300 || n > 0x36f; }).join("")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+
+function autoMap(headers: string[], campos: Campo[], sinonimos: Record<string, string[]>): Record<string, string> {
+  const nh = headers.map(norm);
+  const used = new Set<number>();
+  const map: Record<string, string> = {};
+  const syn: Record<string, string[]> = {};
+  for (const c of campos) syn[c.key] = (sinonimos[c.key] || []).map(norm);
+
+  // Passada 1 — igualdade EXATA (claim antes de qualquer "contém", evita colisão).
+  for (const c of campos) {
+    map[c.key] = "";
+    for (let i = 0; i < nh.length; i++) {
+      if (used.has(i)) continue;
+      if (syn[c.key].includes(nh[i])) { map[c.key] = String(i); used.add(i); break; }
+    }
+  }
+  // Passada 2 — "contém" (só sinônimos com >=4 chars; sinônimos curtos são exact-only).
+  for (const c of campos) {
+    if (map[c.key] !== "") continue;
+    const syns = [...syn[c.key]].sort((a, b) => b.length - a.length);
+    for (let i = 0; i < nh.length; i++) {
+      if (used.has(i)) continue;
+      if (syns.some((s) => s.length >= 4 && nh[i].includes(s))) { map[c.key] = String(i); used.add(i); break; }
+    }
+  }
+  return map;
+}
+
+/* UUID resiliente: crypto.randomUUID só existe em contexto seguro (HTTPS/localhost);
+   em HTTP por IP de LAN caímos no getRandomValues (disponível em qualquer contexto). */
+function safeUuid(): string {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  const b = new Uint8Array(16);
+  if (c && typeof c.getRandomValues === "function") c.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/* ── estilos reutilizáveis ── */
+const cardStyle: CSSProperties = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 14, padding: 18, marginBottom: 18 };
+const labelStyle: CSSProperties = { fontSize: 12, color: C.textDim, marginBottom: 5, display: "block" };
+const selectStyle: CSSProperties = { width: "100%", background: C.bg0, border: `1px solid ${C.line}`, color: C.text, padding: "9px 11px", borderRadius: 9, fontSize: 13, outline: "none" };
+const sectionTitle: CSSProperties = { fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 14, letterSpacing: 0.3, textTransform: "uppercase" };
+
+export default function ExcelImportPage() {
+  const [aba, setAba]             = useState<Entidade>("produto");
+  const [dsProduto, setDsProduto] = useState<Dataset>(EMPTY_DS);
+  const [dsCliente, setDsCliente] = useState<Dataset>(EMPTY_DS);
+  const [dsReceber, setDsReceber] = useState<Dataset>(EMPTY_DS);
+  const [filtroProduto, setFiltroProduto] = useState<Filtro>(EMPTY_FILTRO);
+  const [filtroCliente, setFiltroCliente] = useState<Filtro>(EMPTY_FILTRO);
+  const [filtroReceber, setFiltroReceber] = useState<Filtro>(EMPTY_FILTRO);
+
+  const [regime, setRegime]       = useState("SIMPLES");
+  const [uf, setUf]               = useState("");
+  const [cidade, setCidade]       = useState("");
+  const [cnpjDestino, setCnpj]    = useState("");
+  const [ncmPadrao, setNcmPadrao] = useState("");
+  const [estados, setEstados]     = useState<Estado[]>([]);
+  const [cidades, setCidades]     = useState<Cidade[]>([]);
+  const [erro, setErro]           = useState("");
+
+  const [jobId, setJobId]         = useState<string | null>(null);
+  const [status, setStatus]       = useState("");
+  const [progresso, setProgresso] = useState(0);
+  const [total, setTotal]         = useState(0);
+  const [logs, setLogs]           = useState<string[]>([]);
+  const [downloadUrl, setDownload] = useState<string | null>(null);
+  const [enviando, setEnviando]   = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
+
+  const campos    = aba === "receber" ? CAMPOS_RECEBER : aba === "cliente" ? CAMPOS_CLIENTE : CAMPOS_PRODUTO;
+  const sinonimos = aba === "receber" ? SINONIMOS_RECEBER : aba === "cliente" ? SINONIMOS_CLIENTE : SINONIMOS_PRODUTO;
+  const ds        = aba === "receber" ? dsReceber : aba === "cliente" ? dsCliente : dsProduto;
+  const setDs     = aba === "receber" ? setDsReceber : aba === "cliente" ? setDsCliente : setDsProduto;
+  const filtro    = aba === "receber" ? filtroReceber : aba === "cliente" ? filtroCliente : filtroProduto;
+  const setFiltro = aba === "receber" ? setFiltroReceber : aba === "cliente" ? setFiltroCliente : setFiltroProduto;
+
+  /* Carrega estados no mount e cidades quando a UF (fallback) muda — igual à home. */
+  useEffect(() => {
+    fetch("/api/estados").then((r) => r.json()).then((d) => { if (Array.isArray(d)) setEstados(d); }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!uf) { setCidades([]); return; }
+    let ativo = true;
+    fetch(`/api/cidades?uf=${uf}`).then((r) => r.json()).then((d) => { if (ativo && Array.isArray(d)) setCidades(d); }).catch(() => {});
+    return () => { ativo = false; };
+  }, [uf]);
+
+  async function onFile(e: ChangeEvent<HTMLInputElement>) {
+    setErro("");
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const buf = await f.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array", cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, defval: "" });
+      if (!aoa.length) { setErro("Planilha vazia."); return; }
+      const rawHdr = (aoa[0] as unknown[]).map((c) => String(c ?? "").trim());
+      const rawBody = aoa.slice(1) as unknown[][];
+      const nCols = Math.max(rawHdr.length, ...rawBody.map((r) => r.length), 0);
+
+      // Descarta colunas 100% em branco (cabeçalho vazio E todas as células vazias).
+      const manter: number[] = [];
+      for (let ci = 0; ci < nCols; ci++) {
+        const headerVazio = !(rawHdr[ci] && rawHdr[ci] !== "");
+        let dadosVazios = true;
+        for (const r of rawBody) { if (String(r[ci] ?? "").trim() !== "") { dadosVazios = false; break; } }
+        if (!(headerVazio && dadosVazios)) manter.push(ci);
+      }
+      const hdr = manter.map((i) => rawHdr[i] ?? "");
+      const body = rawBody.map((r) => manter.map((i) => r[i]));
+      setDs({ fileName: f.name, headers: hdr, rows: body, mapping: autoMap(hdr, campos, sinonimos) });
+    } catch (err) {
+      setErro("Não foi possível ler a planilha: " + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+
+  function cell(row: unknown[], idx: string): string {
+    if (idx === "") return "";
+    const v = row[Number(idx)];
+    if (v == null) return "";
+    if (v instanceof Date) {   // datas → ISO yyyy-mm-dd (não perde no envio)
+      const y = v.getFullYear(), m = String(v.getMonth() + 1).padStart(2, "0"), d = String(v.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    return String(v).trim();
+  }
+
+  /** Resultado do cálculo (colA op colB) da linha, como string (2 casas); "" se sem cálculo. */
+  function calcResultado(f: Filtro, row: unknown[]): string {
+    if (!f.calc || f.colA === "" || f.colB === "") return "";
+    const a = parseNum(cell(row, f.colA)), b = parseNum(cell(row, f.colB));
+    let r = 0;
+    if (f.op === "+") r = a + b;
+    else if (f.op === "-") r = a - b;
+    else if (f.op === "*") r = a * b;
+    else if (f.op === "/") r = b !== 0 ? a / b : 0;
+    return String(Math.round(r * 100) / 100);
+  }
+
+  function regraPassa(rg: Regra, row: unknown[], resultado: string): boolean {
+    const a = rg.coluna === "__calc__" ? resultado : cell(row, rg.coluna);
+    const b = rg.valor;
+    switch (rg.op) {
+      case "=":       return norm(a) === norm(b);
+      case "!=":      return norm(a) !== norm(b);
+      case ">":       return parseNum(a) > parseNum(b);
+      case "<":       return parseNum(a) < parseNum(b);
+      case ">=":      return parseNum(a) >= parseNum(b);
+      case "<=":      return parseNum(a) <= parseNum(b);
+      case "contem":  return norm(a).includes(norm(b));
+      case "ncontem": return !norm(a).includes(norm(b));
+      case "vazio":   return a.trim() === "";
+      case "nvazio":  return a.trim() !== "";
+      default:        return true;
+    }
+  }
+
+  /** true se a linha passa no filtro (ou filtro inativo/sem regras). */
+  function linhaPassa(f: Filtro, row: unknown[]): boolean {
+    if (!f.ativo || f.regras.length === 0) return true;
+    const resultado = calcResultado(f, row);
+    const res = f.regras.map((rg) => regraPassa(rg, row, resultado));
+    return f.comb === "OU" ? res.some(Boolean) : res.every(Boolean);
+  }
+
+  function adicionarRegra() { setFiltro((f) => ({ ...f, regras: [...f.regras, { coluna: "", op: ">", valor: "" }] })); }
+  function removerRegra(i: number) { setFiltro((f) => ({ ...f, regras: f.regras.filter((_, j) => j !== i) })); }
+  function atualizarRegra(i: number, patch: Partial<Regra>) {
+    setFiltro((f) => ({ ...f, regras: f.regras.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
+  }
+
+  function construir(dset: Dataset, cmps: Campo[], ent: Entidade, chave: string, f: Filtro): Record<string, string>[] {
+    const out: Record<string, string>[] = [];
+    for (const row of dset.rows) {
+      if (!linhaPassa(f, row)) continue;                    // condições de linha
+      const reg: Record<string, string> = {};
+      for (const campo of cmps) {
+        const val = cell(row, dset.mapping[campo.key] ?? "");
+        if (val !== "") reg[campo.key] = val;
+      }
+      if (f.ativo && f.calc && f.destino) {                 // resultado do cálculo vira o valor do campo destino
+        const rc = calcResultado(f, row);
+        if (rc !== "") reg[f.destino] = rc;
+      }
+      if (ent === "produto" && ncmPadrao && !reg["ncm"]) reg["ncm"] = ncmPadrao;
+      if ((reg[chave] || "").length > 0) out.push(reg);
+    }
+    return out;
+  }
+
+  async function enviar() {
+    setErro("");
+    const temProd = dsProduto.rows.length > 0;
+    const temCli = dsCliente.rows.length > 0;
+    const temRec = dsReceber.rows.length > 0;
+    if (!temProd && !temCli && !temRec) { setErro("Envie ao menos uma planilha (produtos, clientes ou contas a receber)."); return; }
+    if (temProd && !dsProduto.mapping["nome"]) { setErro("Produtos: mapeie a coluna de NOME (obrigatório)."); return; }
+    if (temCli && !dsCliente.mapping["nome"]) { setErro("Clientes: mapeie a coluna de NOME / Razão social (obrigatório)."); return; }
+    if (temRec) {
+      if (!dsReceber.mapping["valor"]) { setErro("Contas a receber: mapeie a coluna de VALOR (obrigatório)."); return; }
+      if (!dsReceber.mapping["cliente_codigo"] && !dsReceber.mapping["cliente_nome"]) {
+        setErro("Contas a receber: mapeie o Código OU o Nome do cliente (chave de ligação)."); return;
+      }
+    }
+    if ((temProd || temCli) && !uf) { setErro("Selecione o Estado (UF) — usado como padrão dos clientes e na tributação."); return; }
+
+    const produtos = temProd ? construir(dsProduto, CAMPOS_PRODUTO, "produto", "nome", filtroProduto) : [];
+    const clientes = temCli ? construir(dsCliente, CAMPOS_CLIENTE, "cliente", "nome", filtroCliente) : [];
+    const receber  = temRec ? construir(dsReceber, CAMPOS_RECEBER, "receber", "valor", filtroReceber) : [];
+    if (!produtos.length && !clientes.length && !receber.length) { setErro("Nenhuma linha válida para importar."); return; }
+
+    setEnviando(true);
+    setLogs([`[Portal] Preparando ${produtos.length} produto(s), ${clientes.length} cliente(s) e ${receber.length} conta(s) a receber...`]);
+    setStatus("PENDENTE"); setProgresso(0); setDownload(null); setJobId(null);
+
+    try {
+      const payload = JSON.stringify({ produtos, clientes, receber });
+      const blob = new Blob([payload], { type: "application/octet-stream" });
+      const uuid = safeUuid();
+
+      const CHUNK = 40 * 1024 * 1024;
+      const totalChunks = Math.max(1, Math.ceil(blob.size / CHUNK));
+      for (let i = 0; i < totalChunks; i++) {
+        const part = blob.slice(i * CHUNK, Math.min((i + 1) * CHUNK, blob.size));
+        const r = await fetch(`/api/chunk/${uuid}/${i}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: part,
+        });
+        if (!r.ok) throw new Error(`Falha ao enviar parte ${i + 1} (HTTP ${r.status})`);
+      }
+
+      setLogs((l) => [...l, "[Portal] Finalizando e iniciando importação..."]);
+      const fin = await fetch(`/api/finalize/${uuid}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sistema: "excel",
+          uf,
+          cidade,
+          regime,
+          filename: "planilha.json",
+          cnpjDestino: cnpjDestino.replace(/\D/g, ""),
+        }),
+      });
+      const data = await fin.json();
+      if (!fin.ok || !data.jobId) throw new Error(data.erro || data.error || "Falha ao iniciar o job.");
+      setJobId(data.jobId);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : String(err));
+      setStatus("ERRO");
+      setEnviando(false);
+    }
+  }
+
+  /* Polling do status enquanto houver job ativo. */
+  useEffect(() => {
+    if (!jobId) return;
+    let parar = false;
+    const tick = async () => {
+      try {
+        const r = await fetch(`/api/status/${jobId}`);
+        const d = await r.json();
+        setStatus(d.status || "");
+        setProgresso(d.progresso || 0);
+        setTotal(d.total || 0);
+        if (Array.isArray(d.logs)) setLogs(d.logs);
+        if (d.status === "CONCLUIDO") { setDownload(`/api/download/${jobId}`); setEnviando(false); parar = true; }
+        else if (d.status === "ERRO" || d.status === "CANCELADO") { setEnviando(false); parar = true; }
+      } catch { /* tenta de novo */ }
+    };
+    tick();
+    const id = setInterval(() => { if (!parar) tick(); }, 1500);
+    return () => clearInterval(id);
+  }, [jobId]);
+
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [logs]);
+
+  const preview = ds.rows.slice(0, 5);
+  const passamCount = filtro.ativo && filtro.regras.length > 0
+    ? ds.rows.filter((r) => linhaPassa(filtro, r)).length : ds.rows.length;
+  const statusColor = status === "CONCLUIDO" ? C.green : status === "ERRO" || status === "CANCELADO" ? C.red : C.indigo;
+  const abas: [Entidade, string, Dataset][] = [
+    ["produto", "Produtos", dsProduto],
+    ["cliente", "Clientes", dsCliente],
+    ["receber", "Contas a Receber", dsReceber],
+  ];
+  const rotuloAba = aba === "receber" ? "contas a receber" : aba === "cliente" ? "clientes" : "produtos";
+
+  return (
+    <main style={{ minHeight: "100vh", background: C.bg1, color: C.text, padding: "28px 32px" }}>
+      <div style={{ maxWidth: 1400, margin: "0 auto" }}>
+        {/* Cabeçalho */}
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
+          <h1 style={{ fontSize: 26, fontWeight: 800, background: C.grad, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>
+            Importar de Excel
+          </h1>
+          <a href="/" style={{ fontSize: 12.5, color: C.textDim, textDecoration: "none" }}>← Voltar ao portal</a>
+        </div>
+        <p style={{ color: C.textMute, marginBottom: 16, fontSize: 13 }}>
+          Configure Produtos e/ou Clientes (cada um opcional), trate as colunas e gere um único .sql com os dois.
+        </p>
+
+        {/* Abas — cada uma mantém sua própria planilha/mapeamento */}
+        <div style={{ display: "inline-flex", gap: 6, marginBottom: 20, background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 6 }}>
+          {abas.map(([k, n, d]) => {
+            const on = aba === k;
+            return (
+              <button key={k} onClick={() => setAba(k)} style={{
+                background: on ? "linear-gradient(180deg, rgba(99,102,241,.28), rgba(99,102,241,.10))" : "transparent",
+                border: `1px solid ${on ? C.indigo : "transparent"}`,
+                color: on ? "#fff" : C.textDim, padding: "8px 22px", borderRadius: 9,
+                fontSize: 13, fontWeight: 600, cursor: "pointer",
+                boxShadow: on ? "0 0 0 3px rgba(99,102,241,.15)" : "none",
+                display: "flex", alignItems: "center", gap: 8,
+              }}>
+                {n}
+                {d.rows.length > 0 && (
+                  <span style={{ fontSize: 11, fontWeight: 700, color: C.green }}>✓ {d.rows.length}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 1. Arquivo (da aba atual) */}
+        <section style={cardStyle}>
+          <div style={sectionTitle}>1. Planilha de {rotuloAba}</div>
+          <label style={{
+            display: "inline-flex", alignItems: "center", gap: 10, cursor: "pointer",
+            background: "linear-gradient(180deg, rgba(99,102,241,.24), rgba(99,102,241,.08))",
+            border: `1px solid ${C.indigo}`, color: "#fff", padding: "10px 16px", borderRadius: 10, fontSize: 13, fontWeight: 600,
+          }}>
+            📄 Escolher arquivo
+            <input type="file" accept=".xlsx,.xls,.csv" onChange={onFile} style={{ display: "none" }} />
+          </label>
+          {ds.fileName && (
+            <p style={{ marginTop: 12, color: C.textDim, fontSize: 13 }}>
+              <b style={{ color: C.text }}>{ds.fileName}</b> — {ds.headers.length} coluna(s), {ds.rows.length} linha(s).
+            </p>
+          )}
+        </section>
+
+        {/* 2. Mapeamento */}
+        {ds.headers.length > 0 && (
+          <section style={cardStyle}>
+            <div style={sectionTitle}>2. Mapeamento coluna → campo do LC</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14 }}>
+              {campos.map((campo) => (
+                <div key={campo.key}>
+                  <label style={labelStyle}>
+                    {campo.label}{campo.req && <span style={{ color: C.red }}> *</span>}
+                  </label>
+                  <select
+                    style={selectStyle}
+                    value={ds.mapping[campo.key] ?? ""}
+                    onChange={(e) => setDs((m) => ({ ...m, mapping: { ...m.mapping, [campo.key]: e.target.value } }))}
+                  >
+                    <option value="">— não usar —</option>
+                    {ds.headers.map((h, i) => (
+                      <option key={i} value={String(i)}>{h || `Coluna ${i + 1}`}</option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 2b. Filtros (opcional, por aba) */}
+        {ds.headers.length > 0 && (
+          <section style={cardStyle}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ ...sectionTitle, marginBottom: 0 }}>Filtros (opcional)</div>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: C.textDim, cursor: "pointer" }}>
+                <input type="checkbox" checked={filtro.ativo} onChange={(e) => setFiltro((f) => ({ ...f, ativo: e.target.checked }))} />
+                Ativar filtros desta aba
+              </label>
+            </div>
+
+            {filtro.ativo && (
+              <div style={{ marginTop: 14 }}>
+                {/* Cálculo entre 2 colunas */}
+                <div style={{ padding: 12, background: C.bg0, borderRadius: 10, border: `1px solid ${C.line}`, marginBottom: 14 }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: C.text, marginBottom: filtro.calc ? 10 : 0, cursor: "pointer" }}>
+                    <input type="checkbox" checked={filtro.calc} onChange={(e) => setFiltro((f) => ({ ...f, calc: e.target.checked }))} />
+                    Calcular resultado entre 2 colunas
+                  </label>
+                  {filtro.calc && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                      <span style={{ color: C.textDim, fontSize: 12 }}>Resultado =</span>
+                      <select style={{ ...selectStyle, width: "auto" }} value={filtro.colA} onChange={(e) => setFiltro((f) => ({ ...f, colA: e.target.value }))}>
+                        <option value="">coluna A…</option>
+                        {ds.headers.map((h, i) => <option key={i} value={String(i)}>{h || `Col ${i + 1}`}</option>)}
+                      </select>
+                      <select style={{ ...selectStyle, width: "auto" }} value={filtro.op} onChange={(e) => setFiltro((f) => ({ ...f, op: e.target.value }))}>
+                        <option value="-">−</option><option value="+">+</option><option value="*">×</option><option value="/">÷</option>
+                      </select>
+                      <select style={{ ...selectStyle, width: "auto" }} value={filtro.colB} onChange={(e) => setFiltro((f) => ({ ...f, colB: e.target.value }))}>
+                        <option value="">coluna B…</option>
+                        {ds.headers.map((h, i) => <option key={i} value={String(i)}>{h || `Col ${i + 1}`}</option>)}
+                      </select>
+                      <span style={{ color: C.textDim, fontSize: 12 }}>→ salvar em</span>
+                      <select style={{ ...selectStyle, width: "auto" }} value={filtro.destino} onChange={(e) => setFiltro((f) => ({ ...f, destino: e.target.value }))}>
+                        <option value="">(só usar no filtro)</option>
+                        {campos.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Condições de linha */}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                  <span style={{ fontSize: 12.5, color: C.textDim }}>Importar linhas que satisfazem</span>
+                  <select style={{ ...selectStyle, width: "auto" }} value={filtro.comb} onChange={(e) => setFiltro((f) => ({ ...f, comb: e.target.value as "E" | "OU" }))}>
+                    <option value="E">TODAS as regras</option>
+                    <option value="OU">QUALQUER regra</option>
+                  </select>
+                </div>
+                {filtro.regras.map((rg, idx) => (
+                  <div key={idx} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
+                    <select style={{ ...selectStyle, width: "auto", minWidth: 180 }} value={rg.coluna} onChange={(e) => atualizarRegra(idx, { coluna: e.target.value })}>
+                      <option value="">coluna…</option>
+                      {filtro.calc && <option value="__calc__">➤ Resultado do cálculo</option>}
+                      {ds.headers.map((h, i) => <option key={i} value={String(i)}>{h || `Col ${i + 1}`}</option>)}
+                    </select>
+                    <select style={{ ...selectStyle, width: "auto" }} value={rg.op} onChange={(e) => atualizarRegra(idx, { op: e.target.value })}>
+                      {OPERADORES.map((o) => <option key={o.k} value={o.k}>{o.n}</option>)}
+                    </select>
+                    {rg.op !== "vazio" && rg.op !== "nvazio" && (
+                      <input style={{ ...selectStyle, width: 160 }} value={rg.valor} onChange={(e) => atualizarRegra(idx, { valor: e.target.value })} placeholder="valor" />
+                    )}
+                    <button onClick={() => removerRegra(idx)} style={{ background: "transparent", border: `1px solid ${C.line2}`, color: C.textDim, borderRadius: 8, padding: "6px 10px", cursor: "pointer", fontSize: 12 }}>remover</button>
+                  </div>
+                ))}
+                <button onClick={adicionarRegra} style={{ background: C.card2, border: `1px solid ${C.line}`, color: C.text, borderRadius: 8, padding: "7px 14px", cursor: "pointer", fontSize: 12.5, marginTop: 4 }}>+ adicionar regra</button>
+                <p style={{ marginTop: 12, fontSize: 12, color: passamCount < ds.rows.length ? C.green : C.textMute }}>
+                  {passamCount} de {ds.rows.length} linha(s) passam no filtro.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 3. Prévia */}
+        {preview.length > 0 && (
+          <section style={cardStyle}>
+            <div style={sectionTitle}>Prévia (5 primeiras linhas)</div>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ borderCollapse: "collapse", fontSize: 12, width: "100%" }}>
+                <thead>
+                  <tr>{ds.headers.map((h, i) => (
+                    <th key={i} style={{ border: `1px solid ${C.line}`, padding: "6px 10px", textAlign: "left", background: C.card2, color: C.textDim, whiteSpace: "nowrap" }}>
+                      {h || `Col ${i + 1}`}
+                    </th>
+                  ))}</tr>
+                </thead>
+                <tbody>
+                  {preview.map((row, ri) => (
+                    <tr key={ri}>{ds.headers.map((_, ci) => (
+                      <td key={ci} style={{ border: `1px solid ${C.line}`, padding: "6px 10px", color: C.text, whiteSpace: "nowrap" }}>
+                        {cell(row, String(ci))}
+                      </td>
+                    ))}</tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* 4. Config (compartilhada) */}
+        <section style={cardStyle}>
+          <div style={sectionTitle}>Dados da empresa / localização</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
+            <div>
+              <label style={labelStyle}>Regime (produtos)</label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                {[{ k: "SIMPLES", n: "Simples Nacional" }, { k: "NORMAL", n: "Regime Normal" }].map((opt) => {
+                  const on = regime === opt.k;
+                  return (
+                    <div key={opt.k} onClick={() => setRegime(opt.k)} style={{
+                      background: on ? "linear-gradient(180deg, rgba(99,102,241,.24), rgba(99,102,241,.08))" : C.bg0,
+                      border: `1px solid ${on ? C.indigo : C.line}`,
+                      color: on ? "#fff" : C.textDim,
+                      padding: "9px 10px", borderRadius: 9, cursor: "pointer", fontSize: 12.5, fontWeight: 500,
+                      textAlign: "center", userSelect: "none",
+                      boxShadow: on ? "0 0 0 3px rgba(99,102,241,.15)" : "none",
+                    }}>{opt.n}</div>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <label style={labelStyle}>Estado (UF) <span style={{ color: C.red }}>*</span></label>
+              <select style={selectStyle} value={uf} onChange={(e) => { setUf(e.target.value); setCidade(""); }}>
+                <option value="">Selecione…</option>
+                {estados.map((e) => <option key={e.uf} value={e.uf}>{e.uf} — {e.nome}</option>)}
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>Cidade (fallback dos clientes)</label>
+              <select style={selectStyle} value={cidade} disabled={!uf} onChange={(e) => setCidade(e.target.value)}>
+                <option value="">{uf ? "Selecione…" : "Escolha o estado"}</option>
+                {cidades.map((c) => <option key={c.id} value={c.nome}>{c.nome}</option>)}
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>NCM padrão (produtos)</label>
+              <input style={selectStyle} value={ncmPadrao} maxLength={8} placeholder="00000000"
+                onChange={(e) => setNcmPadrao(e.target.value.replace(/\D/g, ""))} />
+            </div>
+            <div>
+              <label style={labelStyle}>CNPJ destino (opcional)</label>
+              <input style={selectStyle} value={cnpjDestino} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0000-00" />
+            </div>
+          </div>
+          <p style={{ marginTop: 10, color: C.textMute, fontSize: 11.5 }}>
+            O Estado/Cidade são o <b>fallback</b> dos clientes: quando a linha não traz cidade/UF (ou não casa),
+            o cliente usa esses valores em id_cidade/id_estado e id_cidade2/id_estado2. Também definem a UF da tributação dos produtos.
+          </p>
+        </section>
+
+        {erro && (
+          <p style={{ marginBottom: 16, background: "rgba(239,68,68,.12)", border: `1px solid ${C.red}`, color: "#fca5a5", padding: "10px 14px", borderRadius: 10, fontSize: 13 }}>
+            {erro}
+          </p>
+        )}
+
+        <button onClick={enviar} disabled={enviando} style={{
+          background: enviando ? C.line2 : C.grad, border: "none", borderRadius: 10,
+          padding: "13px 22px", color: "#fff", fontWeight: 700, fontSize: 14,
+          cursor: enviando ? "not-allowed" : "pointer", opacity: enviando ? 0.7 : 1,
+        }}>
+          {enviando ? "Processando…" : "Gerar .sql"}
+        </button>
+
+        {/* 5. Status */}
+        {(status || logs.length > 0) && (
+          <section style={{ ...cardStyle, marginTop: 18 }}>
+            <div style={{ marginBottom: 10, fontWeight: 700, color: statusColor }}>
+              Status: {status || "—"} {total > 0 && `(${progresso}/${total})`}
+            </div>
+            <div ref={logRef} style={{ maxHeight: 300, overflowY: "auto", background: C.bg0, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, fontFamily: "JetBrains Mono, monospace", fontSize: 12, color: C.textDim, lineHeight: 1.6 }}>
+              {logs.map((l, i) => <div key={i}>{l}</div>)}
+            </div>
+            {downloadUrl && (
+              <a href={downloadUrl} style={{ display: "inline-block", marginTop: 14, background: C.green, color: "#04120a", padding: "11px 18px", borderRadius: 10, fontWeight: 700, fontSize: 14, textDecoration: "none" }}>
+                ⬇ Baixar TabelasParaImportacao.sql
+              </a>
+            )}
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}

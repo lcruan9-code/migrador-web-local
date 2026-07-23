@@ -1,0 +1,7 @@
+"C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\worker-java\src\br\com\lcsistemas\syspdv\step\HostFbCestStep.java"
+"C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\worker-java\src\br\com\lcsistemas\syspdv\step\HostFbClienteStep.java"
+"C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\worker-java\src\br\com\lcsistemas\syspdv\step\HostFbFornecedorStep.java"
+"C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\worker-java\src\br\com\lcsistemas\syspdv\step\HostFbPagarStep.java"
+"C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\worker-java\src\br\com\lcsistemas\syspdv\step\HostFbReceberStep.java"
+"C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\worker-java\src\br\com\lcsistemas\syspdv\step\HostFbSubcategoriaStep.java"
+"C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\worker-java\src\br\com\lcsistemas\syspdv\adaptador\MigracaoHostFirebird.java"

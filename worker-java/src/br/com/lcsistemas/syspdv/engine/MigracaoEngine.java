@@ -1,0 +1,714 @@
+package br.com.lcsistemas.syspdv.engine;
+
+import br.com.lcsistemas.syspdv.adaptador.AdaptadorMigracao;
+import br.com.lcsistemas.syspdv.adaptador.ExecutorMigracao;
+import br.com.lcsistemas.syspdv.adaptador.FabricaMigracao;
+import br.com.lcsistemas.syspdv.config.MigracaoConfig;
+import br.com.lcsistemas.syspdv.core.MigracaoContext;
+import br.com.lcsistemas.syspdv.core.MigracaoException;
+import br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird;
+import br.com.lcsistemas.syspdv.postgres.GerenciadorPostgres;
+import br.com.lcsistemas.syspdv.mssql.GerenciadorSqlServer;
+import br.com.lcsistemas.syspdv.digisat.GerenciadorDigisat;
+import br.com.lcsistemas.syspdv.mysqldump.GerenciadorMysqlDump;
+import br.com.lcsistemas.syspdv.sql.SqlFileRunner;
+import br.com.lcsistemas.syspdv.sql.SqlFileWriter;
+import br.com.lcsistemas.syspdv.versao.DetectorFirebird;
+import br.com.lcsistemas.syspdv.versao.VersaoFirebird;
+
+import java.nio.file.Paths;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+
+import java.util.List;
+
+import java.util.logging.Logger;
+
+/**
+ * Orquestra toda a migração Firebird → MySQL / H2.
+ * Roda em uma thread própria para não bloquear o worker HTTP.
+ */
+public class MigracaoEngine {
+
+    private static final Logger LOG = Logger.getLogger(MigracaoEngine.class.getName());
+
+    // ── Interface de callbacks para a UI ──────────────────────────────────────
+
+    public interface ProgressListener {
+        void onLog(String msg);
+        void onStepInicio(String nome, int atual, int total);
+        void onStepConcluido(String nome, int inseridos, int ignorados, int erros, boolean ok);
+        void onConcluido(boolean ok, String mensagemFinal);
+    }
+
+    // ── Estado ────────────────────────────────────────────────────────────────
+
+    private final MigracaoConfig  config;
+    private ProgressListener      listener;
+    private volatile boolean      cancelado = false;
+    private Thread workerThread;
+    /** Instância Docker PostgreSQL (só quando tipoOrigem=postgres); null caso contrário. */
+    private GerenciadorPostgres   gerenciadorPg = null;
+    /** Instância Docker SQL Server (só quando tipoOrigem=sqlserver); null caso contrário. */
+    private GerenciadorSqlServer  gerenciadorMs = null;
+    /** Instância Docker MySQL DIGISAT (só quando tipoOrigem=mysql); null caso contrário. */
+    private GerenciadorDigisat    gerenciadorDigisat = null;
+    /** Instância Docker MySQL para dump .sql (só quando tipoOrigem=mysqldump); null caso contrário. */
+    private GerenciadorMysqlDump  gerenciadorMysqlDump = null;
+
+    public MigracaoEngine(MigracaoConfig config) {
+        this.config = config;
+    }
+
+    public void setListener(ProgressListener l) { this.listener = l; }
+
+    // ── API pública ───────────────────────────────────────────────────────────
+
+    /** Inicia a migração em thread de background. */
+    public void executar() {
+        cancelado = false;
+        workerThread = new Thread(() -> {
+            try {
+                migrar();
+            } catch (Throwable t) {
+                LOG.warning("Falha inesperada na thread da migração: " + t.getMessage());
+            }
+        }, "migracao-engine");
+        workerThread.setDaemon(true);
+        workerThread.start();
+    }
+
+    /** Sinaliza cancelamento (o engine verifica entre steps). */
+    public void cancelar() {
+        cancelado = true;
+        if (workerThread != null) workerThread.interrupt();
+    }
+
+    // =========================================================================
+    //  Fluxo principal de migração
+    // =========================================================================
+
+    private void migrar() {
+        log("=================================================");
+        log("  LC Sistemas — Migration Engine v2.1-local");
+        log("  CNPJ Empresa: " + config.getEmpresaCnpj());
+        log("=================================================");
+
+        Connection origemConn  = null;
+        Connection destinoConn = null;
+
+        // Excel: registros normalizados lidos do JSON (não há conexão de origem).
+        br.com.lcsistemas.syspdv.excel.LeitorPlanilha.Planilha excelPl = null;
+
+        SqlFileWriter  sqlWriter = null;
+        String         h2DbDir  = null;  // para limpeza no finally
+
+        // Callback de log reutilizado pelo GerenciadorFirebird e ExecutorMigracao
+        final GerenciadorFirebird.LogCallback logCallback = new GerenciadorFirebird.LogCallback() {
+            @Override
+            public void log(String msg) {
+                MigracaoEngine.this.log(msg);
+            }
+        };
+
+        try {
+            // ── 1. Destino ────────────────────────────────────────────────────
+            if (config.isModoSqlOutput()) {
+                // ── Modo SQL Output: usa H2 Embutido em modo MySQL ────────────
+                log("[1/5] Modo SQL Output: Inicializando H2 Embutido (MySQL Mode)...");
+                log("      Arquivo de saída final: " + config.getSqlOutputPath());
+
+                // H2 FILE-BACKED: dados em /tmp para não inflar o heap Java.
+                String h2DbId = java.util.UUID.randomUUID().toString().replace("-", "");
+                h2DbDir = "/tmp/h2-" + h2DbId;
+                new java.io.File(h2DbDir).mkdirs();
+                String h2Url = "jdbc:h2:file:" + h2DbDir + "/db"
+                    + ";MODE=MySQL;DATABASE_TO_UPPER=FALSE;CASE_INSENSITIVE_IDENTIFIERS=TRUE"
+                    + ";CACHE_SIZE=16384;DB_CLOSE_ON_EXIT=FALSE";
+                log("[H2] Banco FILE-BACKED: " + h2DbDir + "/db");
+                try {
+                    Class.forName("org.h2.Driver");
+                    destinoConn = DriverManager.getConnection(h2Url, "sa", "");
+                    // Bootstrap em transação única: 511 DDL → 1 commit no disco (era 511)
+                    destinoConn.setAutoCommit(false);
+                    destinoConn.createStatement().execute("CREATE SCHEMA IF NOT EXISTS lc_sistemas");
+                    destinoConn.createStatement().execute("SET SCHEMA lc_sistemas");
+                } catch (Exception e) {
+                    throw new MigracaoException("Engine", "Erro ao iniciar H2: " + e.getMessage(), e);
+                }
+
+                // Bootstrap: Executa o SCRIPT inicial (banco_novo.sql)
+                try {
+                    log("      Executando bootstrap do schema (banco_novo.sql)...");
+                    try { destinoConn.createStatement().execute("SET REFERENTIAL_INTEGRITY FALSE"); }
+                    catch (Exception eignored) { }
+                    SqlFileRunner.LogCallback bootstrapLog = new SqlFileRunner.LogCallback() {
+                        @Override public void log(String msg) { MigracaoEngine.this.log(msg); }
+                    };
+                    SqlFileRunner.runFromResource(destinoConn, "/br/com/lcsistemas/syspdv/resource/banco_novo.sql", bootstrapLog);
+                    try { destinoConn.createStatement().execute("SET REFERENTIAL_INTEGRITY TRUE"); }
+                    catch (Exception eignored) { }
+                    // Commita todo o bootstrap de uma vez (reduz de 511 syncs → 1)
+                    destinoConn.commit();
+                    // Diagnóstico: distribuição de tabelas por schema
+                    java.sql.ResultSet rsDiag = destinoConn.createStatement().executeQuery(
+                        "SELECT TABLE_SCHEMA, COUNT(*) FROM INFORMATION_SCHEMA.TABLES " +
+                        "WHERE TABLE_TYPE='BASE TABLE' GROUP BY TABLE_SCHEMA ORDER BY TABLE_SCHEMA");
+                    int totalCriadas = 0;
+                    while (rsDiag.next()) {
+                        String sch = rsDiag.getString(1);
+                        int cnt = rsDiag.getInt(2);
+                        if (!"INFORMATION_SCHEMA".equalsIgnoreCase(sch)) {
+                            totalCriadas += cnt;
+                            log("      [H2] schema=" + sch + " -> " + cnt + " tabelas");
+                        }
+                    }
+                    rsDiag.close();
+                    String[] chave = {"empresa","unidade","produto","cliente","fornecedor","ncm","cst","cest"};
+                    for (String t : chave) {
+                        try { destinoConn.createStatement().executeQuery("SELECT 1 FROM lc_sistemas." + t + " LIMIT 1").close();
+                        } catch (Exception ex) { log("      [H2] FALTANDO: lc_sistemas." + t); }
+                    }
+                    log("      Bootstrap concluido. Total tabelas: " + totalCriadas);
+                    // autoCommit já é false — pronto para os steps de migração
+                } catch (Exception e) {
+                    throw new MigracaoException("Engine", "Erro no bootstrap do H2: " + e.getMessage(), e);
+                }
+
+                sqlWriter = new SqlFileWriter(Paths.get(config.getSqlOutputPath()));
+            } else {
+                log("[1/5] Conectando ao banco de destino (MySQL)...");
+                destinoConn = conectarMySQL();
+                destinoConn.setAutoCommit(false);
+                log("      Destino OK: " + config.buildUrlMySQL());
+            }
+
+            if (cancelado) { concluido(false, "Cancelado."); return; }
+
+            // ── 2-3. Firebird (ignorado no modo SYSPDV — origem é MySQL) ────────
+            if (config.isModoSyspdv()) {
+                log("[2/5] Modo SYSPDV: Firebird ignorado (origem é o próprio MySQL).");
+                log("[3/5] Modo SYSPDV: usando conexão MySQL como origem.");
+            } else if (config.isOrigemExcel()) {
+                // ── Origem EXCEL: registros normalizados (JSON) — sem banco de origem ──
+                log("[2/5] Origem Excel — lendo planilha normalizada (JSON)...");
+                excelPl = br.com.lcsistemas.syspdv.excel.LeitorPlanilha.ler(config.getFbArquivo());
+                log("[3/5] Planilha lida: produtos=" + excelPl.produtos.size()
+                    + " clientes=" + excelPl.clientes.size() + " receber=" + excelPl.receber.size()
+                    + ". Sem conexão de banco de origem.");
+                // origemConn permanece null — os steps Excel leem os registros do contexto.
+            } else if (config.isOrigemPostgres()) {
+                // ── Origem PostgreSQL (container Docker efêmero) ──────────────
+                log("[2/5] Origem PostgreSQL — preparando instância Docker...");
+                gerenciadorPg = new GerenciadorPostgres(null);
+                java.io.File pgBackup = new java.io.File(config.getPgBackupPath());
+                boolean pgOk = gerenciadorPg.prepararInstancia(config, pgBackup, logCallback);
+                if (!pgOk) {
+                    throw new MigracaoException("Postgres",
+                        "Não foi possível preparar a instância PostgreSQL via Docker.");
+                }
+                log("[3/5] Conectando ao banco de origem (PostgreSQL)...");
+                origemConn = conectarPostgres();
+                origemConn.setAutoCommit(true);
+                log("      Origem OK: " + config.buildUrlPostgres());
+            } else if (config.isOrigemSqlServer()) {
+                // ── Origem SQL Server (container Docker efêmero) ──────────────
+                log("[2/5] Origem SQL Server — preparando instância Docker...");
+                gerenciadorMs = new GerenciadorSqlServer(null);
+                boolean msOk = gerenciadorMs.prepararInstancia(config, logCallback);
+                if (!msOk) {
+                    throw new MigracaoException("SqlServer",
+                        "Não foi possível preparar a instância SQL Server via Docker.");
+                }
+                log("[3/5] Conectando ao banco de origem (SQL Server)...");
+                origemConn = conectarSqlServer();
+                origemConn.setAutoCommit(true);
+                log("      Origem OK: " + config.buildUrlSqlServer());
+            } else if (config.isOrigemMysql()) {
+                // ── Origem MySQL/DIGISAT (container Docker efêmero) ───────────
+                log("[2/5] Origem MySQL (DIGISAT) — preparando instância Docker...");
+                gerenciadorDigisat = new GerenciadorDigisat(null);
+                java.io.File zip = new java.io.File(config.getMysqlBackupPath());
+                boolean myOk = gerenciadorDigisat.prepararInstancia(config, zip, m -> logCallback.log(m));
+                if (!myOk) {
+                    throw new MigracaoException("Digisat",
+                        "Não foi possível preparar a instância MySQL (DIGISAT) via Docker.");
+                }
+                log("[3/5] Conectando ao banco de origem (MySQL/DIGISAT)...");
+                origemConn = conectarMysqlOrigem();
+                origemConn.setAutoCommit(true);
+                log("      Origem OK: " + config.buildUrlMysqlOrigem());
+            } else if (config.isOrigemMysqlDump()) {
+                // ── Origem MySQL via dump .sql (container Docker efêmero) ──────
+                log("[2/5] Origem MySQL (dump) — preparando instância Docker...");
+                gerenciadorMysqlDump = new GerenciadorMysqlDump(null);
+                java.io.File sqlFile = new java.io.File(config.getMysqlBackupPath());
+                boolean mdOk = gerenciadorMysqlDump.prepararInstancia(config, sqlFile, m -> logCallback.log(m));
+                if (!mdOk) {
+                    throw new MigracaoException("MysqlDump",
+                        "Não foi possível preparar a instância MySQL (dump .sql) via Docker.");
+                }
+                log("[3/5] Conectando ao banco de origem (MySQL dump)...");
+                origemConn = conectarMysqlOrigem();
+                origemConn.setAutoCommit(true);
+                log("      Origem OK: " + config.buildUrlMysqlOrigem());
+            } else if ("gfil".equalsIgnoreCase(config.getSistema())) {
+                // GFIL: banco travado pelo fornecedor (role SYSDBA + trigger anti-tamper GET_DADOS_DIV).
+                // Acesso NATIVO e não-destrutivo via Firebird EMBEDDED como o DONO (GFILMASTER) — sem
+                // servidor, sem GUI/ferramenta externa, sem senha do fornecedor; roda igual no Linux.
+                log("[2/5] GFIL: acesso direto via Firebird embedded (sem servidor).");
+                log("[3/5] Conectando ao banco GFIL (embedded, como dono)...");
+                origemConn = new br.com.lcsistemas.syspdv.gfil.GfilConexao()
+                    .conectarEmbedded(config, m -> logCallback.log(m));
+                origemConn.setAutoCommit(true);
+            } else {
+                log("[2/5] Verificando serviço Firebird em "
+                    + config.getFbHost() + ":" + config.getFbPorta() + "...");
+                boolean fbOk = GerenciadorFirebird.garantirConectividade(config, logCallback);
+                if (!fbOk) {
+                    log("[2/5] ⚠ Firebird não pôde ser iniciado automaticamente — tentando conexão direta...");
+                }
+
+                // syspdv usa ODS 11.2 (FB 2.5) — no Linux/Docker converte via gbak
+                if ("syspdv".equalsIgnoreCase(config.getSistema())) {
+                    boolean isWindows = System.getProperty("os.name", "")
+                                              .toLowerCase().contains("windows");
+                    if (isWindows) {
+                        log("[2.5/5] syspdv Windows: FB 2.5 local ativo — conexão direta, sem conversão ODS.");
+                    } else {
+                        log("[2.5/5] syspdv detectado: convertendo banco ODS 11.2 → 12.2 via gbak...");
+                        realizarGbakConversao(logCallback);
+                    }
+                }
+
+                log("[3/5] Conectando ao banco de origem (Firebird)...");
+                origemConn = conectarOrigemComAutoRetry(logCallback);
+                origemConn.setAutoCommit(true);
+                log("      Origem OK: " + config.buildUrlFirebird());
+            }
+
+            if (cancelado) { concluido(false, "Cancelado."); return; }
+
+            // ── 4. Montar contexto ────────────────────────────────────────────
+            log("[4/5] Montando contexto...");
+            MigracaoContext ctx = new MigracaoContext(config);
+            ctx.setOrigemConn(config.isModoSyspdv() ? destinoConn : origemConn);
+            ctx.setDestinoConn(destinoConn);
+
+            // Excel: disponibiliza os registros de produto e/ou cliente aos steps.
+            if (config.isOrigemExcel() && excelPl != null) {
+                ctx.put("excelRegistros", excelPl.produtos);
+                ctx.put("excelRegistrosCliente", excelPl.clientes);
+                ctx.put("excelRegistrosReceber", excelPl.receber);
+            }
+
+            // ── Atualizar CNPJ da empresa no destino ──────────────────────────
+            String cnpj = config.getEmpresaCnpj();
+            log("[PRÉ] Atualizando CNPJ da empresa (id=" + config.getEmpresaId() + "): " + cnpj);
+            try {
+                PreparedStatement psEmpresa = destinoConn.prepareStatement(
+                    "UPDATE lc_sistemas.empresa SET cnpj = ? WHERE id = ?");
+                psEmpresa.setString(1, cnpj);
+                psEmpresa.setInt(2, config.getEmpresaId());
+                int rows = psEmpresa.executeUpdate();
+                psEmpresa.close();
+                destinoConn.commit();
+                log("[PRÉ] empresa.cnpj atualizado — " + rows + " linha(s).");
+            } catch (SQLException eCnpj) {
+                log("[PRÉ] AVISO: não foi possível atualizar empresa.cnpj: " + eCnpj.getMessage());
+            }
+
+            if (cancelado) { concluido(false, "Cancelado."); return; }
+
+            // ── Detectar versão do Firebird em execução ───────────────────────
+            VersaoFirebird versao;
+            if (origemConn != null && !config.isOrigemPostgres() && !config.isOrigemSqlServer()
+                    && !config.isOrigemMysql() && !config.isOrigemMysqlDump()) {
+                log("[PRÉ] Detectando versão do Firebird...");
+                versao = DetectorFirebird.detectar(origemConn);
+                log("      Versão detectada: " + versao);
+            } else {
+                versao = VersaoFirebird.DESCONHECIDA;
+                String origemLbl = config.isOrigemPostgres() ? "PostgreSQL"
+                    : config.isOrigemSqlServer() ? "SQL Server"
+                    : config.isOrigemMysql() ? "MySQL (DIGISAT)"
+                    : config.isOrigemMysqlDump() ? "MySQL (dump)"
+                    : config.isOrigemExcel() ? "Excel (planilha)" : "SQL Output";
+                log("[PRÉ] Origem " + origemLbl + " — versão Firebird: DESCONHECIDA (roteada pelo sistema)");
+            }
+
+            if (cancelado) { concluido(false, "Cancelado."); return; }
+
+            // ── 5. Executar migração adaptada ─────────────────────────────────
+            log("[5/5] Iniciando migração adaptada para " + versao + "...");
+
+            final AdaptadorMigracao.CancelCheck cancelCheck = new AdaptadorMigracao.CancelCheck() {
+                @Override
+                public boolean isCancelado() {
+                    return cancelado;
+                }
+            };
+
+            List<AdaptadorMigracao> migradores =
+                FabricaMigracao.getMigradores(versao, ctx, listener, cancelCheck);
+
+            ExecutorMigracao.LogCallback execLogCallback = new ExecutorMigracao.LogCallback() {
+                @Override
+                public void log(String msg) {
+                    MigracaoEngine.this.log(msg);
+                }
+            };
+
+            Connection execOrigem = config.isModoSyspdv() ? destinoConn : origemConn;
+            ExecutorMigracao.executar(execOrigem, migradores, execLogCallback);
+
+            // ── Escrever dump SQL se modo SQL Output ──────────────────────────
+            if (config.isModoSqlOutput() && sqlWriter != null && destinoConn != null) {
+                log("[SQL] Gerando arquivo dump final no padrão MySQL 5.5.38...");
+                java.util.Set<String> sqlTables = br.com.lcsistemas.syspdv.sql.LcSchema
+                    .toSqlNames(config.getTabelasSelecionadas());
+                if (!sqlTables.isEmpty())
+                    log("[SQL] Tabelas no dump: " + sqlTables);
+                sqlWriter.writeFromConnection(destinoConn, sqlTables);
+                log("[SQL] Dump gerado com sucesso em: " + config.getSqlOutputPath());
+
+                // ── Injetar UPDATE CNPJ no final do arquivo ───────────────────
+                String cnpjDestino = config.getCnpjDestino();
+                if (cnpjDestino != null && !cnpjDestino.isEmpty()) {
+                    try {
+                        java.nio.file.Path sqlPath = Paths.get(config.getSqlOutputPath());
+                        String updateSql = "\n-- CNPJ da empresa destino\n"
+                            + "UPDATE `empresa` SET `cnpj` = '"
+                            + cnpjDestino.replace("'", "''") + "' WHERE `id` = 1;\n";
+                        java.nio.file.Files.write(sqlPath,
+                            updateSql.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                            java.nio.file.StandardOpenOption.APPEND);
+                        log("[SQL] UPDATE empresa.cnpj='" + cnpjDestino + "' adicionado ao final do arquivo.");
+                    } catch (Exception eCnpj) {
+                        log("[SQL] AVISO: não foi possível adicionar UPDATE CNPJ: " + eCnpj.getMessage());
+                    }
+                }
+            }
+
+            // ── Resumo final ──────────────────────────────────────────────────
+            log("=================================================");
+            log("  Migração concluída com sucesso!");
+            for (MigracaoContext.StepStats s : ctx.getStats().values()) {
+                log(String.format("    %-25s %s",
+                    s.nome, s.erros == 0 ? "OK" : "Com erros (" + s.erros + ")"));
+            }
+            if (config.isModoSqlOutput()) {
+                log("  Dump SQL: " + config.getSqlOutputPath());
+            }
+            log("=================================================");
+            concluido(true, "Migração concluída com sucesso! " + ctx.getStats().size() + " steps.");
+
+        } catch (MigracaoException e) {
+            log("ERRO NA MIGRAÇÃO: " + e.getMessage());
+            logCausas(e);
+            concluido(false, "Migração falhou: " + e.getMessage());
+
+        } catch (Exception e) {
+            log("ERRO INESPERADO: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            logCausas(e);
+            concluido(false, "Erro inesperado: " + e.getMessage());
+
+        } finally {
+            fechar(origemConn,  "origem");
+            fechar(destinoConn, "destino");
+            // Limpa arquivos temporários do H2 file-backed
+            if (h2DbDir != null) {
+                deletarDiretorio(new java.io.File(h2DbDir));
+                log("[H2] Arquivos temporários removidos: " + h2DbDir);
+            }
+            GerenciadorFirebird.pararSeIniciado(logCallback);
+            if (gerenciadorPg != null) gerenciadorPg.encerrar(logCallback);
+            if (gerenciadorMs != null) gerenciadorMs.encerrar(logCallback);
+            if (gerenciadorDigisat != null) gerenciadorDigisat.encerrar(logCallback);
+            if (gerenciadorMysqlDump != null) gerenciadorMysqlDump.encerrar(logCallback);
+        }
+    }
+
+    // ── Conexões ──────────────────────────────────────────────────────────────
+
+    private Connection conectarMySQL() throws SQLException {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException e) {
+            try { Class.forName("com.mysql.jdbc.Driver"); } catch (ClassNotFoundException ignored) {}
+        }
+        return DriverManager.getConnection(config.buildUrlMySQL(),
+            config.getMyUsuario(), config.getMySenha());
+    }
+
+    private Connection conectarPostgres() throws SQLException {
+        try {
+            Class.forName("org.postgresql.Driver");
+        } catch (ClassNotFoundException e) {
+            LOG.warning("Driver PostgreSQL (org.postgresql.Driver) não encontrado no classpath!");
+        }
+        return DriverManager.getConnection(config.buildUrlPostgres(),
+            config.getPgUsuario(), config.getPgSenha());
+    }
+
+    private Connection conectarSqlServer() throws SQLException {
+        try {
+            Class.forName("com.microsoft.sqlserver.jdbc.SQLServerDriver");
+        } catch (ClassNotFoundException e) {
+            LOG.warning("Driver SQL Server (com.microsoft.sqlserver.jdbc.SQLServerDriver) não encontrado no classpath!");
+        }
+        return DriverManager.getConnection(config.buildUrlSqlServer(),
+            config.getMsUsuario(), config.getMsSenha());
+    }
+
+    private Connection conectarMysqlOrigem() throws SQLException {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException e) {
+            try { Class.forName("com.mysql.jdbc.Driver"); } catch (ClassNotFoundException ignored) {}
+        }
+        return DriverManager.getConnection(config.buildUrlMysqlOrigem(),
+            config.getMysqlOrigemUsuario(), config.getMysqlOrigemSenha());
+    }
+
+    private Connection conectarFirebird() throws SQLException {
+        try {
+            Class.forName("org.firebirdsql.jdbc.FBDriver");
+        } catch (ClassNotFoundException e) {
+            LOG.warning("Driver Jaybird não encontrado no classpath!");
+        }
+        return DriverManager.getConnection(config.buildUrlFirebird(),
+            config.getFbUsuario(), config.getFbSenha());
+    }
+
+    private Connection conectarOrigemComAutoRetry(
+            GerenciadorFirebird.LogCallback logCallback) throws Exception {
+        // ── Retry iterativo ──────────────────────────────────────────────────
+        // FB 2.5 pode reportar "found 13.0" para um banco que na verdade é 13.1
+        // (Jaybird reporta o major ODS, não o minor). Depois de trocar para FB 4.0
+        // o erro real "found 13.1, support 13.0" aparece e precisamos trocar de novo
+        // para FB 5.0. Esse loop tenta até 4 vezes, marcando versões já testadas
+        // para evitar ciclo infinito.
+        final int MAX_TENTATIVAS = 4;
+        java.util.Set<VersaoFirebird> versoesTentadas = new java.util.HashSet<VersaoFirebird>();
+        SQLException ultimoErro = null;
+
+        for (int tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
+            try {
+                Connection conn = conectarFirebird();
+                if (tentativa > 1) {
+                    logCallback.log("[3/5] Reconexão OK na tentativa " + tentativa + ".");
+                }
+                return conn;
+            } catch (SQLException e) {
+                ultimoErro = e;
+                String msg = e.getMessage() != null ? e.getMessage() : "";
+
+                // Só auto-retry para erros de ODS incompatível
+                boolean ehOds = msg.contains("335544379") || msg.contains("on-disk structure");
+                if (!ehOds) {
+                    throw new MigracaoException("Conexão Firebird",
+                        traduzirErroFirebird(msg), e);
+                }
+
+                VersaoFirebird necessaria = GerenciadorFirebird.detectarVersaoPorODS(msg);
+                if (necessaria == VersaoFirebird.DESCONHECIDA) {
+                    logCallback.log("[Firebird] ODS não reconhecido na mensagem: " + msg);
+                    throw new MigracaoException("Conexão Firebird",
+                        traduzirErroFirebird(msg), e);
+                }
+
+                if (versoesTentadas.contains(necessaria)) {
+                    logCallback.log("[Firebird] Versão " + necessaria.getDescricao()
+                        + " já foi tentada — esgotando alternativas.");
+                    throw new MigracaoException("Conexão Firebird",
+                        traduzirErroFirebird(msg), e);
+                }
+                versoesTentadas.add(necessaria);
+
+                logCallback.log("[Firebird] ODS incompatível (tentativa " + tentativa
+                    + "/" + MAX_TENTATIVAS + ") — versão necessária: "
+                    + necessaria.getDescricao() + ". Trocando...");
+
+                boolean trocou = GerenciadorFirebird.trocarParaVersao(necessaria, config, logCallback);
+                if (!trocou) {
+                    throw new MigracaoException("Conexão Firebird",
+                        "Não foi possível iniciar " + necessaria.getDescricao()
+                        + ". Verifique se a instalação existe em FIREBIRD/.", e);
+                }
+                logCallback.log("[3/5] Reconectando ao Firebird após troca de versão...");
+                // Loop volta e tenta conectar novamente
+            }
+        }
+
+        // Esgotou MAX_TENTATIVAS — propaga último erro
+        String msgFinal = ultimoErro != null && ultimoErro.getMessage() != null
+            ? ultimoErro.getMessage() : "Esgotadas tentativas de troca de versão";
+        throw new MigracaoException("Conexão Firebird",
+            traduzirErroFirebird(msgFinal), ultimoErro);
+    }
+
+    private String traduzirErroFirebird(String msg) {
+        if (msg.contains("335544653") || msg.contains("password database")) {
+            return "Falha de autenticação: o servidor Firebird "
+                + "não encontrou o banco de senhas (security2.fdb). "
+                + "SOLUÇÃO: inicie o servidor Firebird manualmente na sua máquina e tente novamente.";
+        }
+        if (msg.contains("335544379") || msg.contains("on-disk structure")) {
+            VersaoFirebird necessaria = GerenciadorFirebird.detectarVersaoPorODS(msg);
+            return "Versão do Firebird incompatível com este banco de dados. "
+                + "O banco requer " + necessaria.getDescricao() + ". "
+                + "SOLUÇÃO: use a versão correta do Firebird e tente novamente.";
+        }
+        if (msg.toLowerCase().contains("connection refused")
+                || msg.toLowerCase().contains("io error")
+                || msg.toLowerCase().contains("could not connect")
+                || msg.toLowerCase().contains("connection reset")) {
+            return "O servidor Firebird não está respondendo em "
+                + config.getFbHost() + ":" + config.getFbPorta() + ". "
+                + "Verifique se o Firebird está ativo e acessível.";
+        }
+        return msg;
+    }
+
+    // ── Conversão ODS 11.2 → 12.2 via gbak (para syspdv / Firebird 2.5) ─────────
+
+    private void realizarGbakConversao(GerenciadorFirebird.LogCallback logCallback)
+            throws Exception {
+
+        String origPath = config.getFbArquivo();
+        if (origPath.contains(":")) {
+            origPath = origPath.substring(origPath.lastIndexOf(':') + 1);
+        }
+
+        String fbkPath      = origPath + ".bak.fbk";
+        String restoredPath = origPath + ".fb30.fdb";
+
+        new java.io.File(fbkPath).delete();
+        new java.io.File(restoredPath).delete();
+
+        log("[gbak] 1/2 — backup ODS 11.2 com FB 2.5 embedded");
+        log("[gbak]   entrada : " + origPath);
+        log("[gbak]   backup  : " + fbkPath);
+        {
+            ProcessBuilder pb = new ProcessBuilder(
+                "/opt/fb25/bin/gbak25",
+                "-b",
+                origPath, fbkPath
+            );
+            pb.environment().put("LD_LIBRARY_PATH", "/opt/fb25/lib");
+            pb.environment().put("FIREBIRD",         "/opt/fb25");
+            pb.environment().put("FIREBIRD_TMP",     "/tmp");
+            pb.environment().put("HOME",             "/tmp");
+            pb.redirectErrorStream(true);
+
+            Process proc = pb.start();
+            String out = new String(proc.getInputStream().readAllBytes(),
+                java.nio.charset.StandardCharsets.UTF_8);
+            int exit = proc.waitFor();
+
+            if (!out.isEmpty()) {
+                String trimmed = out.length() > 1500
+                    ? out.substring(0, 1000) + "\n...\n" + out.substring(out.length() - 400)
+                    : out;
+                log("[gbak] " + trimmed.trim());
+            }
+
+            if (exit != 0 || !new java.io.File(fbkPath).exists()) {
+                throw new Exception(
+                    "gbak25 -backup falhou (exit=" + exit + "). "
+                    + "Verifique se /opt/fb25/bin/gbak25 existe e o arquivo .fdb é acessível.");
+            }
+            log("[gbak] ✅ Backup gerado: " + new java.io.File(fbkPath).length() + " bytes");
+        }
+
+        log("[gbak] 2/2 — restaurando como ODS 12.2 via FB 3.0");
+        log("[gbak]   restaurado: " + restoredPath);
+        {
+            try {
+                String parentDir = new java.io.File(restoredPath).getParent();
+                new ProcessBuilder("chmod", "777", parentDir)
+                    .start().waitFor();
+                log("[gbak] chmod 777 " + parentDir);
+            } catch (Exception ex) {
+                log("[gbak] AVISO: não foi possível chmod no diretório pai: " + ex.getMessage());
+            }
+
+            ProcessBuilder pb = new ProcessBuilder(
+                "/usr/bin/gbak",
+                "-create",
+                "-replace",
+                "-user",     "SYSDBA",
+                "-password", "masterkey",
+                fbkPath,
+                "localhost:" + restoredPath
+            );
+            pb.redirectErrorStream(true);
+
+            Process proc = pb.start();
+            String out = new String(proc.getInputStream().readAllBytes(),
+                java.nio.charset.StandardCharsets.UTF_8);
+            int exit = proc.waitFor();
+
+            if (!out.isEmpty()) {
+                String trimmed = out.length() > 1500
+                    ? out.substring(0, 1000) + "\n...\n" + out.substring(out.length() - 400)
+                    : out;
+                log("[gbak] " + trimmed.trim());
+            }
+
+            if (exit != 0 || !new java.io.File(restoredPath).exists()) {
+                throw new Exception("gbak -create falhou (exit=" + exit + ")");
+            }
+            log("[gbak] ✅ Banco restaurado: " + new java.io.File(restoredPath).length() + " bytes");
+        }
+
+        config.setFbArquivo(restoredPath);
+
+        boolean fbkDel = new java.io.File(fbkPath).delete();
+        log("[gbak] backup .fbk removido: " + fbkDel);
+        log("[gbak] ✅ Conversão concluída — conectando via FB 3.0 (ODS 12.2)");
+    }
+
+    // ── Helpers de notificação ────────────────────────────────────────────────
+
+    private void log(String msg) {
+        LOG.info(msg);
+        if (listener != null) listener.onLog(msg);
+    }
+
+    private void concluido(boolean ok, String msg) {
+        if (listener != null) listener.onConcluido(ok, msg);
+    }
+
+    private void fechar(Connection conn, String nome) {
+        if (conn != null) {
+            try { conn.close(); }
+            catch (Exception e) { LOG.warning("Erro ao fechar " + nome + ": " + e.getMessage()); }
+        }
+    }
+
+    private void logCausas(Throwable t) {
+        Throwable cause = t.getCause();
+        int depth = 0;
+        while (cause != null && depth < 4) {
+            log("  Causado por: " + cause.getClass().getSimpleName() + ": " + cause.getMessage());
+            cause = cause.getCause();
+            depth++;
+        }
+    }
+
+    private void deletarDiretorio(java.io.File dir) {
+        if (dir == null || !dir.exists()) return;
+        java.io.File[] files = dir.listFiles();
+        if (files != null) {
+            for (java.io.File f : files) {
+                if (f.isDirectory()) deletarDiretorio(f);
+                else f.delete();
+            }
+        }
+        dir.delete();
+    }
+}
