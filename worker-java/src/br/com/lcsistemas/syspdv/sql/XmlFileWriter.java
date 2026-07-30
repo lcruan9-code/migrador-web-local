@@ -1,0 +1,94 @@
+package br.com.lcsistemas.syspdv.sql;
+
+import br.com.lcsistemas.syspdv.config.MigracaoConfig;
+import java.io.*;
+import java.nio.charset.Charset;
+import java.nio.file.Path;
+import java.sql.*;
+import java.util.*;
+
+/** Serializa lc_sistemas (H2) no formato XML do LC WEB. Additive: só roda se gerarLcWeb. */
+public class XmlFileWriter {
+    private static final Charset ISO = Charset.forName("ISO-8859-1");
+    // Ordem EXATA das seções conforme a amostra:
+    private static final String[][] SECOES = {
+        // {wrapper, registro, tabelaH2 (ou "" p/ referência/estático)}
+        {"Categorias","categoria","categoria"},
+        {"Subcategorias","subcategoria","subcategoria"},
+        {"Fabricantes","fabricante","fabricante"},
+        {"Unidades","unidade","unidade"},
+        {"Fornecedores","fornecedor","fornecedor"},
+        {"NCMs","ncm","ncm"},
+        {"CESTs","cest","cest"},
+        {"CFOPs","cfop","cfop"},
+        {"CSTs","cst","cst"},
+        {"GruposTributacao","grupoTributacao","grupotributacao"},
+        {"Produtos","produto","produto"},
+        {"EstoqueSaldo","estoqueSaldo","estoquesaldo"},
+        {"Cliente","cliente","cliente"},
+        {"LocalEstoque","localEstoque","localestoque"},
+        {"Empresa","empresa","empresa"},
+        {"Pagamento","pagameno","pagamento"},   // typo real "pagameno" preservado (EstruturaExportacao.java)
+        {"Receber","receber","receber"},        // LC WEB inclui financeiro (podeFinanceiro=true)
+        {"Pagar","pagar","pagar"},
+    };
+
+    private final Path out;
+    private final MigracaoConfig cfg;
+    public XmlFileWriter(Path out, MigracaoConfig cfg) { this.out = out; this.cfg = cfg; }
+
+    public void writeFromConnection(Connection h2) throws IOException, SQLException {
+        try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(
+                new FileOutputStream(out.toFile()), ISO))) {
+            w.write("<?xml version=\"1.0\" encoding=\"ISO-8859-1\" standalone=\"yes\"?>\n");
+            w.write("<Tabelas>\n");
+            w.write("    <timezone>America/Sao_Paulo</timezone>\n");
+            for (String[] s : SECOES) writeSecao(w, h2, s[0], s[1], s[2]);
+            w.write("</Tabelas>\n");
+        }
+    }
+
+    /** Genérico: SELECT * da tabela; para cada linha emite <registro> com colunas em ordem alfabética. */
+    private void writeSecao(BufferedWriter w, Connection h2, String wrapper, String registro, String tabela)
+            throws IOException, SQLException {
+        w.write("    <" + wrapper + ">\n");
+        if (!tabela.isEmpty()) {
+            String sql = "SELECT * FROM lc_sistemas." + tabela;
+            try (Statement st = h2.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+                ResultSetMetaData md = rs.getMetaData();
+                List<String> cols = new ArrayList<>();
+                for (int i = 1; i <= md.getColumnCount(); i++) cols.add(md.getColumnLabel(i).toLowerCase());
+                Collections.sort(cols);
+                while (rs.next()) {
+                    w.write("        <" + registro + ">\n");
+                    for (String c : cols) {
+                        w.write("            <" + c + ">" + esc(fmt(rs, c)) + "</" + c + ">\n");
+                    }
+                    w.write("        </" + registro + ">\n");
+                }
+            }
+        }
+        w.write("    </" + wrapper + ">\n");
+    }
+
+    /** Formata o valor conforme o tipo (datetime/date/decimal/inteiro/string). */
+    private static String fmt(ResultSet rs, String col) throws SQLException {
+        Object v = rs.getObject(col);
+        if (v == null) return "";
+        if (v instanceof java.sql.Timestamp) return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.S").format((java.util.Date) v);
+        if (v instanceof java.sql.Date)      return v.toString();
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (v instanceof Integer || v instanceof Long || v instanceof Short) return String.valueOf(((Number) v).longValue());
+            // decimais: "0.0" style
+            if (d == Math.floor(d) && !Double.isInfinite(d)) return String.valueOf(d); // 1.0, 0.0
+            return String.valueOf(d);
+        }
+        return String.valueOf(v);
+    }
+
+    private static String esc(String s) {
+        if (s == null) return "";
+        return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+    }
+}
