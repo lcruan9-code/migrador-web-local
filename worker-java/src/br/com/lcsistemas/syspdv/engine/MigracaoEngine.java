@@ -390,6 +390,23 @@ public class MigracaoEngine {
                         log("[SQL] AVISO: não foi possível adicionar UPDATE CNPJ: " + eCnpj.getMessage());
                     }
                 }
+
+                // ── LC WEB: gerar XML → zip → rar (additive, nunca derruba a migração) ─
+                if (config.isGerarLcWeb()) {
+                    try {
+                        java.nio.file.Path xml = java.nio.file.Paths.get(config.getXmlOutputPath());
+                        new br.com.lcsistemas.syspdv.sql.XmlFileWriter(xml, config).writeFromConnection(destinoConn);
+                        java.nio.file.Path zip = xml.resolveSibling("exportacaoTabelas.zip");
+                        br.com.lcsistemas.syspdv.sql.ArquivoEmpacotador.zipar(xml, zip);
+                        java.nio.file.Path sql = java.nio.file.Paths.get(config.getSqlOutputPath());
+                        java.nio.file.Path rar = java.nio.file.Paths.get(config.getRarOutputPath());
+                        java.nio.file.Path entregue = br.com.lcsistemas.syspdv.sql.ArquivoEmpacotador.empacotarRar(sql, zip, rar);
+                        config.setRarOutputPath(entregue.toString()); // pode virar .zip no fallback
+                        log("[LC WEB] Pacote gerado: " + entregue.getFileName());
+                    } catch (Exception eLcWeb) {
+                        log("[LC WEB] AVISO: falha ao gerar XML/pacote LC WEB (o .sql padrão está OK): " + eLcWeb.getMessage());
+                    }
+                }
             }
 
             // ── Resumo final ──────────────────────────────────────────────────
