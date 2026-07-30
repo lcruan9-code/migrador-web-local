@@ -40,25 +40,8 @@ public class SqlFileRunner {
     private static final Pattern P_LONGTEXT  = Pattern.compile("(?i)\\b(longtext|mediumtext)\\b");
     private static final Pattern P_TINYTEXT  = Pattern.compile("(?i)\\btinytext\\b");
     private static final Pattern P_LONGBLOB  = Pattern.compile("(?i)\\b(longblob|mediumblob)\\b");
-    // MySQL aceita um literal datetime completo ("YYYY-MM-DD 00:00:00") em coluna DATE
-    // (trunca a hora silenciosamente); H2 é estrito e rejeita com "Cannot parse DATE constant".
-    // Visto na amostra: cliente.<data> e ncm.vigenciainicio/vigenciafim recebendo literais
-    // "2019-09-25 00:00:00" / "2022-03-20 00:00:00" vindos do dump. Como o horário é sempre
-    // meia-noite (00:00:00), remover o sufixo é seguro tanto para colunas DATE (elimina o erro)
-    // quanto para colunas DATETIME/TIMESTAMP genuínas (H2 aceita 'YYYY-MM-DD' e assume
-    // 00:00:00 por padrão, então o valor final é idêntico).
-    private static final Pattern P_DATETIME_MIDNIGHT = Pattern.compile("(\\d{4}-\\d{2}-\\d{2}) 00:00:00");
 
     static String h2ify(String sql) {
-        // mysqldump escapa strings com barra invertida (barra-aspassimples, \n, barra-barra,
-        // ...); H2 só entende aspas duplicadas ('') como escape de aspas dentro de string,
-        // então uma aspas simples escapada com barra invertida e não convertida fecha a
-        // string literal cedo e desalinha o parser pro resto da instrução inteira. Ex real
-        // (amostra PRODO Super Car, tabela produto): valor "BOMBA D\'AGUA" quebrava o parser
-        // ~400KB depois, perto do fim do INSERT (erro de sintaxe reportado no fim do
-        // statement, não no ponto real do problema). Desescapa ANTES de qualquer outra
-        // transformação.
-        sql = unescapeMysqlBackslashes(sql);
         // Backtick → aspas duplas: H2 2.x pode ter regressão com backtick em certos contextos
         sql = sql.replace('`', '"');
         sql = P_DOUBLE.matcher(sql).replaceAll("double");
@@ -75,33 +58,7 @@ public class SqlFileRunner {
         sql = P_UNSIGNED.matcher(sql).replaceAll("");
         sql = P_ROW_FMT.matcher(sql).replaceAll("");
         sql = P_COMMENT.matcher(sql).replaceAll("");
-        sql = P_DATETIME_MIDNIGHT.matcher(sql).replaceAll("$1");
         return sql.trim();
-    }
-
-    // Placeholder improvável nos dumps: caractere de controle ASCII 0x01 (SOH), usado para
-    // isolar uma barra invertida literal (dupla no dump) antes de tratar \n / \r / \t / etc.
-    private static final String BACKSLASH_PLACEHOLDER = String.valueOf((char) 1);
-
-    /** Desescapa sequências de barra invertida do mysqldump (barra dupla, barra+aspas simples,
-     *  barra+aspas duplas, \n, \r, \t, \0, \Z) para os literais reais que o parser SQL padrão
-     *  (H2) espera dentro de strings delimitadas por aspas simples.
-     *  Ordem importa: a barra dupla (barra invertida literal no dado original) precisa virar
-     *  um placeholder ANTES de processar \n etc., senão uma sequência de barra literal seguida
-     *  da letra "n" (sem ser escape de newline) seria confundida com o escape de newline depois
-     *  que a primeira barra já tivesse sido consumida pela etapa anterior. */
-    static String unescapeMysqlBackslashes(String sql) {
-        if (sql.indexOf('\\') < 0) return sql; // fast path: maioria das instruções não tem barra
-        sql = sql.replace("\\\\", BACKSLASH_PLACEHOLDER);
-        sql = sql.replace("\\'", "''");
-        sql = sql.replace("\\\"", "\"");
-        sql = sql.replace("\\n", "\n");
-        sql = sql.replace("\\r", "\r");
-        sql = sql.replace("\\t", "\t");
-        sql = sql.replace("\\0", " ");
-        sql = sql.replace("\\Z", "");
-        sql = sql.replace(BACKSLASH_PLACEHOLDER, "\\");
-        return sql;
     }
 
     /**
