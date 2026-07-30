@@ -7,7 +7,19 @@ import java.nio.file.Path;
 import java.sql.*;
 import java.util.*;
 
-/** Serializa lc_sistemas (H2) no formato XML do LC WEB. Additive: só roda se gerarLcWeb. */
+/** Serializa lc_sistemas (H2) no formato XML do LC WEB. Additive: só roda se gerarLcWeb.
+ *
+ *  Task 5: além do dump genérico de colunas (Tasks 3-4), este writer reproduz o layout
+ *  real do LC WEB (oráculo = amostra exportacaoTabelas.xml):
+ *   - transforms de produto (IEArquivo.exportar): nome sem acentos; codigo sem zeros à
+ *     esquerda quando pode_balanca == "S";
+ *   - campos derivados (join) inline: fornecedor.cidade_codigocidade / estado_iduf,
+ *     produto.cestCodigo / ncmCodigo;
+ *   - objetos aninhados (entidades LC serializadas pelo JAXB): produto, cliente e
+ *     grupoTributacao.
+ *  Onde a entidade LC omite/adiciona campos em relação à tabela, usamos listas de
+ *  EXCLUSAO por tabela + extras sintéticos, todos calibrados pela amostra.
+ */
 public class XmlFileWriter {
     private static final Charset ISO = Charset.forName("ISO-8859-1");
     // Ordem EXATA das seções conforme a amostra:
@@ -35,11 +47,28 @@ public class XmlFileWriter {
 
     // Renome de coluna -> elemento, por tabela (typos/nomes divergentes do H2 vs. formato LC WEB).
     private static final Map<String, Map<String, String>> RENOME = new HashMap<>();
+    // Colunas do H2 que NÃO existem na entidade LC (portanto ausentes no XML): excluídas do dump.
+    private static final Map<String, Set<String>> EXCLUIR = new HashMap<>();
     static {
         Map<String, String> cst = new HashMap<>();
         cst.put("codigotributario", "codigo_tributario");
         cst.put("codigofiscal", "codigo_fiscal");
         RENOME.put("cst", cst);
+
+        // produto: a entidade Produto omite estas colunas da tabela.
+        EXCLUIR.put("produto", new HashSet<>(Arrays.asList(
+            "cod_ean","codigo_med","data_promocaofinal","data_promocaoinicial","data_vigencia_med",
+            "edicao_pharmacos","estoque","id_cfop","id_cst","imendes_datahoraalteracacao",
+            "pode_saneamento_fiscal","ref_anvisa_med","trib_cofinsaliqsaida","trib_cofinssaida",
+            "trib_genero","trib_icmsaliqredbasecalcsaida","trib_icmsaliqsaida","trib_icmsfcpaliq",
+            "trib_icmsobs","trib_ipialiqsaida","trib_ipisaida","trib_issaliqsaida",
+            "trib_pisaliqsaida","trib_pissaida")));
+        // cliente: a entidade Cliente omite datas (nascimento/admissao/emissao).
+        EXCLUIR.put("cliente", new HashSet<>(Arrays.asList(
+            "admissao_conj","admissao_emp","avalista_admissao","avalista_nascimento",
+            "emissao","nascimento_adi","nascimento_conj")));
+        // grupotributacao: omite imendes_datahora_alteracao.
+        EXCLUIR.put("grupotributacao", new HashSet<>(Arrays.asList("imendes_datahora_alteracao")));
     }
 
     private static String nomeEl(String tabela, String col) {
@@ -47,11 +76,20 @@ public class XmlFileWriter {
         return (m != null && m.containsKey(col)) ? m.get(col) : col;
     }
 
+    // --- lookups carregados 1x por exportação (joins de campos derivados/aninhados) ---
+    private final Map<Integer,String> cidadeIbge = new HashMap<>();   // cidades.id -> codigocidade
+    private final Map<Integer,String> estadoIduf = new HashMap<>();   // estados.id -> iduf
+    private final Map<Integer,String> ncmCodigo  = new HashMap<>();   // ncm.id -> codigo
+    private final Map<Integer,String> cestCodigo = new HashMap<>();   // cest.id -> cest
+    private final Map<Integer,String[]> cfopMap  = new HashMap<>();   // cfop.id -> {codigocfop, descricao}
+    private final Map<Integer,String[]> cstMap   = new HashMap<>();   // cst.id  -> {codigotributario, descricao}
+
     private final Path out;
     private final MigracaoConfig cfg;
     public XmlFileWriter(Path out, MigracaoConfig cfg) { this.out = out; this.cfg = cfg; }
 
     public void writeFromConnection(Connection h2) throws IOException, SQLException {
+        carregarRefs(h2);
         try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(
                 new FileOutputStream(out.toFile()), ISO))) {
             w.write("<?xml version=\"1.0\" encoding=\"ISO-8859-1\" standalone=\"yes\"?>\n");
@@ -62,7 +100,31 @@ public class XmlFileWriter {
         }
     }
 
-    /** Genérico: SELECT * da tabela; para cada linha emite <registro> com colunas em ordem alfabética. */
+    private void carregarRefs(Connection h2) throws SQLException {
+        loadKV(h2, "SELECT id, codigocidade FROM lc_sistemas.cidades", cidadeIbge);
+        loadKV(h2, "SELECT id, iduf FROM lc_sistemas.estados", estadoIduf);
+        loadKV(h2, "SELECT id, codigo FROM lc_sistemas.ncm", ncmCodigo);
+        loadKV(h2, "SELECT id, cest FROM lc_sistemas.cest", cestCodigo);
+        loadKV2(h2, "SELECT id, codigocfop, descricao FROM lc_sistemas.cfop", cfopMap);
+        loadKV2(h2, "SELECT id, codigotributario, descricao FROM lc_sistemas.cst", cstMap);
+    }
+
+    private static void loadKV(Connection h2, String sql, Map<Integer,String> dest) {
+        try (Statement st = h2.createStatement(); ResultSet r = st.executeQuery(sql)) {
+            while (r.next()) dest.put(r.getInt(1), r.getString(2) == null ? "" : r.getString(2));
+        } catch (SQLException ignored) { /* tabela ausente: derivados saem vazios */ }
+    }
+
+    private static void loadKV2(Connection h2, String sql, Map<Integer,String[]> dest) {
+        try (Statement st = h2.createStatement(); ResultSet r = st.executeQuery(sql)) {
+            while (r.next()) dest.put(r.getInt(1),
+                new String[]{ nz(r.getString(2)), nz(r.getString(3)) });
+        } catch (SQLException ignored) { }
+    }
+    private static String nz(String s) { return s == null ? "" : s; }
+
+    /** Genérico: SELECT * da tabela; para cada linha emite <registro> com colunas + extras,
+     *  todos em ordem alfabética pelo NOME DE ELEMENTO (igual ao JAXB). */
     private void writeSecao(BufferedWriter w, Connection h2, String wrapper, String registro, String tabela)
             throws IOException, SQLException {
         // Caso especial: Empresa não é uma tabela genérica — emite o CNPJ de destino do config.
@@ -80,24 +142,35 @@ public class XmlFileWriter {
         }
         w.write("    <" + wrapper + ">\n");
         if (!tabela.isEmpty()) {
+            Set<String> excl = EXCLUIR.getOrDefault(tabela, Collections.emptySet());
             String sql = "SELECT * FROM lc_sistemas." + tabela;
             try (Statement st = h2.createStatement(); ResultSet rs = st.executeQuery(sql)) {
                 ResultSetMetaData md = rs.getMetaData();
-                // pares [elemento, coluna], ordenados alfabeticamente pelo NOME DE ELEMENTO final
-                // (após aplicar renome), não pelo nome cru da coluna.
-                List<String[]> campos = new ArrayList<>();
+                List<Object[]> campos = new ArrayList<>(); // {elemento, coluna, sqlType}
                 for (int i = 1; i <= md.getColumnCount(); i++) {
                     String col = md.getColumnLabel(i).toLowerCase();
-                    campos.add(new String[]{ nomeEl(tabela, col), col });
+                    if (excl.contains(col)) continue;
+                    campos.add(new Object[]{ nomeEl(tabela, col), col, md.getColumnType(i) });
                 }
-                campos.sort((x, y) -> x[0].compareTo(y[0]));
                 while (rs.next()) {
-                    w.write("        <" + registro + ">\n");
-                    for (String[] f : campos) {
-                        String el = f[0];
-                        String col = f[1];
-                        w.write("            <" + el + ">" + esc(fmt(rs, col)) + "</" + el + ">\n");
+                    // TreeMap = ordem natural das Strings (idêntica ao comparator antigo e ao JAXB).
+                    TreeMap<String,String> frags = new TreeMap<>();
+                    boolean balanca = temColuna(md, "pode_balanca")
+                        && "S".equals(rs.getString("pode_balanca"));
+                    for (Object[] f : campos) {
+                        String el = (String) f[0], col = (String) f[1];
+                        int sqlType = (Integer) f[2];
+                        String val = fmt(rs, col, sqlType);
+                        if (val == null) continue; // NULL em coluna String/Date/Clob -> omitir elemento (JAXB)
+                        if (tabela.equals("produto")) {
+                            if (col.equals("nome")) val = removerAcentos(val);
+                            else if (col.equals("codigo") && balanca) val = removeZeroEsquerda(val);
+                        }
+                        frags.put(el, el(el, val));
                     }
+                    extrasDaLinha(tabela, rs, frags);
+                    w.write("        <" + registro + ">\n");
+                    for (String frag : frags.values()) w.write(frag);
                     w.write("        </" + registro + ">\n");
                 }
             }
@@ -105,10 +178,169 @@ public class XmlFileWriter {
         w.write("    </" + wrapper + ">\n");
     }
 
-    /** Formata o valor conforme o tipo (datetime/date/decimal/inteiro/string). */
-    private static String fmt(ResultSet rs, String col) throws SQLException {
+    /** Adiciona campos derivados (join) e objetos aninhados, por tabela, calibrados pela amostra. */
+    private void extrasDaLinha(String tabela, ResultSet rs, TreeMap<String,String> frags) throws SQLException {
+        switch (tabela) {
+            case "fornecedor": {
+                frags.put("cidade_codigocidade", el("cidade_codigocidade", cidadeIbge.getOrDefault(rs.getInt("id_cidade"), "")));
+                frags.put("estado_iduf",         el("estado_iduf",         estadoIduf.getOrDefault(rs.getInt("id_estado"), "")));
+                frags.put("empresaCadastro",     el("empresaCadastro", "0"));
+                frags.put("id_banco",            el("id_banco", "0"));
+                break;
+            }
+            case "produto": {
+                // derivados (join)
+                frags.put("cestCodigo", el("cestCodigo", cestCodigo.getOrDefault(rs.getInt("id_cest"), "")));
+                frags.put("ncmCodigo",  el("ncmCodigo",  ncmCodigo.getOrDefault(rs.getInt("id_ncm"), "")));
+                // sintéticos (existem na entidade, não na tabela)
+                frags.put("cmv",   el("cmv", "0.0"));
+                frags.put("saldo", el("saldo", "0.0"));
+                // aninhados (entidade sempre default — a amostra confirma valores fixos)
+                frags.put("categoria", bloco("categoria",
+                    "ativo","", "comissao","0.0", "id","0", "nome",""));
+                frags.put("categoriaSub", bloco("categoriaSub",
+                    "ativo","0", "id","0", "id_categoria","0", "nome",""));
+                frags.put("cest", bloco("cest", "id","0"));
+                frags.put("fabricante", bloco("fabricante",
+                    "ativo","", "id","0", "nome",""));
+                frags.put("fornecedor", bloco("fornecedor",
+                    "bairro","", "empresaCadastro","0", "id","0", "id_banco","0",
+                    "id_cidade","0", "id_empresa","0", "id_estado","0", "id_planocontas","0"));
+                frags.put("ncm", bloco("ncm",
+                    "aliquota_estadual","0.0", "aliquota_internacional","0.0",
+                    "aliquota_municipal","0.0", "aliquota_nacional","0.0",
+                    "ativo","", "codigo","", "descricao","", "id","0", "id_unidade","0"));
+                frags.put("unidade", bloco("unidade", "fator_conversao","0.0", "id","0"));
+                break;
+            }
+            case "ncm": {
+                // sintético: a entidade Ncm tem id_unidade (FK p/ unidade de compra), campo
+                // não presente na tabela ncm migrada; a amostra sempre mostra "0".
+                frags.put("id_unidade", el("id_unidade", "0"));
+                break;
+            }
+            case "cliente": {
+                frags.put("cidade", bloco("cidade",
+                    "codigoCidade", cidadeIbge.getOrDefault(rs.getInt("id_cidade"), ""),
+                    "id","0"));
+                frags.put("estado", bloco("estado",
+                    "aliquota_fcp","0.0", "aliquota_interestadual","0.0",
+                    "icmscompra","0.0", "icmsvenda","0.0",
+                    "id","0", "iduf", estadoIduf.getOrDefault(rs.getInt("id_estado"), "")));
+                frags.put("vendedor", bloco("vendedor",
+                    "comissao","0.0", "desconto_permitido","0.0", "desconto_permitidocr","0.0",
+                    "id","0", "id_empresa","0", "id_funcao","0",
+                    "login","", "nome","", "permissoes","", "salario","0.0", "status",""));
+                break;
+            }
+            case "grupotributacao": {
+                frags.put("cest", bloco("cest",
+                    "cest", cestCodigo.getOrDefault(rs.getInt("id_cest"), ""),
+                    "id", String.valueOf(rs.getInt("id_cest"))));
+                frags.put("cfop",              blocoCfop("cfop",              rs.getInt("id_cfop")));
+                frags.put("cfopBonificacao",   blocoCfop("cfopBonificacao",   rs.getInt("id_cfop_bonificacao")));
+                frags.put("cfopDevolucao",     blocoCfop("cfopDevolucao",     rs.getInt("id_cfop_devolucao")));
+                frags.put("cfopTransferencia", blocoCfop("cfopTransferencia", rs.getInt("id_cfop_transferencia")));
+                int idCst = rs.getInt("id_cst");
+                String[] cstv = cstMap.getOrDefault(idCst, new String[]{"",""});
+                frags.put("cst", bloco("cst",
+                    "ativo","", "codigo_fiscal","", "codigo_tributario", cstv[0],
+                    "descricao", cstv[1], "icms","0.0", "id", String.valueOf(idCst),
+                    "pode_cte","", "pode_nfe","", "tabela",""));
+                int idNcm = rs.getInt("id_ncm");
+                frags.put("ncm1", bloco("ncm1",
+                    "aliquota_estadual","0.0", "aliquota_internacional","0.0",
+                    "aliquota_municipal","0.0", "aliquota_nacional","0.0",
+                    "ativo","", "codigo", ncmCodigo.getOrDefault(idNcm, ""),
+                    "descricao","", "id", String.valueOf(idNcm), "id_unidade","0"));
+                break;
+            }
+            default: /* seções sem extras */ break;
+        }
+    }
+
+    /** Bloco <cfop-like> populado por join (id + codigocfop + descricao; aplicacao/ativo vazios). */
+    private String blocoCfop(String nome, int idCfop) {
+        String[] v = cfopMap.getOrDefault(idCfop, new String[]{"",""});
+        return bloco(nome,
+            "aplicacao","", "ativo","", "codigocfop", v[0], "descricao", v[1],
+            "id", String.valueOf(idCfop));
+    }
+
+    /** Elemento simples (indentação de 12 espaços, igual ao dump de colunas). */
+    private static String el(String nome, String val) {
+        return "            <" + nome + ">" + esc(val) + "</" + nome + ">\n";
+    }
+
+    /** Objeto aninhado: <nome> (12 esp.) com filhos (16 esp.). Os pares kv já vêm em ordem alfabética. */
+    private static String bloco(String nome, String... kv) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("            <").append(nome).append(">\n");
+        for (int i = 0; i < kv.length; i += 2) {
+            sb.append("                <").append(kv[i]).append(">")
+              .append(esc(kv[i + 1])).append("</").append(kv[i]).append(">\n");
+        }
+        sb.append("            </").append(nome).append(">\n");
+        return sb.toString();
+    }
+
+    private static boolean temColuna(ResultSetMetaData md, String nome) throws SQLException {
+        for (int i = 1; i <= md.getColumnCount(); i++) {
+            if (md.getColumnLabel(i).equalsIgnoreCase(nome)) return true;
+        }
+        return false;
+    }
+
+    // --- transforms autoritativos do LC WEB (IEArquivo.exportar / Funcoes) ---
+    // Calibrado pela amostra PRODO Super Car: varrendo TODA a seção <Produtos> do
+    // exportacaoTabelas.xml oracle, o UNICO acento que sobrevive em <nome> e' O-com-acento-
+    // agudo/circunflexo (SOLIDO->"SÓLIDO", OLEO->"ÓLEO", PIVO->"PIVÔ",
+    // RESERVATORIO->"RESERVATÓRIO"); todo outro acento (C-cedilha, TIL, agudo em A/E/I/U
+    // etc.) e' removido normalmente. Isso indica que a implementacao real de
+    // Funcoes.removerAcentos (que nao temos o fonte) omite Ó/Ô/ó/ô da tabela de substituicao —
+    // replicamos o comportamento observado (nao o que "deveria" ser).
+    private static final char[] PROTEGIDOS = { 'Ó', 'ó', 'Ô', 'ô' };
+    private static final char[] PLACEHOLDERS = { '', '', '', '' };
+
+    static String removerAcentos(String s) {
+        if (s == null) return "";
+        for (int i = 0; i < PROTEGIDOS.length; i++) s = s.replace(PROTEGIDOS[i], PLACEHOLDERS[i]);
+        String n = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD);
+        String semAcento = n.replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        for (int i = 0; i < PLACEHOLDERS.length; i++) semAcento = semAcento.replace(PLACEHOLDERS[i], PROTEGIDOS[i]);
+        return semAcento;
+    }
+    static String removeZeroEsquerda(String s) {
+        if (s == null) return "";
+        String t = s.replaceFirst("^0+", "");
+        return t.isEmpty() ? "0" : t;
+    }
+
+    /** Formata o valor conforme o tipo (datetime/date/decimal/inteiro/string).
+     *  Retorna {@code null} como sinal de "omitir o elemento inteiro" (calibrado pela amostra:
+     *  a entidade LC usa campos objeto/String/Date anuláveis — quando NULL no banco, o JAXB
+     *  simplesmente não escreve a tag, ex.: ncm.chave/ex/versao/vigenciafim/vigenciainicio
+     *  desaparecem quando NULL mas aparecem vazios ("") quando a string é realmente vazia).
+     *  Já os campos numéricos da entidade são primitivos (int/double) — NULL no banco vira
+     *  "0"/"0.0", nunca omitido (ex.: ncm.aliquota_* sempre presentes na amostra). */
+    private static String fmt(ResultSet rs, String col, int sqlType) throws SQLException {
         Object v = rs.getObject(col);
-        if (v == null) return "";
+        if (v == null) {
+            switch (sqlType) {
+                case Types.TINYINT: case Types.SMALLINT: case Types.INTEGER: case Types.BIGINT:
+                    return "0";
+                case Types.DOUBLE: case Types.FLOAT: case Types.REAL:
+                case Types.DECIMAL: case Types.NUMERIC:
+                    return "0.0";
+                default:
+                    return null; // String/Date/Clob/etc. NULL -> omitir elemento
+            }
+        }
+        if (v instanceof java.sql.Clob) {
+            java.sql.Clob c = (java.sql.Clob) v;
+            long len = c.length();
+            return len == 0 ? "" : c.getSubString(1, (int) len);
+        }
         if (v instanceof java.sql.Timestamp) return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.S").format((java.util.Date) v);
         if (v instanceof java.sql.Date)      return v.toString();
         if (v instanceof Number) {
@@ -121,8 +353,21 @@ public class XmlFileWriter {
         return String.valueOf(v);
     }
 
+    /** Escapa para XML e, como o arquivo é escrito em ISO-8859-1 (Task 3), converte qualquer
+     *  caractere fora do Latin-1 (ex.: travessão U+2013, aspas curvas U+201C/U+201D) em
+     *  referência numérica de caractere (&#N;) — igual à amostra real (ex.: "LADO ESQUERDO
+     *  – PARCIAL" sai como "...&#8211; PARCIAL"). Sem isso, o CharsetEncoder ISO-8859-1
+     *  substitui silenciosamente por "?" na hora de gravar, corrompendo o dado. */
     private static String esc(String s) {
         if (s == null) return "";
-        return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+        StringBuilder sb = new StringBuilder(s.length());
+        s.codePoints().forEach(cp -> {
+            if (cp == '&') sb.append("&amp;");
+            else if (cp == '<') sb.append("&lt;");
+            else if (cp == '>') sb.append("&gt;");
+            else if (cp > 0xFF) sb.append("&#").append(cp).append(';');
+            else sb.append((char) cp);
+        });
+        return sb.toString();
     }
 }
