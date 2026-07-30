@@ -1551,6 +1551,11 @@ public class AppWorker {
                 data.regime       = regime;
                 data.filename     = filename;
                 data.cnpjDestino  = body.has("cnpjDestino")  ? body.get("cnpjDestino").asText()  : "";
+                data.gerarLcWeb   = body.has("gerarLcWeb") && (
+                        body.get("gerarLcWeb").asBoolean(false)
+                        || body.get("gerarLcWeb").asText("").equalsIgnoreCase("true")
+                        || body.get("gerarLcWeb").asText("").equals("1")
+                        || body.get("gerarLcWeb").asText("").equalsIgnoreCase("on"));
                 data.pgVersao     = body.has("pgVersao")     ? body.get("pgVersao").asText()     : "";
                 // tabelas pode chegar como JSON array ["PRODUTO","NCM",...] ou CSV string "PRODUTO,NCM,..."
                 // Jackson retorna "" para .asText() em ArrayNode, por isso tratamos os dois casos
