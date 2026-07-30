@@ -18,12 +18,18 @@ public class XmlFileWriterSmoke {
             c.createStatement().execute(
                 "INSERT INTO lc_sistemas.categoria(id,nome,comissao,pode_gourmet,datahora_alteracao,ativo) " +
                 "VALUES (99,'TESTE',0.0,'SIM','2026-01-01 00:00:00',1)");
+            c.createStatement().execute("DELETE FROM lc_sistemas.cst");
+            c.createStatement().execute(
+                "INSERT INTO lc_sistemas.cst(id,codigotributario,codigofiscal,descricao,icms,tabela,pode_nfe,pode_cte,ativo) " +
+                "VALUES (1,'00','0','Tributada',0.0,'A','SIM','NAO',1)");
             Path out = Files.createTempFile("exportacaoTabelas", ".xml");
             new XmlFileWriter(out, new MigracaoConfig()).writeFromConnection(c);
             String xml = new String(Files.readAllBytes(out), "ISO-8859-1");
             boolean ok = xml.contains("<Categorias>") && xml.contains("<categoria>")
                 && xml.indexOf("<ativo>") < xml.indexOf("<comissao>"); // ordem alfabética
             System.out.println(ok ? "SMOKE OK" : "SMOKE FALHOU");
+            boolean cstOk = xml.contains("<codigo_tributario>00</codigo_tributario>") && !xml.contains("<codigotributario>");
+            System.out.println(cstOk ? "CST RENOME OK" : "CST RENOME FALHOU");
             System.out.println(xml.substring(0, Math.min(600, xml.length())));
         }
     }

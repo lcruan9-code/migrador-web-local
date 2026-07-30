@@ -33,6 +33,20 @@ public class XmlFileWriter {
         {"Pagar","pagar","pagar"},
     };
 
+    // Renome de coluna -> elemento, por tabela (typos/nomes divergentes do H2 vs. formato LC WEB).
+    private static final Map<String, Map<String, String>> RENOME = new HashMap<>();
+    static {
+        Map<String, String> cst = new HashMap<>();
+        cst.put("codigotributario", "codigo_tributario");
+        cst.put("codigofiscal", "codigo_fiscal");
+        RENOME.put("cst", cst);
+    }
+
+    private static String nomeEl(String tabela, String col) {
+        Map<String, String> m = RENOME.get(tabela);
+        return (m != null && m.containsKey(col)) ? m.get(col) : col;
+    }
+
     private final Path out;
     private final MigracaoConfig cfg;
     public XmlFileWriter(Path out, MigracaoConfig cfg) { this.out = out; this.cfg = cfg; }
@@ -51,18 +65,38 @@ public class XmlFileWriter {
     /** Genérico: SELECT * da tabela; para cada linha emite <registro> com colunas em ordem alfabética. */
     private void writeSecao(BufferedWriter w, Connection h2, String wrapper, String registro, String tabela)
             throws IOException, SQLException {
+        // Caso especial: Empresa não é uma tabela genérica — emite o CNPJ de destino do config.
+        // PENDENCIA: nome exato do subelemento de CNPJ dentro de <empresa> ainda não confirmado
+        // contra o importador LC WEB (a amostra veio vazia); <cnpj> é o palpite documentado (Task 9).
+        if (wrapper.equals("Empresa")) {
+            w.write("    <" + wrapper + ">\n");
+            String cnpj = cfg.getCnpjDestino() != null && !cfg.getCnpjDestino().isEmpty()
+                ? cfg.getCnpjDestino() : cfg.getEmpresaCnpj();
+            w.write("        <empresa>\n");
+            w.write("            <cnpj>" + esc(cnpj) + "</cnpj>\n"); // PENDENCIA: confirmar nome do subelemento
+            w.write("        </empresa>\n");
+            w.write("    </" + wrapper + ">\n");
+            return;
+        }
         w.write("    <" + wrapper + ">\n");
         if (!tabela.isEmpty()) {
             String sql = "SELECT * FROM lc_sistemas." + tabela;
             try (Statement st = h2.createStatement(); ResultSet rs = st.executeQuery(sql)) {
                 ResultSetMetaData md = rs.getMetaData();
-                List<String> cols = new ArrayList<>();
-                for (int i = 1; i <= md.getColumnCount(); i++) cols.add(md.getColumnLabel(i).toLowerCase());
-                Collections.sort(cols);
+                // pares [elemento, coluna], ordenados alfabeticamente pelo NOME DE ELEMENTO final
+                // (após aplicar renome), não pelo nome cru da coluna.
+                List<String[]> campos = new ArrayList<>();
+                for (int i = 1; i <= md.getColumnCount(); i++) {
+                    String col = md.getColumnLabel(i).toLowerCase();
+                    campos.add(new String[]{ nomeEl(tabela, col), col });
+                }
+                campos.sort((x, y) -> x[0].compareTo(y[0]));
                 while (rs.next()) {
                     w.write("        <" + registro + ">\n");
-                    for (String c : cols) {
-                        w.write("            <" + c + ">" + esc(fmt(rs, c)) + "</" + c + ">\n");
+                    for (String[] f : campos) {
+                        String el = f[0];
+                        String col = f[1];
+                        w.write("            <" + el + ">" + esc(fmt(rs, col)) + "</" + el + ">\n");
                     }
                     w.write("        </" + registro + ">\n");
                 }
