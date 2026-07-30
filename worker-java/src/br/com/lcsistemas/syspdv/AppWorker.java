@@ -1432,9 +1432,16 @@ public class AppWorker {
     }
 
     // =========================================================================
-    //  POST /api/chunk-aux/{jobId}/{filename} — arquivo auxiliar (ex: .LDF do SQL Server)
+    //  POST /api/chunk-aux/{jobId}/{filename}[/{index}] — arquivo auxiliar (ex: .LDF do SQL Server)
     //  Grava direto no chunkDir do job; o finalize só reassembla os "chunk_*", então
     //  o auxiliar permanece no tmpDir e é localizado pelo buildConfig (par .MDF + .LDF).
+    //
+    //  Suporta upload EM PARTES para auxiliares grandes (ex.: .LDF de vários GB — RM Sistemas):
+    //  quando o {index} é informado, a parte 0 cria/trunca o arquivo e as partes seguintes
+    //  são anexadas (append). Sem {index} = escrita única (compatível com o fluxo antigo de
+    //  .LDF pequenos). Assim nenhuma requisição isolada carrega o arquivo inteiro — igual ao
+    //  .MDF, que já sobe em chunks de 50 MB (o proxy do portal bufferizava o corpo inteiro
+    //  via arrayBuffer(), estourando a memória do Node com um .LDF de 2,5 GB).
     // =========================================================================
     static class ChunkAuxHandler implements HttpHandler {
         @Override public void handle(HttpExchange ex) throws IOException {
@@ -1442,10 +1449,17 @@ public class AppWorker {
             if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { ex.sendResponseHeaders(204, -1); return; }
             if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex, 405, err("Método não permitido")); return; }
             String[] parts = ex.getRequestURI().getPath().split("/");
-            if (parts.length < 5) { respond(ex, 400, err("Path inválido: /api/chunk-aux/{jobId}/{filename}")); return; }
+            if (parts.length < 5) { respond(ex, 400, err("Path inválido: /api/chunk-aux/{jobId}/{filename}[/{index}]")); return; }
             String jobId = parts[3];
             String filename = java.net.URLDecoder.decode(parts[4], StandardCharsets.UTF_8).replaceAll("[^\\w.\\-]", "_");
             if (filename.isEmpty()) filename = "aux.dat";
+            // {index} opcional (6º segmento): parte 0 trunca, partes >0 anexam.
+            int index = -1;
+            if (parts.length >= 6) {
+                try { index = Integer.parseInt(parts[5]); }
+                catch (NumberFormatException e) { respond(ex, 400, err("Índice de parte auxiliar inválido")); return; }
+            }
+            boolean append = index > 0;
             try {
                 Path chunkDir = CHUNK_DIRS.computeIfAbsent(jobId, id -> {
                     try {
@@ -1458,12 +1472,19 @@ public class AppWorker {
                 });
                 Path dest = chunkDir.resolve(filename);
                 long written = 0;
-                try (OutputStream out = new FileOutputStream(dest.toFile())) {
+                try (OutputStream out = new FileOutputStream(dest.toFile(), append)) {
                     byte[] buf = new byte[65536]; InputStream in = ex.getRequestBody(); int n;
                     while ((n = in.read(buf)) != -1) { out.write(buf, 0, n); written += n; }
                 }
                 dest.toFile().setReadable(true, false);
-                respond(ex, 200, "{\"aux\":\"" + filename + "\",\"size\":" + written + "}");
+                if (index >= 0) {
+                    List<String> upBuf = UPLOAD_LOGS.computeIfAbsent(jobId, k -> new ArrayList<>());
+                    synchronized (upBuf) {
+                        upBuf.add("[Upload] Log auxiliar (" + filename + ") — parte " + (index + 1)
+                            + " recebida (" + (written / 1048576) + " MB).");
+                    }
+                }
+                respond(ex, 200, "{\"aux\":\"" + filename + "\",\"index\":" + index + ",\"size\":" + written + "}");
             } catch (Exception e) {
                 e.printStackTrace();
                 respond(ex, 500, err(e.getMessage()));

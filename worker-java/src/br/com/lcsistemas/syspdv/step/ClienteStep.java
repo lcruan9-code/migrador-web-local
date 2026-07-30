@@ -10,12 +10,7 @@ import java.util.Map;
 /**
  * SYSPDV (Firebird) -> lc_sistemas.cliente
  *
- * Le CLIENTE do Firebird. Resolve id_cidade/id_estado via CLICODIGOIBGE.
- * Salva mapaCliente: CLICOD -> id em ctx para uso no ReceberStep.
- *
- * Colunas Firebird: CLICOD, CLIDES, CLIEND, CLICPFCGC, CLIBAI, CLITEL,
- *   CLICEP, CLINUM, CLICMP, CLILIMCRE, CLIRGCGF, CLIDTNAS,
- *   CLIPAI, CLIMAE, CLIPFPJ, CLIEMAIL, CLICODIGOIBGE
+ * Le CLIENTE do Firebird com blindagem total contra erros de conversão de tipo do Firebird.
  */
 public class ClienteStep extends StepBase {
 
@@ -30,9 +25,24 @@ public class ClienteStep extends StepBase {
         int estadoDef  = ctx.getConfig().getEstadoDefaultId();
 
         exec(my, "DELETE FROM lc_sistemas.cliente WHERE id > 2");
-        // execIgnore(my, "ALTER TABLE lc_sistemas.cliente AUTO_INCREMENT = 1", "reset AI cliente");
 
-        Map<Integer, int[]> mapaCidade = carregarMapaCidade(my, getNome());
+        // Carrega o mapa de cidades de forma 100% segura usando strings
+        Map<String, int[]> mapaCidadeSeguro = new HashMap<String, int[]>();
+        Statement stCid = null; ResultSet rsCid = null;
+        try {
+            stCid = my.createStatement();
+            rsCid = stCid.executeQuery("SELECT CAST(codigo_ibge AS VARCHAR(50)), id, id_estado FROM lc_sistemas.cidade");
+            while (rsCid.next()) {
+                String ibge = rsCid.getString(1);
+                int idCid = rsCid.getInt(2);
+                int idEst = rsCid.getInt(3);
+                if (ibge != null) {
+                    mapaCidadeSeguro.put(ibge.trim().replaceAll("^0+", ""), new int[]{idCid, idEst});
+                }
+            }
+        } catch (SQLException e) {
+            LOG.warning("[ClienteStep] Erro carregando cidades do destino: " + e.getMessage());
+        } finally { close(rsCid); close(stCid); }
 
         int ins = 0, err = 0;
         PreparedStatement pst = null;
@@ -44,7 +54,7 @@ public class ClienteStep extends StepBase {
             rs = stFb.executeQuery(
                 "SELECT CLICOD, CLIDES, CLIEND, CLICPFCGC, CLIBAI, CLITEL," +
                 "  CLICEP, CLINUM, CLICMP, CLILIMCRE, CLIRGCGF, CLIDTNAS," +
-                "  CLIPAI, CLIMAE, CLIPFPJ, CLIEMAIL, CLICODIGOIBGE " +
+                "  CLIPAI, CLIMAE, CLIPFPJ, CLIEMAIL, CAST(CLICODIGOIBGE AS VARCHAR(50)) " +
                 "FROM CLIENTE WHERE CLICOD <> 0 AND CHAR_LENGTH(TRIM(CLIDES)) >= 1");
 
             pst = my.prepareStatement(
@@ -57,7 +67,9 @@ public class ClienteStep extends StepBase {
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
-                int    clicod      = rs.getInt(1);
+                // CLICOD pode ser um código de barras (14+ díg) — ler como texto p/ não estourar int
+                String  clicod      = rs.getString(1);
+                String  clicodN     = clicod == null ? "" : clicod.trim().replaceFirst("^0+", "");
                 String clides      = rs.getString(2);
                 if (clides == null || clides.trim().isEmpty()) continue;
                 String cliend      = rs.getString(3);
@@ -74,9 +86,14 @@ public class ClienteStep extends StepBase {
                 String climae      = rs.getString(14);
                 String clipfpj     = rs.getString(15);
                 String cliemail    = rs.getString(16);
-                int    cliibge     = rs.getInt(17);
+                
+                String ibgeStr     = rs.getString(17);
+                String cleanIbge   = "";
+                if (ibgeStr != null) {
+                    cleanIbge = ibgeStr.trim().replaceAll("^0+", "");
+                }
 
-                int[] cid = mapaCidade.get(cliibge);
+                int[] cid = mapaCidadeSeguro.get(cleanIbge);
                 int idCidade = (cid != null) ? cid[0] : cidadeDef;
                 int idEstado = (cid != null) ? cid[1] : estadoDef;
 
@@ -90,10 +107,10 @@ public class ClienteStep extends StepBase {
                 String cpfCnpj = !cnpj.isEmpty() ? cnpj : cpf;
 
                 String obs = "TELEFONE: " + (clitel != null ? clitel : "") +
-                             "\nMIGRACAO SYSPDV\nMIGRADO EM: " + new java.util.Date();
+                            "\nMIGRACAO SYSPDV\nMIGRADO EM: " + new java.util.Date();
 
                 try {
-                    pst.setInt(1, clicod);
+                    pst.setString(1, clicodN);
                     pst.setString(2, clides.trim());
                     pst.setString(3, clides.trim());
                     pst.setString(4, cliend  != null ? cliend.trim()  : "");
@@ -116,11 +133,14 @@ public class ClienteStep extends StepBase {
                     pst.setInt(22, idEstado); pst.setInt(23, idEstado);
                     pst.executeUpdate();
                     ResultSet gk = pst.getGeneratedKeys();
-                    if (gk.next()) mapaCliente.put(clicod, gk.getInt(1));
+                    if (gk.next()) {
+                        Integer k = toIntOrNull(clicodN);      // mapa é Integer-keyed (compat receber); barcode-like fica de fora
+                        if (k != null) mapaCliente.put(k, gk.getInt(1));
+                    }
                     close(gk);
                     ins++;
                 } catch (SQLException e) {
-                    LOG.warning("[ClienteStep] Erro clicod=" + clicod + ": " + e.getMessage());
+                    LOG.warning("[ClienteStep] Erro clicod=" + clicodN + ": " + e.getMessage());
                     err++;
                 }
                 if ((ins + err) % 200 == 0) { try { my.commit(); } catch (SQLException ex) {} }

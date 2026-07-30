@@ -53,9 +53,11 @@ public class FornecedorStep extends StepBase {
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
-                int    forcod    = rs.getInt(1);
+                // FORCOD pode ser código grande/barcode — ler como texto p/ não estourar int
+                String forcod    = rs.getString(1);
+                String forcodN   = forcod == null ? "" : forcod.trim().replaceFirst("^0+", "");
                 String fordes    = rs.getString(2);
-                if (forcod == 0 || fordes == null || fordes.trim().isEmpty()) continue;
+                if (forcodN.isEmpty() || fordes == null || fordes.trim().isEmpty()) continue;
                 String forfan    = rs.getString(3);
                 String forend    = rs.getString(4);
                 String forbai    = rs.getString(5);
@@ -66,9 +68,9 @@ public class FornecedorStep extends StepBase {
                 String foremail  = rs.getString(10);
                 String fortel    = rs.getString(11);
                 String forfax    = rs.getString(12);
-                int    forcodibge = rs.getInt(13);
+                Integer forcodibge = toIntOrNull(rs.getString(13));   // IBGE — defensivo (evita crash em valor não-int)
 
-                int[] cid = mapaCidade.get(forcodibge);
+                int[] cid = forcodibge != null ? mapaCidade.get(forcodibge) : null;
                 int idCidade = (cid != null) ? cid[0] : cidadeDef;
                 int idEstado = (cid != null) ? cid[1] : estadoDef;
 
@@ -91,11 +93,14 @@ public class FornecedorStep extends StepBase {
                     pst.setInt(12, idEstado);
                     pst.executeUpdate();
                     ResultSet gk = pst.getGeneratedKeys();
-                    if (gk.next()) mapaFornecedor.put(forcod, gk.getInt(1));
+                    if (gk.next()) {
+                        Integer k = toIntOrNull(forcodN);      // mapa Integer-keyed (compat pagar/produto)
+                        if (k != null) mapaFornecedor.put(k, gk.getInt(1));
+                    }
                     close(gk);
                     ins++;
                 } catch (SQLException e) {
-                    LOG.warning("[FornecedorStep] Erro forcod=" + forcod + ": " + e.getMessage());
+                    LOG.warning("[FornecedorStep] Erro forcod=" + forcodN + ": " + e.getMessage());
                     err++;
                 }
                 if ((ins + err) % 200 == 0) {

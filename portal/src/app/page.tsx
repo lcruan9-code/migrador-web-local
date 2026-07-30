@@ -61,6 +61,7 @@ const SISTEMAS: Sistema[] = [
   { value: "athenas",  grupo: "firebird",  label: "Athenas — Whitelabel",   arquivo: ".FDB",           sigla: "AT" },
   { value: "hotline",  grupo: "firebird",  label: "Host — Hotline",         arquivo: ".FDB",           sigla: "HL" },
   { value: "acmil",    grupo: "firebird",  label: "ACMIL",                  arquivo: ".FDB / .FBK",    sigla: "AC" },
+  { value: "resulth",  grupo: "firebird",  label: "Result Business",        arquivo: ".FB / .FDB",     sigla: "RB" },
   // ── PostgreSQL ──
   { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },
@@ -74,6 +75,7 @@ const SISTEMAS: Sistema[] = [
   { value: "better",   grupo: "sqlserver", label: "Better Desktop",         arquivo: ".BAK",           sigla: "BT" },
   { value: "hiper",    grupo: "sqlserver", label: "Hiper",                  arquivo: ".BAK",           sigla: "HP" },
   { value: "esystem",  grupo: "sqlserver", label: "ESystem / Amazon System",arquivo: ".MDF+.LDF",      sigla: "ES" },
+  { value: "rm",       grupo: "sqlserver", label: "RM Sistemas",             arquivo: ".MDF+.LDF",      sigla: "RM" },
   // ── MySQL ──
   { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip",           sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
@@ -94,7 +96,7 @@ const GRUPO_INFO: Record<string, { titulo: string; emoji: string; cor: string }>
 const SISTEMAS_POSTGRES = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro"]);
 
 /* Sistemas cuja origem é SQL Server (.bak ou par .mdf+.ldf via Docker) */
-const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem"]);
+const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm"]);
 
 /* Sistemas cuja origem é MySQL (dump .zip — ingestão MySQL feita no worker) */
 const SISTEMAS_MYSQL = new Set(["digisat"]);
@@ -1004,20 +1006,30 @@ export default function Home() {
         const jobUuid     = safeUuid();
         const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
-        // SQL Server: envia primeiro o .LDF como auxiliar (vai pro mesmo tmpDir do job)
+        // SQL Server: envia primeiro o .LDF como auxiliar, EM PARTES de 50 MB (igual ao .MDF).
+        // Enviar o .LDF inteiro numa requisição estoura o arrayBuffer() do proxy Next quando
+        // o log tem vários GB (ex.: RM Sistemas, 2,5 GB). Em partes, nenhuma requisição
+        // bufferiza mais que um chunk.
         if (fileLdf) {
-          const ldfMB = (fileLdf.size / 1048576).toFixed(0);
-          setLogs((l) => [...l, `[Portal] Enviando log .LDF (${ldfMB} MB)...`]);
+          const ldfMB     = (fileLdf.size / 1048576).toFixed(0);
+          const ldfChunks = Math.ceil(fileLdf.size / CHUNK_SIZE);
+          setLogs((l) => [...l, `[Portal] Enviando log .LDF (${ldfMB} MB) em ${ldfChunks} parte(s)...`]);
           setUploadInfo(`Enviando .LDF (0 / ${ldfMB} MB)…`);
-          const auxRes = await xhrUpload(
-            `/api/chunk-aux/${jobUuid}/${encodeURIComponent(fileLdf.name)}`, fileLdf,
-            (loaded, total) => {
-              setUploadPct(Math.round((loaded / total) * 100));
-              setUploadInfo(`.LDF ${(loaded / 1048576).toFixed(0)} / ${ldfMB} MB`);
-            },
-            controller.signal, "application/octet-stream",
-          );
-          if (!auxRes.ok) throw new Error(`Envio do .LDF falhou: HTTP ${auxRes.status}`);
+          for (let i = 0; i < ldfChunks; i++) {
+            const start = i * CHUNK_SIZE;
+            const end   = Math.min(start + CHUNK_SIZE, fileLdf.size);
+            const part  = fileLdf.slice(start, end);
+            const auxRes = await xhrUpload(
+              `/api/chunk-aux/${jobUuid}/${encodeURIComponent(fileLdf.name)}/${i}`, part,
+              (loaded) => {
+                const enviado = start + loaded;
+                setUploadPct(Math.round((enviado / fileLdf.size) * 100));
+                setUploadInfo(`.LDF ${(enviado / 1048576).toFixed(0)} / ${ldfMB} MB · parte ${i + 1} de ${ldfChunks}`);
+              },
+              controller.signal, "application/octet-stream",
+            );
+            if (!auxRes.ok) throw new Error(`Envio do .LDF (parte ${i + 1}) falhou: HTTP ${auxRes.status}`);
+          }
         }
 
         setLogs((l) => [...l, `[Portal] Enviando ${file.name} (${fileMB} MB) em ${totalChunks} parte(s)...`]);

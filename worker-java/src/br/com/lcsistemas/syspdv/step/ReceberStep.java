@@ -51,20 +51,21 @@ public class ReceberStep extends StepBase {
                 " VALUES (?,0,0,0,1,1,6,28,1,0,'FD','CA','00',?,?,?,?,'1/1',?,0,NULL,0,0,0,0,'','','','','','',?)");
 
             while (rs.next()) {
-                int    trnseq   = rs.getInt(1);
-                int    clicod   = rs.getInt(2);
+                String trnseq   = rs.getString(1);   // n_documento (texto) — pode ser grande
+                String clicod   = rs.getString(2);   // código do cliente — ler como texto p/ não estourar int
                 Date   datemi   = rs.getDate(3);
                 Date   datvnc   = rs.getDate(4);
                 double vlrdev   = rs.getDouble(5);
 
-                Integer idCliente = mapaCliente.get(clicod);
+                Integer k = toIntOrNull(clicod == null ? "" : clicod.trim().replaceFirst("^0+", ""));
+                Integer idCliente = k != null ? mapaCliente.get(k) : null;
                 if (idCliente == null) { ign++; continue; }
 
                 Timestamp lancamento = datemi != null ? new Timestamp(datemi.getTime()) : new Timestamp(System.currentTimeMillis());
 
                 try {
                     pst.setInt(1, idCliente);
-                    pst.setString(2, String.valueOf(trnseq));
+                    pst.setString(2, trnseq != null ? trnseq.trim() : "");
                     pst.setTimestamp(3, lancamento);
                     pst.setTimestamp(4, lancamento);
                     pst.setDate(5, datvnc);

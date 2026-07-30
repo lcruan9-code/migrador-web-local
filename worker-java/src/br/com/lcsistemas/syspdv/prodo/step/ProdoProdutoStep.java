@@ -49,6 +49,10 @@ public class ProdoProdutoStep extends StepBase {
         if (mapaCstA == null)  mapaCstA = new HashMap<>();
         if (mapaCstB == null)  mapaCstB = new HashMap<>();
 
+        // Regime do portal decide a tabela de tributação (nunca heurística): SIMPLES → 'B' (CSOSN),
+        // NORMAL → 'A' (CST). Ver reference_tributacao_regime / padrão EsystemProdutoStep.
+        boolean simples = "SIMPLES".equalsIgnoreCase(ctx.getConfig().getRegimeTributario());
+
         int ins = 0, err = 0;
         PreparedStatement pst = null; Statement stFb = null; ResultSet rs = null;
         String horaNow = new Time(System.currentTimeMillis()).toString();
@@ -109,19 +113,20 @@ public class ProdoProdutoStep extends StepBase {
                 Integer idUnid = mapaUnid.get(unidade.toUpperCase());
                 Integer idFab  = mapaMarca.get(fkMarca);
 
-                // CST/CFOP: SIMPLES (csosn→tabela B) primeiro; NORMAL (csticms→tabela A) prevalece se presente
+                // CST/CFOP ramificado pelo REGIME do portal (NÃO por presença de coluna):
+                //   SIMPLES → CSOSN → tabela B; NORMAL → CSTICMS → tabela A. Um regime não invade o outro
+                //   (antes o bloco NORMAL sobrescrevia o SIMPLES sempre que havia CSTICMS → entregava CST 41).
                 Integer idCst = null; int idCfop = CFOP_VENDA;
-                if (!csosn.isEmpty()) {
+                if (simples) {
                     Integer v = mapaCstB.get(codTribSimples(csosn));
                     if (v == null) v = mapaCstB.get("102");
                     if (v != null) { idCst = v; idCfop = (csosn.equals("60") || csosn.equals("500")) ? CFOP_ST : CFOP_VENDA; }
-                }
-                if (!csticms.isEmpty()) {
+                } else {
                     Integer v = mapaCstA.get(codTribNormal(csticms));
                     if (v == null) v = mapaCstA.get("00");
                     if (v != null) { idCst = v; idCfop = (csticms.equals("60") || csticms.equals("500")) ? CFOP_ST : CFOP_VENDA; }
                 }
-                if (idCst == null) { Integer v = mapaCstB.get("102"); if (v != null) idCst = v; }
+                if (idCst == null) { Integer v = simples ? mapaCstB.get("102") : mapaCstA.get("00"); if (v != null) idCst = v; }
 
                 String codBarras = codbar.toUpperCase().startsWith("SEM") ? "" : codbar;
                 String referencia = ref;

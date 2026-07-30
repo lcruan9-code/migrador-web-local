@@ -93,6 +93,11 @@ public final class RegistroSistemas {
         // banco anexado "esystem". Produto/cliente/fornecedor + lookups + receber (titulo).
         // SEM contas a pagar (não está no MDF + pedido do cliente). Isolado em br...syspdv.esystem.
         MAP.put("esystem", new Origem("sqlserver", "dbo", "esystem"));
+        // RM SISTEMAS: .MDF+.LDF (SQL Server), schema dbo, banco anexado "rm". Produto (tab_estoque)/
+        // cliente (tab_cliente)/fornecedor (tab_fornecedor) + lookups (UNIDADE/NCM/CEST/CST) derivados
+        // de tab_estoque + receber (tab_receber)/pagar (tab_pagar). Tributação por regime. Cidade por
+        // IBGE direto. Isolado em br...syspdv.rm.
+        MAP.put("rm", new Origem("sqlserver", "dbo", "rm"));
         // (novos sistemas SQL Server entram aqui)
 
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────

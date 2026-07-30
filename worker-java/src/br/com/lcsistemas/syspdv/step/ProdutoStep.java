@@ -37,7 +37,7 @@ public class ProdutoStep extends StepBase {
         Map<String, Integer>   mapaCest    = ctx.getMapaCest();
         Map<String, Integer>   mapaCateg   = ctx.getMapaCategoria();
         Map<String, Integer>   mapaUnidade = ctx.getMapaUnidade();
-        Map<Integer, Integer>  mapaForn    = ctx.getMapaFornecedor();
+        Map<?, ?>              rawMapaForn = ctx.getMapaFornecedor();
         Map<String, Integer>   mapaSub     = (Map<String, Integer>)   ctx.get("mapaSubcategoria");
         Map<String, Integer>   mapaCstA    = (Map<String, Integer>)   ctx.get("mapaCstA");
         Map<String, Integer>   mapaCstB    = (Map<String, Integer>)   ctx.get("mapaCstB");
@@ -49,24 +49,33 @@ public class ProdutoStep extends StepBase {
         if (mapaTrib == null) mapaTrib = new HashMap<String, String[]>();
 
         // Mapa PROCOD -> estoque
-        Map<Integer, Double> mapaEstoque = new HashMap<Integer, Double>();
+        Map<String, Double> mapaEstoque = new HashMap<String, Double>();
         Statement stEst = null; ResultSet rsEst = null;
         try {
             stEst = fb.createStatement();
             rsEst = stEst.executeQuery("SELECT PROCOD, ESTATU FROM ESTOQUE");
-            while (rsEst.next()) mapaEstoque.put(rsEst.getInt(1), rsEst.getDouble(2));
+            while (rsEst.next()) {
+                String procod = rsEst.getString(1);
+                if (procod != null) {
+                    procod = procod.trim().replaceFirst("^0+", "");
+                }
+                mapaEstoque.put(procod, rsEst.getDouble(2));
+            }
         } catch (SQLException e) {
             LOG.warning("[ProdutoStep] Erro lendo ESTOQUE: " + e.getMessage());
         } finally { close(rsEst); close(stEst); }
 
         // Mapa PROCOD -> primeiro PROCODAUX (sem zeros a esquerda)
-        Map<Integer, String> mapaBarras = new HashMap<Integer, String>();
+        Map<String, String> mapaBarras = new HashMap<String, String>();
         Statement stAux = null; ResultSet rsAux = null;
         try {
             stAux = fb.createStatement();
             rsAux = stAux.executeQuery("SELECT PROCOD, PROCODAUX FROM PRODUTOAUX");
             while (rsAux.next()) {
-                int procod = rsAux.getInt(1);
+                String procod = rsAux.getString(1);
+                if (procod != null) {
+                    procod = procod.trim().replaceFirst("^0+", "");
+                }
                 String aux = rsAux.getString(2);
                 if (aux != null && !mapaBarras.containsKey(procod)) {
                     aux = aux.trim().replaceAll("^0+", "");
@@ -100,7 +109,10 @@ public class ProdutoStep extends StepBase {
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
 
             while (rs.next()) {
-                int       procod    = rs.getInt(1);
+                String    procod    = rs.getString(1);
+                if (procod != null) {
+                    procod = procod.trim().replaceFirst("^0+", "");
+                }
                 String    prodesrdz = rs.getString(2);
                 String    prodes    = rs.getString(3);
                 double    proprcvda = rs.getDouble(4);
@@ -118,11 +130,11 @@ public class ProdutoStep extends StepBase {
                 String    grpcod    = rs.getString(16);
                 String    prounid   = rs.getString(17);
                 String    trbid     = rs.getString(18);
-                int       forcod    = rs.getInt(19);
+                Object    forcodObj = rs.getObject(19);
                 double    proestmin = rs.getDouble(20);
                 double    proestmax = rs.getDouble(21);
 
-                // Resolve FKs via mapas
+                // Resolve FKs via mapas com segurança de tipo
                 Integer idNcm   = mapaNcm.get(proncm  != null ? proncm.trim()  : "");
                 Integer idCest  = mapaCest.get(procest != null ? procest.trim() : "");
                 Integer idCateg = mapaCateg.get(seccod != null ? seccod.trim() : "");
@@ -130,12 +142,29 @@ public class ProdutoStep extends StepBase {
                 String  grpT    = grpcod != null ? grpcod.trim() : "";
                 Integer idSub   = mapaSub.get(secT + "|" + grpT);
                 Integer idUnid  = mapaUnidade.get(prounid != null ? prounid.trim() : "");
-                Integer idForn  = mapaForn.get(forcod);
+                
+                Integer idForn = null;
+                if (forcodObj != null && rawMapaForn != null) {
+                    Object val = rawMapaForn.get(forcodObj);
+                    if (val == null && forcodObj instanceof String) {
+                        try {
+                            val = rawMapaForn.get(Integer.parseInt(((String) forcodObj).trim()));
+                        } catch (NumberFormatException ignored) {}
+                    } else if (val == null && forcodObj instanceof Number) {
+                        val = rawMapaForn.get(((Number) forcodObj).intValue());
+                    }
+                    if (val instanceof Integer) {
+                        idForn = (Integer) val;
+                    } else if (val != null) {
+                        try {
+                            idForn = Integer.parseInt(val.toString());
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
+
                 double  estoque = mapaEstoque.getOrDefault(procod, 0.0);
 
                 // Resolve CST/CFOP conforme o REGIME selecionado no portal (.txt: bloco NORMAL vs SIMPLES).
-                //   NORMAL  -> join por trbtabb na cst tabela 'A'; CFOP 355 p/ id_cst destino 9/22, senao 289.
-                //   SIMPLES -> join por trbcsosn (default 102) na cst tabela 'B'; CFOP 355 p/ trbcsosn 60/500, senao 289.
                 boolean simples  = "SIMPLES".equalsIgnoreCase(ctx.getConfig().getRegimeTributario());
                 Integer idCst    = null;
                 int     idCfop   = 289;
@@ -155,8 +184,8 @@ public class ProdutoStep extends StepBase {
                     }
                 }
 
-                String codigo       = String.valueOf(procod).replaceAll("^0+", "");
-                String barras       = mapaBarras.getOrDefault(procod, "");
+                String codigo        = String.valueOf(procod).replaceAll("^0+", "");
+                String barras        = mapaBarras.getOrDefault(procod, "");
                 String codigoBarras = barras.length() <= 14 ? barras : "";
                 String referencia   = barras.length() >  14 ? barras : "";
 

@@ -318,6 +318,44 @@ public abstract class StepBase implements MigracaoStep {
         try { return rs.getDate(col); } catch (SQLException ignored) { return null; }
     }
 
+    /**
+     * Lê coluna numérica que pode vir como TEXTO em formato pt-BR (ex.: SQL Server nvarchar
+     * "1,000" = 1.0; "1.234,56" = 1234.56). Se não houver vírgula, o ponto é tratado como
+     * decimal (formato invariante do driver). Nunca lança — retorna 0 em nulo/vazio/inválido.
+     *
+     * <p>Use no lugar de {@code rs.getDouble(col)} quando a origem guarda número como string,
+     * evitando "NumberFormatException: For input string: 1,000" (ex.: RM SISTEMAS).
+     */
+    /**
+     * Parse int seguro para chaves de mapa: retorna null se nulo/vazio/não-numérico ou se
+     * NÃO couber num int (ex.: código que na verdade é um código de barras de 14+ dígitos).
+     * Use ao ler um "código" da origem para popular mapas Integer sem estourar
+     * {@code TypeConversionException: Error converting to int}.
+     */
+    protected static Integer toIntOrNull(String v) {
+        if (v == null) return null;
+        String t = v.trim();
+        if (t.isEmpty()) return null;
+        try {
+            long l = Long.parseLong(t);
+            if (l < Integer.MIN_VALUE || l > Integer.MAX_VALUE) return null;
+            return (int) l;
+        } catch (NumberFormatException e) { return null; }
+    }
+
+    protected static double numBR(ResultSet rs, String col) {
+        try {
+            String v = rs.getString(col);
+            if (v == null) return 0.0;
+            v = v.trim();
+            if (v.isEmpty()) return 0.0;
+            if (v.indexOf(',') >= 0) v = v.replace(".", "").replace(",", ".");
+            v = v.replaceAll("[^0-9.+-]", "");
+            if (v.isEmpty() || "-".equals(v) || "+".equals(v) || ".".equals(v)) return 0.0;
+            return Double.parseDouble(v);
+        } catch (Exception e) { return 0.0; }
+    }
+
     // ── Lookup de cidade/estado ───────────────────────────────────────────────
 
     /**

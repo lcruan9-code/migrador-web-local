@@ -125,6 +125,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("resulth".equalsIgnoreCase(sistema)) {
+            // RESULTH / RESULT BUSINESS — Firebird 2.5 (ODS 11.2, dialeto 1). GRUPROD/SUBGRUP/CLASFISC/
+            // CADFABR/PRODUTO/PRODUTODETALHE/COMPPROD/FORNECE/CIDADES/CLIENTE/DOCUREC/DOCUPAG.
+            // Tributação via CSOSN (PRODUTODETALHE) + NOVOGRUPOTRIB2. Sistema ISOLADO em pacote próprio
+            // br.com.lcsistemas.syspdv.resulth. Mapeamentos conforme o .txt "2 - SCRIPT NOVO.txt".
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.resulth.MigracaoResulth(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sief".equalsIgnoreCase(sistema)) {
             // SIEF Firebird 3.0 (ODS 12). PRODUTOS/FORNECEDORES/CLIENTES + NCM/UNIDADE/CATEGORIA/
             // SUBCATEGORIA derivados de PRODUTOS; estoque por ESTOQUES.REFERENCIA, código de barras
@@ -248,6 +258,16 @@ public final class FabricaMigracao {
             // SEM contas a pagar. Cidade por IBGE. Isolado em br.com.lcsistemas.syspdv.esystem.
             return Arrays.<AdaptadorMigracao>asList(
                 new br.com.lcsistemas.syspdv.esystem.MigracaoEsystem(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("rm".equalsIgnoreCase(sistema)) {
+            // RM SISTEMAS SQL Server (.MDF+.LDF, schema dbo, banco "rm") — PRODUTO (tab_estoque)/
+            // FORNECEDOR (tab_fornecedor)/CLIENTE (tab_cliente) + lookups (UNIDADE/NCM/CEST/CST)
+            // + RECEBER (tab_receber)/PAGAR (tab_pagar) em aberto. Tributação por regime; cidade
+            // por IBGE direto. Isolado em pacote próprio br.com.lcsistemas.syspdv.rm.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.rm.MigracaoRm(ctx, listener, cancelCheck)
             );
         }
 

@@ -55,9 +55,10 @@ public class PagarStep extends StepBase {
                 Date   datvnc   = rs.getDate(3);
                 double vlrnom   = rs.getDouble(4);
                 String ctpobs   = rs.getString(5);
-                int    forcod   = rs.getInt(6);
+                String forcod   = rs.getString(6);   // código do fornecedor — texto p/ não estourar int
 
-                Integer idForn = mapaFornecedor.get(forcod);
+                Integer k = toIntOrNull(forcod == null ? "" : forcod.trim().replaceFirst("^0+", ""));
+                Integer idForn = k != null ? mapaFornecedor.get(k) : null;
                 if (idForn == null) { ign++; continue; }
 
                 Timestamp lancamento = datemi != null ? new Timestamp(datemi.getTime()) : new Timestamp(System.currentTimeMillis());

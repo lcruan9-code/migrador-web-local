@@ -43,7 +43,7 @@ public class GerenciadorSqlServer {
 
     // Timeouts (segundos)
     private static final long TIMEOUT_RUN     = 900;   // inclui pull da imagem na 1ª vez
-    private static final long TIMEOUT_READY   = 180;   // SQL Server sobe devagar (~15-30s+)
+    private static final long TIMEOUT_READY   = 360;   // SQL Server 2025 sobe devagar em máquina sob pressão de RAM (~15-30s normal, mas pode passar de 180s)
     private static final long TIMEOUT_RESTORE = 3600;  // restore/attach de bancos grandes (até 1h)
     private static final long TIMEOUT_COPY    = 1800;  // docker cp de arquivos grandes (.mdf GB)
     private static final long TIMEOUT_CURTO   = 30;
@@ -103,6 +103,19 @@ public class GerenciadorSqlServer {
      * {@code config.msPorta/msSenha} para a porta/credencial de conexão.
      * @return true se ficou pronto para conexão JDBC.
      */
+    /** Último erro de restore/attach (para decidir troca de imagem por incompatibilidade de versão). */
+    private String ultimoErroProvisao = "";
+
+    /** true se o erro indica que o backup/MDF é de versão MAIS NOVA que a imagem atual do SQL Server. */
+    private static boolean isVersaoMaisNova(String out) {
+        if (out == null) return false;
+        String o = out.toLowerCase();
+        return (o.contains("database version") && o.contains("incompatible"))
+            || o.contains("cannot be opened because it is version")
+            || o.contains("was backed up on a server running database version")
+            || (o.contains("upgrade") && o.contains("not supported"));
+    }
+
     public boolean prepararInstancia(MigracaoConfig config, LogCallback log) {
         if (!dockerDisponivel(log)) {
             log.log("[SqlServer] ❌ Docker é obrigatório para migrar SQL Server. Inicie o Docker Desktop.");
@@ -126,20 +139,47 @@ public class GerenciadorSqlServer {
             String env = System.getenv("MSSQL_EDITION");
             edicao = (env != null && !env.trim().isEmpty()) ? env.trim() : "Express";
         }
-        String imagem = System.getenv("MSSQL_IMAGE");
-        // 2025-latest: restaura/anexa bancos de 2008 → 2025 (a versão nova lê as antigas).
-        // Necessário p/ backups feitos em SQL Server 2025 (database version 998), ex.: HIPER —
-        // o 2022 (v958) recusa restore de versão mais nova. Configurável por env MSSQL_IMAGE.
-        if (imagem == null || imagem.trim().isEmpty()) imagem = "mcr.microsoft.com/mssql/server:2025-latest";
 
-        // 1-2. docker run -d com retry de porta (Windows/WinNAT pode reservar faixas)
+        // Imagens candidatas: 2022 PRIMEIRO (mais leve/estável, cobre bancos 2008→2022; evita o
+        // handshake TDS instável — erro 17836 — do 2025 sob carga). 2025 entra como FALLBACK só se o
+        // backup/MDF for de versão mais nova (v998). Env MSSQL_IMAGE força uma imagem única.
+        java.util.List<String> imagens = new java.util.ArrayList<String>();
+        String envImg = System.getenv("MSSQL_IMAGE");
+        if (envImg != null && !envImg.trim().isEmpty()) {
+            imagens.add(envImg.trim());
+        } else {
+            imagens.add("mcr.microsoft.com/mssql/server:2022-latest");
+            imagens.add("mcr.microsoft.com/mssql/server:2025-latest");
+        }
+
+        for (int i = 0; i < imagens.size(); i++) {
+            String img = imagens.get(i);
+            boolean ehUltima = (i == imagens.size() - 1);
+            int status = provisionarComImagem(config, img, edicao, usarBak, bak, mdf, ldf, log);
+            if (status == 0) return true;                 // OK
+            exec(log, false, TIMEOUT_CURTO, "docker", "rm", "-f", containerName);
+            iniciado = false;
+            if (status == 1 && !ehUltima) {               // backup de versão mais nova → próxima imagem
+                log.log("[SqlServer] Backup/MDF é de versão mais nova que " + img + " — tentando a imagem mais recente...");
+                continue;
+            }
+            return false;
+        }
+        return false;
+    }
+
+    /** Sobe container com a imagem dada, espera ficar pronto e restaura/anexa.
+     *  @return 0=OK · 1=backup de versão mais nova (tentar próxima imagem) · 2=falha definitiva. */
+    private int provisionarComImagem(MigracaoConfig config, String imagem, String edicao,
+                                     boolean usarBak, File bak, File mdf, File ldf, LogCallback log) {
+        // docker run -d com retry de porta (Windows/WinNAT pode reservar faixas)
         int porta = -1;
         for (int tentativa = 1; tentativa <= 8 && porta < 0; tentativa++) {
             int p = portaLivre();
             if (p <= 0) continue;
             exec(log, false, TIMEOUT_CURTO, "docker", "rm", "-f", containerName);
             log.log("[SqlServer] Subindo container " + containerName + " (porta " + p + ", edição " + edicao
-                + ") — pode levar minutos no 1º uso (download da imagem)...");
+                + ", imagem " + imagem + ") — pode levar minutos no 1º uso (download da imagem)...");
             DockerResult run = exec(log, true, TIMEOUT_RUN,
                 "docker", "run", "-d",
                 "--name", containerName,
@@ -156,32 +196,38 @@ public class GerenciadorSqlServer {
                              || o.contains("permission");
             if (erroPorta) { log.log("[SqlServer] Porta " + p + " indisponível (WinNAT?) — tentando outra..."); continue; }
             log.log("[SqlServer] ❌ Falha ao subir container: " + run.out.trim());
-            return false;
+            return 2;
         }
-        if (porta < 0) {
-            log.log("[SqlServer] ❌ Não foi possível alocar porta para o container.");
-            exec(log, false, TIMEOUT_CURTO, "docker", "rm", "-f", containerName);
-            return false;
-        }
+        if (porta < 0) { log.log("[SqlServer] ❌ Não foi possível alocar porta para o container."); return 2; }
         iniciado = true;
 
-        // 3. Esperar o SQL Server aceitar conexões (e resolver o caminho do sqlcmd)
-        if (!esperarPronto(log)) {
-            log.log("[SqlServer] ❌ SQL Server não ficou pronto a tempo (RAM < 2GB? imagem baixando?).");
-            return false;
+        // Esperar o SQL Server aceitar conexões (e resolver o caminho do sqlcmd)
+        if (!esperarPronto(porta, log)) {
+            log.log("[SqlServer] ❌ SQL Server não ficou pronto a tempo. Estado do container e últimas linhas do log:");
+            DockerResult est = exec(log, false, TIMEOUT_CURTO, "docker", "ps", "-a", "--filter", "name=" + containerName, "--format", "{{.Status}}");
+            log.log("    status: " + (est.out == null ? "" : est.out.trim()));
+            DockerResult lg = exec(log, false, TIMEOUT_CURTO, "docker", "logs", "--tail", "20", containerName);
+            if (lg.out != null) for (String line : lg.out.split("\\r?\\n")) if (!line.trim().isEmpty()) log.log("    " + line);
+            log.log("[SqlServer] Dica: se persistir, feche apps pesados OU rode 'wsl --shutdown' e reabra o Docker Desktop (libera RAM/CPU).");
+            return 2;
         }
 
-        // 4. Restaurar ou anexar
+        // Restaurar ou anexar
         String db = config.getMsDatabase();
+        ultimoErroProvisao = "";
         boolean ok = usarBak ? restaurarBak(bak, db, log) : anexarMdf(mdf, ldf, db, log);
-        if (!ok) return false;
-
-        // 5. Ajustar conexão na config
-        config.setMsHost("localhost");
-        config.setMsPorta(String.valueOf(porta));
-        config.setMsSenha(SA_PASSWORD);
-        log.log("[SqlServer] Instância pronta: " + config.buildUrlSqlServer());
-        return true;
+        if (ok) {
+            config.setMsHost("localhost");
+            config.setMsPorta(String.valueOf(porta));
+            config.setMsSenha(SA_PASSWORD);
+            log.log("[SqlServer] Instância pronta: " + config.buildUrlSqlServer());
+            return 0;
+        }
+        if (isVersaoMaisNova(ultimoErroProvisao)) {
+            log.log("[SqlServer] (backup/MDF de versão mais nova que " + imagem + ")");
+            return 1;
+        }
+        return 2;
     }
 
     public void encerrar(LogCallback log) {
@@ -236,12 +282,20 @@ public class GerenciadorSqlServer {
         String restore = "RESTORE DATABASE [" + db + "] FROM DISK=N'" + bakCont + "' WITH "
             + moves + ", REPLACE, RECOVERY";
         DockerResult rs = sqlcmd(log, restore, false, TIMEOUT_RESTORE);
-        if (rs.exit != 0) { log.log("[SqlServer] ❌ RESTORE falhou: " + rs.out.trim()); return false; }
+        if (rs.exit != 0) { ultimoErroProvisao = rs.out; log.log("[SqlServer] ❌ RESTORE falhou: " + rs.out.trim()); return false; }
         log.log("[SqlServer] ✅ Restore concluído.");
         return true;
     }
 
-    /** CREATE DATABASE … FOR ATTACH a partir de .MDF (+ .LDF opcional). */
+    /**
+     * CREATE DATABASE … FOR ATTACH a partir de .MDF.
+     *
+     * <p><b>Otimização (opção A):</b> por padrão anexa SÓ com o MDF, recriando um log novo
+     * ({@code FOR ATTACH_REBUILD_LOG}) — assim NÃO copia o .LDF (que costuma ter GBs), cortando
+     * bastante tempo/IO. Se o rebuild falhar (banco desanexado "sujo", que precisa do log
+     * original para recovery) e houver .LDF disponível, faz fallback: copia o .LDF e tenta de
+     * novo com {@code FOR ATTACH} (comportamento antigo). Sem .LDF, retorna o erro do rebuild.
+     */
     private boolean anexarMdf(File mdf, File ldf, String db, LogCallback log) {
         String mdfCont = DATA_DIR + "/" + db + ".mdf";
         String ldfCont = DATA_DIR + "/" + db + "_log.ldf";
@@ -249,62 +303,106 @@ public class GerenciadorSqlServer {
         log.log("[SqlServer] Copiando .MDF para o container (pode demorar em arquivos grandes)...");
         DockerResult cpm = exec(log, false, TIMEOUT_COPY, "docker", "cp", mdf.getAbsolutePath(), containerName + ":" + mdfCont);
         if (cpm.exit != 0) { log.log("[SqlServer] ❌ Falha ao copiar .MDF: " + cpm.out.trim()); return false; }
+        chownArquivos(log, mdfCont);
 
-        boolean comLog = ldf != null && ldf.isFile();
-        if (comLog) {
-            log.log("[SqlServer] Copiando .LDF...");
-            DockerResult cpl = exec(log, false, TIMEOUT_COPY, "docker", "cp", ldf.getAbsolutePath(), containerName + ":" + ldfCont);
-            if (cpl.exit != 0) { log.log("[SqlServer] ⚠ Falha ao copiar .LDF — vou reconstruir o log."); comLog = false; }
+        // 1ª tentativa: anexar SÓ com o MDF, recriando o log (não copia o .LDF de GBs).
+        log.log("[SqlServer] Anexando banco '" + db + "' (só MDF, recriando o log — sem copiar o .LDF)...");
+        String attachRebuild = "CREATE DATABASE [" + db + "] ON (FILENAME=N'" + mdfCont + "') FOR ATTACH_REBUILD_LOG";
+        DockerResult at = sqlcmd(log, attachRebuild, false, TIMEOUT_RESTORE);
+        if (at.exit == 0) { log.log("[SqlServer] ✅ Banco anexado (log recriado, .LDF não foi copiado)."); return true; }
+
+        // Se o MDF é de versão MAIS NOVA que a imagem, o .LDF não resolve — sinaliza p/ trocar de imagem.
+        if (isVersaoMaisNova(at.out)) {
+            ultimoErroProvisao = at.out;
+            log.log("[SqlServer] ❌ Attach falhou (MDF de versão mais nova): " + at.out.trim());
+            return false;
         }
 
-        // O processo do SQL Server roda como uid 'mssql'; arquivos copiados ficam como root.
-        List<String> arquivos = new ArrayList<>();
-        arquivos.add(mdfCont);
-        if (comLog) arquivos.add(ldfCont);
+        // Falhou o rebuild — o banco provavelmente precisa do log original.
+        boolean temLdf = ldf != null && ldf.isFile();
+        if (!temLdf) {
+            ultimoErroProvisao = at.out;
+            log.log("[SqlServer] ❌ Attach (rebuild log) falhou e não há .LDF disponível: " + at.out.trim());
+            return false;
+        }
+        log.log("[SqlServer] ⚠ Attach só com MDF falhou — o banco precisa do log original. Copiando o .LDF e tentando de novo...");
+        log.log("    (motivo: " + at.out.trim() + ")");
+        execIgnoreSql(log, "IF DB_ID('" + db + "') IS NOT NULL DROP DATABASE [" + db + "]");
+        DockerResult cpl = exec(log, false, TIMEOUT_COPY, "docker", "cp", ldf.getAbsolutePath(), containerName + ":" + ldfCont);
+        if (cpl.exit != 0) { log.log("[SqlServer] ❌ Falha ao copiar .LDF: " + cpl.out.trim()); return false; }
+        chownArquivos(log, mdfCont, ldfCont);
+        String attachFull = "CREATE DATABASE [" + db + "] ON (FILENAME=N'" + mdfCont + "'), (FILENAME=N'" + ldfCont + "') FOR ATTACH";
+        DockerResult at2 = sqlcmd(log, attachFull, false, TIMEOUT_RESTORE);
+        if (at2.exit != 0) { ultimoErroProvisao = at2.out; log.log("[SqlServer] ❌ Attach (com log) falhou: " + at2.out.trim()); return false; }
+        log.log("[SqlServer] ✅ Banco anexado (com o .LDF original).");
+        return true;
+    }
+
+    /** chown dos arquivos copiados para o uid 'mssql' do container (rodam como root ao copiar). */
+    private void chownArquivos(LogCallback log, String... arquivos) {
         List<String> chown = new ArrayList<>();
         chown.add("docker"); chown.add("exec"); chown.add("-u"); chown.add("root"); chown.add(containerName);
-        chown.add("chown"); chown.add("mssql:0"); chown.addAll(arquivos);
+        chown.add("chown"); chown.add("mssql:0");
+        for (String a : arquivos) chown.add(a);
         exec(log, false, TIMEOUT_CURTO, chown.toArray(new String[0]));
+    }
 
-        log.log("[SqlServer] Anexando banco '" + db + "'" + (comLog ? " (com log)" : " (reconstruindo log)") + "...");
-        String attach;
-        if (comLog) {
-            attach = "CREATE DATABASE [" + db + "] ON (FILENAME=N'" + mdfCont + "'), (FILENAME=N'" + ldfCont + "') FOR ATTACH";
-        } else {
-            attach = "CREATE DATABASE [" + db + "] ON (FILENAME=N'" + mdfCont + "') FOR ATTACH_REBUILD_LOG";
-        }
-        DockerResult at = sqlcmd(log, attach, false, TIMEOUT_RESTORE);
-        if (at.exit != 0) { log.log("[SqlServer] ❌ Attach falhou: " + at.out.trim()); return false; }
-        log.log("[SqlServer] ✅ Banco anexado.");
-        return true;
+    /** Executa um T-SQL best-effort (ignora erro) — usado p/ limpar DB parcial antes do fallback. */
+    private void execIgnoreSql(LogCallback log, String sql) {
+        try { sqlcmd(log, sql, false, TIMEOUT_CURTO); } catch (Exception ignored) {}
     }
 
     // =========================================================================
     //  Internos
     // =========================================================================
 
-    /** Espera o SQL Server responder e resolve o caminho do sqlcmd (tools18 → tools). */
-    private boolean esperarPronto(LogCallback log) {
+    /**
+     * Espera o SQL Server aceitar conexões — via <b>JDBC</b>, o MESMO caminho que a migração usa
+     * ({@code encrypt=false;trustServerCertificate=true}, SEM TLS). Antes usávamos {@code sqlcmd -C}
+     * (encrypt=ON), que força um handshake TLS na janela de cold-start; esse handshake é justamente
+     * o que falha de forma intermitente (erro 17836 "Length specified in network packet payload…"),
+     * fazendo o probe estourar o timeout mesmo com o banco já pronto e acessível por texto puro.
+     * Testar pelo caminho real (JDBC plaintext) elimina o TLS do probe: se conecta, a migração roda.
+     */
+    private boolean esperarPronto(int porta, LogCallback log) {
+        resolverSqlcmdPath(log);   // p/ o restore/attach que ainda usa sqlcmd (test -f: instantâneo, sem TLS)
+
+        String url = "jdbc:sqlserver://localhost:" + porta
+                   + ";databaseName=master;encrypt=false;trustServerCertificate=true;loginTimeout=5";
+        try { Class.forName("com.microsoft.sqlserver.jdbc.SQLServerDriver"); } catch (Throwable ignored) {}
+
         long fim = System.currentTimeMillis() + TIMEOUT_READY * 1000L;
         int tentativa = 0;
-        boolean resolveuPath = false;
+        String ultErro = "";
         while (System.currentTimeMillis() < fim) {
             tentativa++;
-            DockerResult r = sqlcmd(log, "SELECT 1", false, TIMEOUT_CURTO);
-            if (r.exit == 0) {
-                log.log("[SqlServer] Servidor pronto (tentativa " + tentativa + ").");
-                return true;
-            }
-            if (!resolveuPath) {
-                String o = (r.out == null ? "" : r.out.toLowerCase());
-                if (o.contains("no such file") || o.contains("not found") || o.contains("cannot find")) {
-                    sqlcmdPath = "/opt/mssql-tools/bin/sqlcmd";   // imagens mais antigas
-                    resolveuPath = true;
+            try (java.sql.Connection c = java.sql.DriverManager.getConnection(url, "sa", SA_PASSWORD);
+                 java.sql.Statement st = c.createStatement();
+                 java.sql.ResultSet rs = st.executeQuery("SELECT 1")) {
+                if (rs.next()) {
+                    log.log("[SqlServer] Servidor pronto via JDBC (tentativa " + tentativa + ").");
+                    return true;
                 }
+            } catch (Exception e) {
+                ultErro = e.getMessage();
             }
-            dormir(3000);
+            dormir(2000);
         }
+        if (!ultErro.isEmpty()) log.log("[SqlServer] (último erro de conexão JDBC: " + ultErro.trim() + ")");
         return false;
+    }
+
+    /**
+     * Resolve o caminho do sqlcmd dentro do container (tools18 nas imagens novas, tools nas antigas).
+     * Usa {@code test -f} via shell — instantâneo e SEM TLS (não depende do SQL Server estar pronto).
+     */
+    private void resolverSqlcmdPath(LogCallback log) {
+        String[] candidatos = { "/opt/mssql-tools18/bin/sqlcmd", "/opt/mssql-tools/bin/sqlcmd" };
+        for (String path : candidatos) {
+            DockerResult r = exec(log, false, TIMEOUT_CURTO, "docker", "exec", containerName, "test", "-f", path);
+            if (r.exit == 0) { sqlcmdPath = path; return; }
+        }
+        // Nenhum respondeu ainda — mantém o default (tools18); o restore/attach tentará mesmo assim.
     }
 
     private DockerResult sqlcmd(LogCallback log, String query, boolean filelist) {
