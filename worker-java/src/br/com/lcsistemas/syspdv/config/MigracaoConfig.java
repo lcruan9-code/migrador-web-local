@@ -117,6 +117,11 @@ public class MigracaoConfig {
     public void   setSqlOutputPath(String v) { this.sqlOutputPath = (v == null) ? "" : v; }
     public boolean isModoSqlOutput()         { return sqlOutputPath != null && !sqlOutputPath.isEmpty(); }
 
+    // ── Saída LC WEB (opcional, additive) ──
+    private boolean gerarLcWeb   = false;
+    private String  xmlOutputPath = "";
+    private String  rarOutputPath = "";
+
     // ── Getters / Setters ─────────────────────────────────────────────────────
 
     public String getEmpresaCnpj()            { return empresaCnpj; }
@@ -248,6 +253,13 @@ public class MigracaoConfig {
 
     public String getMySenha()                { return mySenha; }
     public void   setMySenha(String v)        { this.mySenha = v; }
+
+    public boolean isGerarLcWeb()             { return gerarLcWeb; }
+    public void    setGerarLcWeb(boolean v)   { this.gerarLcWeb = v; }
+    public String  getXmlOutputPath()         { return xmlOutputPath; }
+    public void    setXmlOutputPath(String v) { this.xmlOutputPath = v; }
+    public String  getRarOutputPath()         { return rarOutputPath; }
+    public void    setRarOutputPath(String v) { this.rarOutputPath = v; }
 
     // ── Helpers para montar as JDBC URLs ──────────────────────────────────────
 
