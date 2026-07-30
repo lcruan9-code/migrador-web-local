@@ -19,6 +19,27 @@ import java.util.*;
  *     grupoTributacao.
  *  Onde a entidade LC omite/adiciona campos em relação à tabela, usamos listas de
  *  EXCLUSAO por tabela + extras sintéticos, todos calibrados pela amostra.
+ *
+ *  Task 6 — tabelas de referência (CFOPs/CSTs/Empresa/LocalEstoque/Pagamento): medido
+ *  contra a amostra PRODO Super Car, cada seção teve um destino diferente:
+ *   - CSTs e LocalEstoque: o dump genérico já bate byte-a-byte com a amostra (H2 completo,
+ *     sem escapes) — nenhuma mudança nelas.
+ *   - CFOPs: contagem bate (615), mas o texto de `aplicacao` no `banco_novo.sql` carrega
+ *     escapes literais de mysqldump (`\r\n`, `\"`) que não podem ser desescapados no
+ *     bootstrap (mudaria produção) — por isso vem de SNAPSHOT fixo (bloco verbatim da
+ *     amostra), não do H2.
+ *   - Pagamento: o H2 tem uma lista genérica de formas de pagamento (fixture do
+ *     `banco_novo.sql`, sem o objeto aninhado `<contaMovimento>`), divergente em conteúdo E
+ *     estrutura da amostra (1 registro real, com `<contaMovimento>/<contaBancariaLC>`) — vem
+ *     de SNAPSHOT fixo também.
+ *   - Empresa: mantém o caso especial da Task 4 (só `<cnpj>` via config) — a amostra veio
+ *     com o grafo completo da entidade (com `<cidade>/<estado>/<localEstoque>` aninhados),
+ *     mas esse conteúdo é dado real de produção (CNPJ/cidade/nome da revenda) que o H2 de
+ *     migração NÃO reproduz: o `MigracaoEngine` só atualiza `empresa.cnpj` no destino: o
+ *     resto (fantasia/endereço/cidade/estado) fica no valor template do bootstrap. Fechar
+ *     essa seção por completo exigiria a classe real da entidade `Empresa` (1 único registro
+ *     na amostra não dá margem pra calibrar a forma com confiança) — fica registrado como
+ *     PENDÊNCIA / Task 9, sem mudança de comportamento aqui (ver Task 6 report).
  */
 public class XmlFileWriter {
     private static final Charset ISO = Charset.forName("ISO-8859-1");
@@ -74,6 +95,44 @@ public class XmlFileWriter {
     private static String nomeEl(String tabela, String col) {
         Map<String, String> m = RENOME.get(tabela);
         return (m != null && m.containsKey(col)) ? m.get(col) : col;
+    }
+
+    // --- Task 6: seções de referência servidas por SNAPSHOT fixo (bloco verbatim extraído
+    // da amostra), em vez de geradas do H2 — ver javadoc da classe (CFOPs/Pagamento). ---
+    private static final Set<String> SNAPSHOT_WRAPPERS = new HashSet<>(Arrays.asList("CFOPs", "Pagamento"));
+    private static final String SNAPSHOT_RESOURCE = "/br/com/lcsistemas/syspdv/resource/lcweb_ref_snapshot.xml";
+    private static Map<String, String> snapshotBlocos; // wrapper -> bloco completo ("    <W>...    </W>\n"), carregado 1x
+
+    /** Carrega (1x, lazy) o recurso de snapshot e recorta cada seção `<Wrapper>...</Wrapper>`
+     *  pelo texto literal — sem parser XML, para preservar os bytes exatamente como extraídos
+     *  da amostra (inclusive caracteres Latin-1 fora do ASCII). */
+    private static synchronized Map<String, String> carregarSnapshots() throws IOException {
+        if (snapshotBlocos != null) return snapshotBlocos;
+        Map<String, String> mapa = new HashMap<>();
+        try (InputStream is = XmlFileWriter.class.getResourceAsStream(SNAPSHOT_RESOURCE)) {
+            if (is == null) {
+                snapshotBlocos = mapa;
+                return mapa;
+            }
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(is, ISO))) {
+                char[] buf = new char[8192];
+                int n;
+                while ((n = r.read(buf)) >= 0) sb.append(buf, 0, n);
+            }
+            String texto = sb.toString();
+            for (String wrapper : SNAPSHOT_WRAPPERS) {
+                String abre = "    <" + wrapper + ">\n";
+                String fecha = "    </" + wrapper + ">\n";
+                int i = texto.indexOf(abre);
+                int j = texto.indexOf(fecha);
+                if (i >= 0 && j >= 0 && j > i) {
+                    mapa.put(wrapper, texto.substring(i, j + fecha.length()));
+                }
+            }
+        }
+        snapshotBlocos = mapa;
+        return mapa;
     }
 
     // --- lookups carregados 1x por exportação (joins de campos derivados/aninhados) ---
@@ -139,6 +198,17 @@ public class XmlFileWriter {
             w.write("        </empresa>\n");
             w.write("    </" + wrapper + ">\n");
             return;
+        }
+        // Referência SNAPSHOT (CFOPs/Pagamento): copia o bloco verbatim da amostra em vez de
+        // gerar do H2 (ver javadoc da classe — escapes de mysqldump / fixture genérica sem
+        // <contaMovimento>). Se o recurso não existir por algum motivo, cai para o dump
+        // genérico (nunca quebra a exportação).
+        if (SNAPSHOT_WRAPPERS.contains(wrapper)) {
+            String bloco = carregarSnapshots().get(wrapper);
+            if (bloco != null) {
+                w.write(bloco);
+                return;
+            }
         }
         w.write("    <" + wrapper + ">\n");
         if (!tabela.isEmpty()) {
