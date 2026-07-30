@@ -1272,6 +1272,7 @@ public class AppWorker {
 
         c.setClienteUf(uf);
         c.setRegimeTributario(regime);
+        c.setGerarLcWeb(data.gerarLcWeb);
 
         // Resolve id_estado pelo UF
         int idEstado = ReferenceData.getEstadoId(uf);
@@ -1613,6 +1614,7 @@ public class AppWorker {
         String cnpjDestino;   // CNPJ da empresa destino (opcional) — gera UPDATE no final do SQL
         String tabelas;       // tabelas selecionadas, separadas por vírgula (opcional — vazio = todas)
         String pgVersao;      // override da versão Postgres (vazio = auto-detecta do header)
+        boolean gerarLcWeb = false; // checkbox do portal — gera exportacaoTabelas.xml (LC WEB)
     }
 
     /**
@@ -1663,6 +1665,10 @@ public class AppWorker {
                         case "regime":       result.regime       = value; break;
                         case "cnpjDestino":  result.cnpjDestino  = value; break;
                         case "tabelas":      result.tabelas      = value; break;
+                        // checkbox do portal — aceita "true"/"1"/"on"
+                        case "gerarLcWeb":   result.gerarLcWeb   = "true".equalsIgnoreCase(value)
+                                                                    || "1".equals(value)
+                                                                    || "on".equalsIgnoreCase(value); break;
                     }
                 }
                 if (!more) break;
