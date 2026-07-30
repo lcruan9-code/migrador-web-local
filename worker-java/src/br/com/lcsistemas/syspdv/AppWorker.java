@@ -728,6 +728,16 @@ public class AppWorker {
             String jobId = lastSegment(ex.getRequestURI().getPath());
             JobState job = JOBS.get(jobId);
 
+            if (job != null && job.rarPath != null && Files.exists(job.rarPath)) {
+                byte[] rarBytes = Files.readAllBytes(job.rarPath);
+                String fn = job.rarPath.getFileName().toString();
+                ex.getResponseHeaders().add("Content-Type", "application/octet-stream");
+                ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"" + fn + "\"");
+                ex.sendResponseHeaders(200, rarBytes.length);
+                try (OutputStream os = ex.getResponseBody()) { os.write(rarBytes); }
+                return;
+            }
+
             if (job == null || job.sqlPath == null || !Files.exists(job.sqlPath)) {
                 respond(ex, 404, err("Arquivo SQL não disponível. Certifique-se que a migração concluiu.")); return;
             }
@@ -1011,6 +1021,10 @@ public class AppWorker {
             MigracaoConfig config = buildConfig(sistema, fdbPath, job, data);
             final Path sqlOut = job.tmpDir.resolve("TabelasParaImportacao.sql");
             config.setSqlOutputPath(sqlOut.toString());
+            if (config.isGerarLcWeb()) {
+                config.setXmlOutputPath(job.tmpDir.resolve("exportacaoTabelas.xml").toString());
+                config.setRarOutputPath(job.tmpDir.resolve("MIGRACAO_" + sistema.toUpperCase() + ".rar").toString());
+            }
 
             MigracaoEngine engine = new MigracaoEngine(config);
             job.engine = engine;   // permite cancelamento externo (HTTP /api/cancel)
@@ -1031,6 +1045,11 @@ public class AppWorker {
                     } else {
                         job.status = ok ? "CONCLUIDO" : "ERRO";
                         if (ok) job.sqlPath = sqlOut;
+                        if (ok && config.isGerarLcWeb()) {
+                            String rp = config.getRarOutputPath();
+                            if (rp != null && !rp.isEmpty() && Files.exists(java.nio.file.Paths.get(rp)))
+                                job.rarPath = java.nio.file.Paths.get(rp);
+                        }
                         job.addLog("[Worker] " + msg);
                     }
                     latch.countDown();
@@ -1803,6 +1822,7 @@ public class AppWorker {
         volatile int   progresso  = 0;
         volatile int   total      = 15;
         volatile Path  sqlPath    = null;
+        volatile Path  rarPath    = null;
         final List<String> logs   = new ArrayList<>();
         // ── Identificação (exibida no portal admin) ──
         volatile String sistema   = "";
