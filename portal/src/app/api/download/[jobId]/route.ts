@@ -16,12 +16,21 @@ export async function GET(
       );
     }
 
+    // Encaminha o Content-Disposition/Content-Type do worker em vez de fixar o nome:
+    // quando LC WEB está ativo o worker devolve um .rar (ou .zip no fallback) com o
+    // nome correto; sem LC WEB o worker já manda "TabelasParaImportacao.sql" — mesmo
+    // resultado de antes, só que via passthrough em vez de hardcode.
+    const contentDisposition =
+      response.headers.get("content-disposition") ||
+      'attachment; filename="TabelasParaImportacao.sql"';
+    const contentType = response.headers.get("content-type") || "application/octet-stream";
+
     const blob = await response.blob();
     return new NextResponse(blob, {
       status: 200,
       headers: {
-        "Content-Type": "application/octet-stream",
-        "Content-Disposition": 'attachment; filename="TabelasParaImportacao.sql"',
+        "Content-Type": contentType,
+        "Content-Disposition": contentDisposition,
       },
     });
   } catch {

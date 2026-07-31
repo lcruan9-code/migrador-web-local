@@ -793,6 +793,7 @@ export default function Home() {
   const [cidade,   setCidade]   = useState("");
   const [regime,   setRegime]   = useState("SIMPLES");
   const [cnpjDestino, setCnpjDestino] = useState("");
+  const [gerarLcWeb, setGerarLcWeb] = useState(false);
 
   /* — seleção de tabelas — */
   const [selected, setSelected] = useState<string[]>([]);
@@ -820,6 +821,7 @@ export default function Home() {
   const [total,       setTotal]       = useState(15);
   const [logs,        setLogs]        = useState<string[]>([]);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const [submittedLcWeb, setSubmittedLcWeb] = useState(false); // gerarLcWeb no momento do envio (rege o rótulo/nome do download)
   const [erroValidacao, setErroValidacao] = useState<string | null>(null);
   const [fila, setFila] = useState<{ posicao: number; eta: number; rodando: number; aguardando: number } | null>(null);
 
@@ -973,6 +975,7 @@ export default function Home() {
 
     setLogs([]); setProgresso(0); setDownloadUrl(null);
     setStatus("PENDENTE"); setJobId(null);
+    setSubmittedLcWeb(gerarLcWeb);
     setUploadPct(0); setUploadInfo("Acordando o servidor…"); setModalMin(false);
     canceladoRef.current = false; setCancelando(false);
 
@@ -997,6 +1000,7 @@ export default function Home() {
       cnpjDestino:       cnpjDestino.replace(/\D/g, ""),
       gruposSelecionados: selected,
       tabelas:           Array.from(selectedTables),
+      gerarLcWeb,
     };
 
     try {
@@ -1082,6 +1086,7 @@ export default function Home() {
           formData.append("tabelas", extras.tabelas.join(","));
         if (extras.gruposSelecionados.length > 0)
           formData.append("gruposSelecionados", extras.gruposSelecionados.join(","));
+        formData.append("gerarLcWeb", extras.gerarLcWeb ? "true" : "false");
 
         const res = await xhrUpload(
           `/api/processar`, formData,
@@ -1164,9 +1169,16 @@ export default function Home() {
   /* — duração a exibir (correndo ou congelada) — */
   const duracaoExibida = duracaoFinal !== null ? duracaoFinal : duracao;
 
+  /* — nome/rótulo do download: LC WEB gera .rar (nome vem do Content-Disposition do
+     servidor); sem LC WEB mantém o nome fixo de sempre — download="" deixa o navegador
+     usar o nome sugerido pelo servidor em vez de forçar a extensão errada. — */
+  const downloadAttr  = submittedLcWeb ? "" : "TabelasParaImportacao.sql";
+  const downloadLabel = submittedLcWeb ? "Baixar (.rar LC WEB)" : "Baixar TabelasParaImportacao.sql";
+
   const resetForm = () => {
     setStatus("idle"); setJobId(null); setLogs([]);
     setProgresso(0); setDownloadUrl(null); setErroValidacao(null);
+    setSubmittedLcWeb(false);
     setFile(null); setFileLdf(null); setSelected([]); setFila(null);
     setDuracao(0); setDuracaoFinal(null);
     setUploadPct(0); setUploadInfo(""); setModalMin(false);
@@ -1301,9 +1313,9 @@ export default function Home() {
             <div style={{ fontSize: 12.5, color: C.textDim }}>Tempo total: {fmtDuracao(duracaoExibida)}</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", marginTop: 6 }}>
               {downloadUrl && (
-                <a href={downloadUrl} download="TabelasParaImportacao.sql" style={btnPrimary("linear-gradient(90deg,#16a34a,#059669)")}>
+                <a href={downloadUrl} download={downloadAttr} style={btnPrimary("linear-gradient(90deg,#16a34a,#059669)")}>
                   <svg width="18" height="18" fill="none" strokeWidth="2" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M7.5 12L12 16.5m0 0L16.5 12M12 16.5V3" /></svg>
-                  Baixar TabelasParaImportacao.sql
+                  {downloadLabel}
                 </a>
               )}
               <button onClick={resetForm} style={btnGhost}>↺ Nova migração</button>
@@ -1512,6 +1524,28 @@ export default function Home() {
             </span>
           </Field>
 
+          {/* LC WEB — exportação extra em XML (.rar com .sql + .zip) */}
+          <label style={{
+            display: "flex", alignItems: "center", gap: 10,
+            background: gerarLcWeb ? "linear-gradient(180deg, rgba(99,102,241,.24), rgba(99,102,241,.08))" : "#0b0914",
+            border: `1px solid ${gerarLcWeb ? C.indigo : C.line}`,
+            borderRadius: 10, padding: "10px 12px",
+            cursor: isRunning ? "not-allowed" : "pointer",
+            opacity: isRunning ? 0.6 : 1,
+            userSelect: "none" as const,
+          }}>
+            <input
+              type="checkbox"
+              checked={gerarLcWeb}
+              disabled={isRunning}
+              onChange={(e) => setGerarLcWeb(e.target.checked)}
+              style={{ width: 16, height: 16, accentColor: C.indigo, cursor: isRunning ? "not-allowed" : "pointer" }}
+            />
+            <span style={{ fontSize: 13, fontWeight: 500, color: gerarLcWeb ? "#fff" : "#cfcae8" }}>
+              Gerar também LC WEB (.rar com .sql + .zip)
+            </span>
+          </label>
+
           {/* Upload */}
           {/* Input fora do <Field>/<label> para evitar trigger duplo do file picker */}
           <input ref={inputRef} type="file"
@@ -1702,7 +1736,7 @@ export default function Home() {
 
           {/* Download */}
           {downloadUrl && (
-            <a href={downloadUrl} download="TabelasParaImportacao.sql"
+            <a href={downloadUrl} download={downloadAttr}
               className="animate-bounce-subtle"
               style={{
                 background: "linear-gradient(90deg, #16a34a, #059669)",
@@ -1715,7 +1749,7 @@ export default function Home() {
               <svg width="18" height="18" fill="none" strokeWidth="2" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M7.5 12L12 16.5m0 0L16.5 12M12 16.5V3" />
               </svg>
-              Baixar TabelasParaImportacao.sql
+              {downloadLabel}
             </a>
           )}
         </div>
