@@ -186,17 +186,72 @@ public class XmlFileWriter {
      *  todos em ordem alfabética pelo NOME DE ELEMENTO (igual ao JAXB). */
     private void writeSecao(BufferedWriter w, Connection h2, String wrapper, String registro, String tabela)
             throws IOException, SQLException {
-        // Caso especial: Empresa não é uma tabela genérica — emite o CNPJ de destino do config.
-        // PENDENCIA: nome exato do subelemento de CNPJ dentro de <empresa> ainda não confirmado
-        // contra o importador LC WEB (a amostra veio vazia); <cnpj> é o palpite documentado (Task 9).
+        // Caso especial: Empresa. O importador do LC WEB precisa da entidade COMPLETA (com <id>,
+        // cidade/estado/localEstoque aninhados etc.) — só <cnpj> resultava em "empresa is null"
+        // no LocalEstoqueService. Confirmado com 2 exportações reais que importam OK (SUPER CAR e
+        // HOTLINE): a Empresa é um TEMPLATE FIXO da base do LC ERP (id=1, cidade Mae do Rio/PA,
+        // codigo_revenda etc.), idêntico entre clientes — só o <cnpj> muda. Aqui emitimos esse
+        // template verbatim, com cnpj (dígitos) e crt/regime_tributario derivados do config.
         if (wrapper.equals("Empresa")) {
-            w.write("    <" + wrapper + ">\n");
-            String cnpj = cfg.getCnpjDestino() != null && !cfg.getCnpjDestino().isEmpty()
+            String cnpjRaw = cfg.getCnpjDestino() != null && !cfg.getCnpjDestino().isEmpty()
                 ? cfg.getCnpjDestino() : cfg.getEmpresaCnpj();
+            String cnpj = cnpjRaw == null ? "" : cnpjRaw.replaceAll("[^0-9]", "");
+            boolean simples = !"NORMAL".equalsIgnoreCase(cfg.getRegimeTributario());
+            String crt = simples ? "1" : "3";
+            String regimeTrib = simples ? "Simples Nacional" : "Regime Normal";
+            w.write("    <Empresa>\n");
             w.write("        <empresa>\n");
-            w.write("            <cnpj>" + esc(cnpj) + "</cnpj>\n"); // PENDENCIA: confirmar nome do subelemento
+            w.write("            <ativo>1</ativo>\n");
+            w.write("            <bairro></bairro>\n");
+            w.write("            <cep></cep>\n");
+            w.write("            <cidade>\n");
+            w.write("                <codigoCidade>1504059</codigoCidade>\n");
+            w.write("                <id>235</id>\n");
+            w.write("                <iduf>15</iduf>\n");
+            w.write("                <nome>Mae do Rio</nome>\n");
+            w.write("            </cidade>\n");
+            w.write("            <cnae></cnae>\n");
+            w.write("            <cnae_secundario></cnae_secundario>\n");
+            w.write("            <cnpj>" + esc(cnpj) + "</cnpj>\n");
+            w.write("            <codigo_revenda>03310103</codigo_revenda>\n");
+            w.write("            <crt>" + crt + "</crt>\n");
+            w.write("            <datahora_alteracao>2026-04-29 15:20:34.0</datahora_alteracao>\n");
+            w.write("            <email></email>\n");
+            w.write("            <endereco></endereco>\n");
+            w.write("            <estado>\n");
+            w.write("                <aliquota_fcp>0.0</aliquota_fcp>\n");
+            w.write("                <aliquota_interestadual>12.0</aliquota_interestadual>\n");
+            w.write("                <icmscompra>12.0</icmscompra>\n");
+            w.write("                <icmsvenda>19.0</icmsvenda>\n");
+            w.write("                <id>14</id>\n");
+            w.write("                <iduf>15</iduf>\n");
+            w.write("                <nome>PARA</nome>\n");
+            w.write("                <uf>PA</uf>\n");
+            w.write("            </estado>\n");
+            w.write("            <fantasia>MIGRAÇÃO</fantasia>\n"); // "MIGRAÇÃO" via escapes (indep. da codificação do fonte)
+            w.write("            <id>1</id>\n");
+            w.write("            <id_cidades>235</id_cidades>\n");
+            w.write("            <id_estados>14</id_estados>\n");
+            w.write("            <id_grupoempresa>1</id_grupoempresa>\n");
+            w.write("            <id_localestoquevenda>1</id_localestoquevenda>\n");
+            w.write("            <ie></ie>\n");
+            w.write("            <im></im>\n");
+            w.write("            <juros_dia>0.0</juros_dia>\n");
+            w.write("            <juros_diario>0.0</juros_diario>\n");
+            w.write("            <localEstoque>\n");
+            w.write("                <ativo>1</ativo>\n");
+            w.write("                <id>1</id>\n");
+            w.write("                <id_empresa>1</id_empresa>\n");
+            w.write("                <nome>LOJA</nome>\n");
+            w.write("            </localEstoque>\n");
+            w.write("            <multa>0.0</multa>\n");
+            w.write("            <numero></numero>\n");
+            w.write("            <razao_social></razao_social>\n");
+            w.write("            <regime_tributario>" + esc(regimeTrib) + "</regime_tributario>\n");
+            w.write("            <telefone></telefone>\n");
+            w.write("            <tipo_empresa>MATRIZ</tipo_empresa>\n");
             w.write("        </empresa>\n");
-            w.write("    </" + wrapper + ">\n");
+            w.write("    </Empresa>\n");
             return;
         }
         // Referência SNAPSHOT (CFOPs/Pagamento): copia o bloco verbatim da amostra em vez de
