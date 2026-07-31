@@ -199,16 +199,46 @@ public class XmlFileWriter {
             boolean simples = !"NORMAL".equalsIgnoreCase(cfg.getRegimeTributario());
             String crt = simples ? "1" : "3";
             String regimeTrib = simples ? "Simples Nacional" : "Regime Normal";
+            // Cidade/estado da EMPRESA = os do CLIENTE (UF/Cidade do site → ids LC resolvidos no
+            // config, buscados no H2, mesmo schema do LC WEB). Defaults = base LC ERP se não resolver.
+            int cId = 235; String cCod = "1504059", cIduf = "15", cNome = "Mae do Rio";
+            int eId = 14; String eIduf = "15", eUf = "PA", eNome = "PARA";
+            String eFcp = "0.0", eInter = "12.0", eIcmsC = "12.0", eIcmsV = "19.0";
+            if (cfg.getCidadeDefaultId() > 0) {
+                try (java.sql.PreparedStatement ps = h2.prepareStatement(
+                        "SELECT id, codigocidade, iduf, nome FROM lc_sistemas.cidades WHERE id=?")) {
+                    ps.setInt(1, cfg.getCidadeDefaultId());
+                    try (ResultSet r = ps.executeQuery()) {
+                        if (r.next()) { cId = r.getInt("id"); cCod = r.getString("codigocidade");
+                            cIduf = r.getString("iduf"); cNome = r.getString("nome"); }
+                    }
+                }
+            }
+            if (cfg.getEstadoDefaultId() > 0) {
+                try (java.sql.PreparedStatement ps = h2.prepareStatement(
+                        "SELECT id, iduf, uf, nome, icmscompra, icmsvenda, aliquota_interestadual, aliquota_fcp "
+                        + "FROM lc_sistemas.estados WHERE id=?")) {
+                    ps.setInt(1, cfg.getEstadoDefaultId());
+                    try (ResultSet r = ps.executeQuery()) {
+                        if (r.next()) { eId = r.getInt("id"); eIduf = r.getString("iduf");
+                            eUf = r.getString("uf"); eNome = r.getString("nome");
+                            eIcmsC = String.valueOf(r.getDouble("icmscompra"));
+                            eIcmsV = String.valueOf(r.getDouble("icmsvenda"));
+                            eInter = String.valueOf(r.getDouble("aliquota_interestadual"));
+                            eFcp = String.valueOf(r.getDouble("aliquota_fcp")); }
+                    }
+                }
+            }
             w.write("    <Empresa>\n");
             w.write("        <empresa>\n");
             w.write("            <ativo>1</ativo>\n");
             w.write("            <bairro></bairro>\n");
             w.write("            <cep></cep>\n");
             w.write("            <cidade>\n");
-            w.write("                <codigoCidade>1504059</codigoCidade>\n");
-            w.write("                <id>235</id>\n");
-            w.write("                <iduf>15</iduf>\n");
-            w.write("                <nome>Mae do Rio</nome>\n");
+            w.write("                <codigoCidade>" + esc(cCod) + "</codigoCidade>\n");
+            w.write("                <id>" + cId + "</id>\n");
+            w.write("                <iduf>" + esc(cIduf) + "</iduf>\n");
+            w.write("                <nome>" + esc(cNome) + "</nome>\n");
             w.write("            </cidade>\n");
             w.write("            <cnae></cnae>\n");
             w.write("            <cnae_secundario></cnae_secundario>\n");
@@ -219,19 +249,19 @@ public class XmlFileWriter {
             w.write("            <email></email>\n");
             w.write("            <endereco></endereco>\n");
             w.write("            <estado>\n");
-            w.write("                <aliquota_fcp>0.0</aliquota_fcp>\n");
-            w.write("                <aliquota_interestadual>12.0</aliquota_interestadual>\n");
-            w.write("                <icmscompra>12.0</icmscompra>\n");
-            w.write("                <icmsvenda>19.0</icmsvenda>\n");
-            w.write("                <id>14</id>\n");
-            w.write("                <iduf>15</iduf>\n");
-            w.write("                <nome>PARA</nome>\n");
-            w.write("                <uf>PA</uf>\n");
+            w.write("                <aliquota_fcp>" + esc(eFcp) + "</aliquota_fcp>\n");
+            w.write("                <aliquota_interestadual>" + esc(eInter) + "</aliquota_interestadual>\n");
+            w.write("                <icmscompra>" + esc(eIcmsC) + "</icmscompra>\n");
+            w.write("                <icmsvenda>" + esc(eIcmsV) + "</icmsvenda>\n");
+            w.write("                <id>" + eId + "</id>\n");
+            w.write("                <iduf>" + esc(eIduf) + "</iduf>\n");
+            w.write("                <nome>" + esc(eNome) + "</nome>\n");
+            w.write("                <uf>" + esc(eUf) + "</uf>\n");
             w.write("            </estado>\n");
             w.write("            <fantasia>MIGRAÇÃO</fantasia>\n"); // "MIGRAÇÃO" via escapes (indep. da codificação do fonte)
             w.write("            <id>1</id>\n");
-            w.write("            <id_cidades>235</id_cidades>\n");
-            w.write("            <id_estados>14</id_estados>\n");
+            w.write("            <id_cidades>" + cId + "</id_cidades>\n");
+            w.write("            <id_estados>" + eId + "</id_estados>\n");
             w.write("            <id_grupoempresa>1</id_grupoempresa>\n");
             w.write("            <id_localestoquevenda>1</id_localestoquevenda>\n");
             w.write("            <ie></ie>\n");
