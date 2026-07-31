@@ -466,7 +466,10 @@ public class XmlFileWriter {
             long len = c.length();
             return len == 0 ? "" : c.getSubString(1, (int) len);
         }
-        if (v instanceof java.sql.Timestamp) return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.S").format((java.util.Date) v);
+        // O importador LC WEB (FuncoesMigracao.convertStringToOffsetDateTime) só aceita fração de
+        // 1 dígito ".0" — millis reais (".654") são rejeitados. O LC ERP sempre emite ".0" (mesmo
+        // p/ horários reais, ex.: "2026-07-31 14:14:37.0"). Formatamos até o segundo e fixamos ".0".
+        if (v instanceof java.sql.Timestamp) return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format((java.util.Date) v) + ".0";
         if (v instanceof java.sql.Date)      return v.toString();
         if (v instanceof Number) {
             double d = ((Number) v).doubleValue();
