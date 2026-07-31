@@ -1524,24 +1524,38 @@ export default function Home() {
             </span>
           </Field>
 
-          {/* LC WEB — exportação extra em XML (.rar com .sql + .zip) */}
+          {/* LC WEB — exportação extra em XML (.rar com .sql + .zip).
+             Toggle destacado estilo botão de baixar: verde quando ativo, elevado (flutuante) e
+             com indicador circular estilo JRadio. */}
           <label style={{
-            display: "flex", alignItems: "center", gap: 10,
-            background: gerarLcWeb ? "linear-gradient(180deg, rgba(99,102,241,.24), rgba(99,102,241,.08))" : "#0b0914",
-            border: `1px solid ${gerarLcWeb ? C.indigo : C.line}`,
-            borderRadius: 10, padding: "10px 12px",
+            display: "flex", alignItems: "center", gap: 12,
+            background: gerarLcWeb ? "linear-gradient(90deg,#16a34a,#059669)" : "#0b0914",
+            border: `1px solid ${gerarLcWeb ? "#10b981" : C.line}`,
+            borderRadius: 12, padding: "13px 16px",
             cursor: isRunning ? "not-allowed" : "pointer",
             opacity: isRunning ? 0.6 : 1,
             userSelect: "none" as const,
+            boxShadow: gerarLcWeb ? "0 8px 24px rgba(16,163,74,.40)" : "none",
+            transform: gerarLcWeb ? "translateY(-1px)" : "none",
+            transition: "background .18s ease, box-shadow .18s ease, transform .18s ease, border-color .18s ease",
           }}>
             <input
               type="checkbox"
               checked={gerarLcWeb}
               disabled={isRunning}
               onChange={(e) => setGerarLcWeb(e.target.checked)}
-              style={{ width: 16, height: 16, accentColor: C.indigo, cursor: isRunning ? "not-allowed" : "pointer" }}
+              style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
             />
-            <span style={{ fontSize: 13, fontWeight: 500, color: gerarLcWeb ? "#fff" : "#cfcae8" }}>
+            {/* Indicador circular estilo JRadio */}
+            <span aria-hidden style={{
+              width: 20, height: 20, borderRadius: "50%", flexShrink: 0,
+              border: `2px solid ${gerarLcWeb ? "#fff" : "#6b6880"}`,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              transition: "border-color .18s ease",
+            }}>
+              {gerarLcWeb && <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#fff" }} />}
+            </span>
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: gerarLcWeb ? "#fff" : "#cfcae8", letterSpacing: 0.2 }}>
               Gerar também LC WEB (.rar com .sql + .zip)
             </span>
           </label>
