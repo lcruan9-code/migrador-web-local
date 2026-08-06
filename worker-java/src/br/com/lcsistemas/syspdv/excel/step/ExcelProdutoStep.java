@@ -91,6 +91,8 @@ public class ExcelProdutoStep extends StepBase {
                 String descricao  = ExcelValores.campo(r, "descricao");
                 double precoCusto = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "preco_custo")));
                 double precoVenda = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "preco_venda")));
+                String precoVenda2Raw = ExcelValores.campo(r, "preco_venda2");
+                Double precoVenda2 = precoVenda2Raw.isEmpty() ? null : clamp(ExcelValores.parseNumero(precoVenda2Raw));
                 double estoque    = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque")));
 
                 String codNcm  = ExcelValores.digits(ExcelValores.campo(r, "ncm"));
@@ -144,7 +146,7 @@ public class ExcelProdutoStep extends StepBase {
                     pst.setDouble(25, pisAliq);                   // trib_pisaliqsaida
                     pst.setString(26, fit(cofCst, 2));           // trib_cofinssaida (CST COFINS)
                     pst.setDouble(27, cofAliq);                   // trib_cofinsaliqsaida
-                    setDoubleOrNull(pst, 28, null);              // preco_venda2
+                    setDoubleOrNull(pst, 28, precoVenda2);       // preco_venda2 (coluna mapeada do Excel)
                     setDoubleOrNull(pst, 29, null);              // preco_venda3
                     setDoubleOrNull(pst, 30, null);              // qtd_minimapv2
                     setDoubleOrNull(pst, 31, null);              // qtd_minimapv3
