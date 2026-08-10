@@ -33,7 +33,7 @@ public class ClippCestStep extends StepBase {
                 "SELECT DISTINCT TRIM(COD_CEST) FROM TB_EST_PRODUTO " +
                 "WHERE COD_CEST IS NOT NULL AND CHAR_LENGTH(TRIM(COD_CEST)) >= 4");
             pst = my.prepareStatement(
-                "INSERT IGNORE INTO lc_sistemas.cest(cod_cest, descricao, datahora_alteracao, ativo) VALUES (?,?,NOW(),1)");
+                "INSERT IGNORE INTO lc_sistemas.cest(cest, descricao) VALUES (?,?)");
             while (rs.next()) {
                 String cest = rs.getString(1);
                 if (cest == null || cest.trim().isEmpty()) continue;
@@ -51,7 +51,7 @@ public class ClippCestStep extends StepBase {
         Statement stMy = null; ResultSet rsMy = null;
         try {
             stMy = my.createStatement();
-            rsMy = stMy.executeQuery("SELECT id, cod_cest FROM lc_sistemas.cest");
+            rsMy = stMy.executeQuery("SELECT id, cest FROM lc_sistemas.cest");
             while (rsMy.next()) mapa.put(rsMy.getString(2).trim(), rsMy.getInt(1));
         } catch (SQLException e) { LOG.warning("[ClippCestStep] mapa: " + e.getMessage()); }
         finally { close(rsMy); close(stMy); }

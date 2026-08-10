@@ -71,10 +71,7 @@ Write-Host ("[scan] " + $arquivos.Count + " arquivos, " + $nInserts + " INSERTs 
 # Problemas CONHECIDOS e aceitos (clipp legado, mantido intocado por decisão).
 # Chave: "Arquivo|tabela|coluna". Não derrubam o exit code; aparecem só como aviso.
 $CONHECIDOS = @(
-  'ClippCestStep.java|cest|cod_cest',
-  'ClippCestStep.java|cest|datahora_alteracao',
-  'ClippCestStep.java|cest|ativo',
-  'ClippNcmStep.java|ncm|datahora_alteracao'
+  # (vazio) — os bugs de coluna do clipp legado (ClippNcmStep/ClippCestStep) foram corrigidos ago/2026.
 )
 
 $uniq = @($problemas | Sort-Object Arquivo, Tabela, Coluna -Unique)

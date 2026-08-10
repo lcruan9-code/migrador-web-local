@@ -31,7 +31,7 @@ public class ClippNcmStep extends StepBase {
                 "SELECT DISTINCT TRIM(COD_NCM) FROM TB_EST_PRODUTO " +
                 "WHERE COD_NCM IS NOT NULL AND CHAR_LENGTH(TRIM(COD_NCM)) >= 4");
             pst = my.prepareStatement(
-                "INSERT IGNORE INTO lc_sistemas.ncm(codigo, descricao, datahora_alteracao, ativo) VALUES (?,?,NOW(),1)");
+                "INSERT IGNORE INTO lc_sistemas.ncm(codigo, descricao, ativo) VALUES (?,?,1)");
             while (rs.next()) {
                 String ncm = rs.getString(1);
                 if (ncm == null || ncm.trim().isEmpty()) continue;
