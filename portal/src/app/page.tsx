@@ -76,6 +76,7 @@ const SISTEMAS: Sistema[] = [
   { value: "hiper",    grupo: "sqlserver", label: "Hiper",                  arquivo: ".BAK",           sigla: "HP" },
   { value: "esystem",  grupo: "sqlserver", label: "ESystem / Amazon System",arquivo: ".MDF+.LDF",      sigla: "ES" },
   { value: "rm",       grupo: "sqlserver", label: "RM Sistemas",             arquivo: ".MDF+.LDF",      sigla: "RM" },
+  { value: "moderniza",grupo: "sqlserver", label: "Moderniza / Lojamix",     arquivo: ".BAK",           sigla: "MZ" },
   // ── MySQL ──
   { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip",           sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
@@ -96,7 +97,7 @@ const GRUPO_INFO: Record<string, { titulo: string; emoji: string; cor: string }>
 const SISTEMAS_POSTGRES = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro"]);
 
 /* Sistemas cuja origem é SQL Server (.bak ou par .mdf+.ldf via Docker) */
-const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm"]);
+const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza"]);
 
 /* Sistemas cuja origem é MySQL (dump .zip — ingestão MySQL feita no worker) */
 const SISTEMAS_MYSQL = new Set(["digisat"]);
