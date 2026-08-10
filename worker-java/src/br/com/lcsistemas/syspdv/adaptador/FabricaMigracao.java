@@ -271,6 +271,19 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("moderniza".equalsIgnoreCase(sistema)) {
+            // MODERNIZA / Lojamix SQL Server (.BAK, schema dbo, banco anexado "moderniza") —
+            // PRODUTO (produto+saldo_estoque somado+produto_sinonimo)/FORNECEDOR/CLIENTE
+            // (entidade+pessoa_fisica/juridica) + lookups (UNIDADE/FABRICANTE/CATEGORIA/
+            // SUBCATEGORIA/NCM/CEST) + RECEBER/PAGAR (aberto = data_quitacao IS NULL).
+            // Origem SEM CST/CSOSN — id_cst/id_cfop ficam a cargo do AjusteGeralStep
+            // compartilhado (defaults 15/289). Cidade por IBGE via JOIN na origem. Isolado
+            // em pacote próprio br...syspdv.moderniza.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.moderniza.MigracaoModerniza(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("hiper".equalsIgnoreCase(sistema)) {
             // HIPER SQL Server (.BAK 2025, schema dbo) — PRODUTO (produto+produto_variacao/grade +
             // saldo_estoque)/FORNECEDOR/CLIENTE (entidade+pessoa_fisica/juridica) + lookups
