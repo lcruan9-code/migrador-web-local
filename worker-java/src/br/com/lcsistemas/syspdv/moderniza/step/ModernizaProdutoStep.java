@@ -30,13 +30,13 @@ import java.util.Map;
  * linha de saldo por produto — SUM é a interpretação correta para múltiplos depósitos,
  * mesmo padrão usado em outros sistemas com estoque por grade/depósito).
  *
- * <p>codigo_barras/referencia vêm de {@code produto_sinonimo} (linhas 186-206 do .txt):
- * o primeiro código de barras válido (≤20 chars, sem vírgula, excluindo o auto-referencial
- * onde codigo_barras=id_produto) vira codigo_barras (IF length&gt;13 → ''); um segundo
- * valor distinto (se existir) vira referencia; sem sinônimo, referencia cai para
- * {@code referencia_interna_produto}. CORRECAO final (linhas 232-239): se
- * referencia.length()==13 e codigo_barras vazio, troca os dois (a referência de 13
- * dígitos era na verdade o código de barras).
+ * <p><b>GRADE POR CÓDIGO DE BARRAS:</b> {@code produto_sinonimo} é 1-para-N por produto e a
+ * coluna {@code codigo_barras} empacota até 3 EAN-13 concatenados em janelas fixas de 13
+ * (posições 1-13 / 14-26 / 27-39 — o SUBSTRING do cliente). Unimos os pedaços de TODAS as
+ * linhas do produto, mantendo só os de 13 dígitos, e cada EAN-13 distinto vira UM produto no
+ * LC: MESMO codigo (=id_produto), mesmo nome/preços/tributação/estoque — muda só o
+ * codigo_barras (espelha o LEFT JOIN produto x produto_sinonimo). Produto sem barcode válido
+ * migra como 1 produto com codigo_barras vazio. referencia = referencia_interna_produto.
  *
  * <p>NOTA: o filtro "estoque > 0" da linha 230 do .txt NÃO foi replicado — no arquivo
  * original o {@code where length(nome)>=1;} já termina a instrução com ";" antes do
@@ -67,7 +67,7 @@ public class ModernizaProdutoStep extends StepBase {
         if (mapaCest == null) mapaCest = new HashMap<>();
 
         Map<Integer, Double> estoquePorProduto = carregarEstoque(ms);
-        Map<Integer, List<String>> sinonimosPorProduto = carregarSinonimos(ms);
+        Map<Integer, List<String>> barcodesPorProduto = carregarBarcodesPorProduto(ms);
 
         SimpleDateFormat tsFmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
@@ -144,29 +144,16 @@ public class ModernizaProdutoStep extends StepBase {
                 Integer idCest       = cestRaw.isEmpty() ? null : mapaCest.get(cestRaw);
 
                 double estoque = estoquePorProduto.getOrDefault(idProduto, 0.0);
-
-                // codigo_barras/referencia via produto_sinonimo (ver javadoc da classe)
-                List<String> sinonimos = sinonimosPorProduto.getOrDefault(idProduto, new ArrayList<>());
-                String codigoBarras = "";
                 String referencia = refInterna;
-                if (!sinonimos.isEmpty()) {
-                    String primeiro = sinonimos.get(0);
-                    codigoBarras = primeiro.length() > 20 ? "" : primeiro;
-                    if (sinonimos.size() > 1) {
-                        String segundo = sinonimos.get(1);
-                        if (!segundo.equals(codigoBarras)) referencia = segundo;
-                    }
-                }
-                // limite do destino: codigo_barras > 13 chars vira '' (.txt linha 227)
-                String codigoBarrasFinal = codigoBarras.length() > 13 ? "" : codigoBarras;
 
-                // CORRECAO (.txt linhas 232-239): referencia de 13 dígitos sem codigo_barras -> troca
-                if (codigoBarrasFinal.isEmpty() && referencia != null && referencia.trim().length() == 13) {
-                    codigoBarrasFinal = referencia.trim();
-                    referencia = "";
-                }
+                // GRADE: 1 produto por EAN-13 distinto (ver javadoc). Mesmo codigo/nome/preços/
+                // estoque; muda só o codigo_barras. Sem barcode válido -> 1 produto sem código.
+                List<String> barcodes = barcodesPorProduto.get(idProduto);
+                if (barcodes == null || barcodes.isEmpty()) barcodes = java.util.Collections.singletonList("");
 
                 try {
+                    // Params comuns: setados uma vez e reaproveitados (o JDBC mantém os valores
+                    // entre executeUpdate); só o codigo_barras (param 25) muda a cada barcode.
                     pst.setString(1, enviarBalanca ? "S" : "N");
                     pst.setString(2, enviarBalanca ? "S" : "N");
                     pst.setString(3, controlarLote ? "S" : "N");
@@ -191,16 +178,18 @@ public class ModernizaProdutoStep extends StepBase {
                     setIntOrNull(pst, 22, idCategoria);
                     setIntOrNull(pst, 23, idNcm);
                     setIntOrNull(pst, 24, idCest);
-                    pst.setString(25, fit(codigoBarrasFinal, 15));
                     setIntOrNull(pst, 26, idSubcat);
-                    pst.executeUpdate();
-                    ins++;
+                    for (String bc : barcodes) {
+                        pst.setString(25, fit(bc, 15));
+                        pst.executeUpdate();
+                        ins++;
+                        if ((ins + err) % 500 == 0) { try { my.commit(); } catch (SQLException ex) {} }
+                    }
                 } catch (SQLException e) {
                     LOG.warning("[ModernizaProdutoStep] id_produto=" + idProduto + ": " + e.getMessage());
                     guardarAmostraErro(ctx, "produto id_produto=" + idProduto + " → " + e.getMessage());
                     err++;
                 }
-                if ((ins + err) % 500 == 0) { try { my.commit(); } catch (SQLException ex) {} }
             }
             my.commit();
         } catch (SQLException e) {
@@ -228,28 +217,48 @@ public class ModernizaProdutoStep extends StepBase {
     }
 
     /**
-     * id_produto → lista de codigo_barras distintos (sem vírgula, excluindo o
-     * auto-referencial onde codigo_barras=id_produto — .txt linhas 189-192).
+     * id_produto → lista de EAN-13 DISTINTOS. {@code produto_sinonimo} é 1-para-N por produto e
+     * cada linha empacota até 3 códigos concatenados em janelas fixas de 13 (posições
+     * 1-13 / 14-26 / 27-39, conforme o SUBSTRING do cliente). Une os pedaços de TODAS as linhas
+     * do produto, mantendo só os que têm exatamente 13 dígitos (janelas parciais/vazias do 2º/3º
+     * código caem fora). Preserva a ordem de descoberta (LinkedHashMap + lista).
      */
-    private Map<Integer, List<String>> carregarSinonimos(Connection ms) {
+    private Map<Integer, List<String>> carregarBarcodesPorProduto(Connection ms) {
         Map<Integer, List<String>> mapa = new LinkedHashMap<>();
         Statement st = null; ResultSet rs = null;
         try {
             st = ms.createStatement();
-            rs = st.executeQuery("SELECT id_produto, CAST(codigo_barras AS VARCHAR(40)) AS codigo_barras FROM dbo.produto_sinonimo");
+            rs = st.executeQuery(
+                "SELECT id_produto, CAST(codigo_barras AS VARCHAR(60)) AS codigo_barras " +
+                "FROM dbo.produto_sinonimo WHERE codigo_barras IS NOT NULL");
             while (rs.next()) {
                 int idProduto = rs.getInt("id_produto");
                 String cb = rs.getString("codigo_barras");
                 if (cb == null) continue;
-                cb = cb.replace(",", "").trim();
-                if (cb.isEmpty() || cb.equals(String.valueOf(idProduto))) continue;
+                cb = cb.trim(); // SUBSTRING sobre o valor cru; NÃO remover separadores internos
+                                // (evita fundir dois códigos curtos separados num EAN-13 bogus).
                 List<String> lista = mapa.computeIfAbsent(idProduto, k -> new ArrayList<>());
-                if (!lista.contains(cb)) lista.add(cb);
+                for (String ean : split13(cb)) {
+                    if (!lista.contains(ean)) lista.add(ean);
+                }
             }
         } catch (SQLException e) {
             LOG.warning("[ModernizaProdutoStep] produto_sinonimo: " + e.getMessage());
         } finally { close(rs); close(st); }
         return mapa;
+    }
+
+    /** Quebra a string em janelas fixas de 13 e devolve só as que são 13 dígitos (EAN-13). */
+    private static List<String> split13(String s) {
+        List<String> out = new ArrayList<>();
+        if (s == null) return out;
+        for (int i = 0; i + 13 <= s.length(); i += 13) {
+            String bloco = s.substring(i, i + 13);
+            boolean soDigitos = true;
+            for (int j = 0; j < 13; j++) if (!Character.isDigit(bloco.charAt(j))) { soDigitos = false; break; }
+            if (soDigitos) out.add(bloco);
+        }
+        return out;
     }
 
     private static Timestamp safeGetTimestamp(ResultSet rs, String col) {
