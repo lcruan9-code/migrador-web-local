@@ -33,16 +33,16 @@ public class ModernizaCategoriaStep extends StepBase {
         exec(my, "DELETE FROM lc_sistemas.categoria WHERE id > 1");
         execIgnore(my, "ALTER TABLE lc_sistemas.categoria AUTO_INCREMENT = 2", "reset AI categoria");
 
-        // id_hierarquia_produto (origem) → nome(upper, fit 45)
-        Map<Integer, String> nomePorId = new LinkedHashMap<>();
+        // id_hierarquia_produto (origem, VARCHAR hierarquico ex "1.102.1") → nome(upper, fit 45)
+        Map<String, String> nomePorId = new LinkedHashMap<>();
         Statement st = null; ResultSet rs = null;
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT id_hierarquia_produto, nome FROM dbo.hierarquia_produto");
             while (rs.next()) {
-                int id = rs.getInt("id_hierarquia_produto");
+                String id = s(rs.getString("id_hierarquia_produto"));
                 String nome = s(rs.getString("nome"));
-                if (nome.isEmpty() || excluido(nome)) continue;
+                if (id.isEmpty() || nome.isEmpty() || excluido(nome)) continue;
                 nomePorId.put(id, fit(nome.toUpperCase(), 45));
             }
         } catch (SQLException e) {
@@ -72,8 +72,8 @@ public class ModernizaCategoriaStep extends StepBase {
         } finally { close(pst); }
 
         // id_hierarquia_produto (origem) → categoria.id
-        Map<Integer, Integer> mapa = new HashMap<>();
-        for (Map.Entry<Integer, String> e : nomePorId.entrySet()) {
+        Map<String, Integer> mapa = new HashMap<>();
+        for (Map.Entry<String, String> e : nomePorId.entrySet()) {
             Integer catId = idPorNome.get(e.getValue());
             if (catId != null) mapa.put(e.getKey(), catId);
         }

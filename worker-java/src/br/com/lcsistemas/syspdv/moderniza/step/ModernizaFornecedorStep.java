@@ -55,7 +55,7 @@ public class ModernizaFornecedorStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery(
-                "SELECT e.id_entidade, e.tipo_entidade, e.nome, e.fantasia, " +
+                "SELECT e.id_entidade, e.tipo_entidade, e.nome, pj.nome_fantasia AS fantasia, " +
                 "CAST(e.fone1_ddd AS VARCHAR(10)) AS fone1_ddd, CAST(e.fone1_numero AS VARCHAR(20)) AS fone1_numero, " +
                 "e.logradouro, e.numero_endereco, e.bairro, e.cep, e.email_principal, " +
                 "pf.cpf AS pf_cpf, pf.rg AS pf_rg, " +

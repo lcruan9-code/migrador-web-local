@@ -46,12 +46,13 @@ public class ModernizaPagarStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery(
-                "SELECT dp.id_entidade, e.tipo_entidade, e.nome, e.fantasia, " +
+                "SELECT dp.id_entidade, e.tipo_entidade, e.nome, pj.nome_fantasia AS fantasia, " +
                 "dp.data_emissao, dp.data_vencimento, CAST(dp.saldo AS VARCHAR(30)) AS saldo, " +
                 "CAST(dp.numero_documento_pagar AS VARCHAR(30)) AS numero_documento_pagar, " +
                 "dp.observacao " +
                 "FROM dbo.documento_pagar dp " +
                 "INNER JOIN dbo.entidade e ON e.id_entidade = dp.id_entidade " +
+                "LEFT JOIN dbo.pessoa_juridica pj ON pj.id_entidade = e.id_entidade " +
                 "WHERE dp.data_quitacao IS NULL AND e.flag_fornecedor = 1");
 
             pst = my.prepareStatement(

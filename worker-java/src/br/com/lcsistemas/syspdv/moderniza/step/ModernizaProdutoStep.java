@@ -59,10 +59,13 @@ public class ModernizaProdutoStep extends StepBase {
         Map<Integer, Integer> mapaUnidade    = mapa(ctx, "mapaUnidadeModerniza");
         Map<Integer, Integer> mapaFornecedor = mapa(ctx, "mapaFornecedorModernizaCodigo");
         Map<Integer, Integer> mapaFabricante = mapa(ctx, "mapaFabricanteModerniza");
-        Map<Integer, Integer> mapaCategoria  = mapa(ctx, "mapaCategoriaModerniza");
-        Map<Integer, Integer> mapaSubcat     = mapa(ctx, "mapaSubcategoriaModerniza");
+        // categoria/subcategoria: chave = id_hierarquia_produto (VARCHAR hierarquico, ex "1.102.1")
+        Map<String, Integer>  mapaCategoria  = (Map<String, Integer>) ctx.get("mapaCategoriaModerniza");
+        Map<String, Integer>  mapaSubcat     = (Map<String, Integer>) ctx.get("mapaSubcategoriaModerniza");
         Map<String, Integer>  mapaNcm        = (Map<String, Integer>) ctx.get("mapaNcmModerniza");
         Map<String, Integer>  mapaCest       = (Map<String, Integer>) ctx.get("mapaCestModerniza");
+        if (mapaCategoria == null) mapaCategoria = new HashMap<>();
+        if (mapaSubcat == null) mapaSubcat = new HashMap<>();
         if (mapaNcm == null) mapaNcm = new HashMap<>();
         if (mapaCest == null) mapaCest = new HashMap<>();
 
@@ -133,13 +136,13 @@ public class ModernizaProdutoStep extends StepBase {
                 Integer idUnidadeMedida = getIntObj(rs, "id_unidade_medida");
                 Integer idEntidadeForn  = getIntObj(rs, "id_entidade_fornecedor");
                 Integer idMarca         = getIntObj(rs, "id_marca_produto");
-                Integer idHierarquia    = getIntObj(rs, "id_hierarquia_produto");
+                String  idHierarquia    = s(rs.getString("id_hierarquia_produto")); // VARCHAR ("1.102.1")
 
                 Integer idUnidade    = idUnidadeMedida != null ? mapaUnidade.get(idUnidadeMedida) : null;
                 Integer idFornecedor = idEntidadeForn  != null ? mapaFornecedor.get(idEntidadeForn) : null;
                 Integer idFabricante = idMarca         != null ? mapaFabricante.get(idMarca) : null;
-                Integer idCategoria  = idHierarquia    != null ? mapaCategoria.get(idHierarquia) : null;
-                Integer idSubcat     = idHierarquia    != null ? mapaSubcat.get(idHierarquia) : null;
+                Integer idCategoria  = !idHierarquia.isEmpty() ? mapaCategoria.get(idHierarquia) : null;
+                Integer idSubcat     = !idHierarquia.isEmpty() ? mapaSubcat.get(idHierarquia) : null;
                 Integer idNcm        = mapaNcm.get(ncmRaw);
                 Integer idCest       = cestRaw.isEmpty() ? null : mapaCest.get(cestRaw);
 
