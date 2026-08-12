@@ -43,6 +43,27 @@ public abstract class StepBase implements MigracaoStep {
     protected static final int ID_CONTAMOV_REC      = 1;
     protected static final int ID_CONVENIO          = 1;
 
+    /** Charset WIN-1252 leniente para decodificar bytes vindos de {@code CAST(col AS ...
+     *  CHARACTER SET OCTETS)} — nunca lança. */
+    private static final java.nio.charset.Charset WIN1252 = java.nio.charset.Charset.forName("windows-1252");
+
+    /**
+     * Lê uma coluna que foi <b>castada para OCTETS na consulta</b>
+     * ({@code CAST(col AS VARCHAR(n) CHARACTER SET OCTETS) AS col}) e decodifica os bytes
+     * crus em WIN-1252 (com {@code trim}). Contorna o erro do Firebird "Cannot transliterate
+     * character between character sets" (ISC 335544565) em dados legados com bytes fora do
+     * WIN-1252. Retorna "" quando nulo. O CAST na SQL é obrigatório — é ele que evita a
+     * transliteração no fetch; este método só decodifica o resultado binário.
+     */
+    protected String octets(ResultSet rs, String col) {
+        try {
+            byte[] b = rs.getBytes(col);
+            return b == null ? "" : new String(b, WIN1252).trim();
+        } catch (SQLException e) {
+            return "";
+        }
+    }
+
     // ── Implementação padrão de prepare/cleanup/rollback ─────────────────────
 
     @Override

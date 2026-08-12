@@ -62,9 +62,16 @@ public class AcmilProdutoStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
+            // Texto castado p/ OCTETS (ver StepBase.octets): nome/descrição de produtos legados
+            // do ACMIL têm bytes fora do WIN-1252 → transliteração no fetch estourava (ISC 335544565).
             rs = st.executeQuery(
-                "SELECT COD, CODPLU, PRODUTO, DESCRICAORESUMIDA, PRECO, CODUNID, CODSUB, NBM, CEST, QTESTOQUE, " +
-                "CUSTOMEDIO, ULTIMOCUSTO, CUSTOFOR, CODFAB, CODORIGEM " +
+                "SELECT COD, CODPLU, PRECO, CODUNID, CODSUB, QTESTOQUE, CUSTOMEDIO, ULTIMOCUSTO, " +
+                "CUSTOFOR, CODFAB, " +
+                "CAST(PRODUTO AS VARCHAR(120) CHARACTER SET OCTETS) AS PRODUTO, " +
+                "CAST(DESCRICAORESUMIDA AS VARCHAR(120) CHARACTER SET OCTETS) AS DESCRICAORESUMIDA, " +
+                "CAST(NBM AS VARCHAR(20) CHARACTER SET OCTETS) AS NBM, " +
+                "CAST(CEST AS VARCHAR(20) CHARACTER SET OCTETS) AS CEST, " +
+                "CAST(CODORIGEM AS VARCHAR(10) CHARACTER SET OCTETS) AS CODORIGEM " +
                 "FROM TB_PRODUTO WHERE COALESCE(EXCLUIDO,'') <> '*'");
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.produto(" +
@@ -75,27 +82,27 @@ public class AcmilProdutoStep extends StepBase {
 
             while (rs.next()) {
                 int cod = rs.getInt("COD"); // código interno: chave de lookup de EAN/fornecedor (NÃO muda)
-                String nome = s(rs.getString("PRODUTO"));
+                String nome = octets(rs, "PRODUTO");
                 if (nome.isEmpty()) { contarIgnorados(ctx, 1); continue; }
 
                 // codigo gravado no destino = CODPLU quando existir (>0), senão o COD interno.
                 int plu = rs.getInt("CODPLU");
                 String codigo = (plu > 0) ? String.valueOf(plu) : String.valueOf(cod);
 
-                String descricao = s(rs.getString("DESCRICAORESUMIDA"));
+                String descricao = octets(rs, "DESCRICAORESUMIDA");
                 double precoVenda = clamp(rs.getDouble("PRECO"));
                 double custoMedio = clamp(rs.getDouble("CUSTOMEDIO"));
                 double ultimoCusto = clamp(rs.getDouble("ULTIMOCUSTO"));
                 double custoForn = clamp(rs.getDouble("CUSTOFOR"));
                 double estoque = clampEstoque(rs.getDouble("QTESTOQUE")); // pode ser negativo
-                String origem = fit(s(rs.getString("CODORIGEM")), 1);
+                String origem = fit(octets(rs, "CODORIGEM"), 1);
 
                 Integer codUnid = getIntObj(rs, "CODUNID");
                 Integer codSub  = getIntObj(rs, "CODSUB");
                 Integer codFab  = getIntObj(rs, "CODFAB");
 
-                String ncm = AcmilNcmStep.limpar(s(rs.getString("NBM")));
-                String cest = s(rs.getString("CEST")).replaceAll("[^0-9]", "");
+                String ncm = AcmilNcmStep.limpar(octets(rs, "NBM"));
+                String cest = octets(rs, "CEST").replaceAll("[^0-9]", "");
 
                 boolean fracionado = Math.abs(estoque - Math.rint(estoque)) > 1e-9;
                 String barras = ean.get(cod);

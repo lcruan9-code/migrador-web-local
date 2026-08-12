@@ -48,9 +48,28 @@ public class AcmilFornecedorStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
+            // Colunas de texto castadas para OCTETS: dados legados do ACMIL contêm bytes fora
+            // do WIN-1252 e a transliteração no fetch estourava (ISC 335544565). Lemos os bytes
+            // crus (octets(...)) e decodificamos em WIN-1252. COD/CODBAI/CODCID seguem numéricos.
             rs = st.executeQuery(
-                "SELECT COD, RAZSOC, NOME, CGC, CPF, TIPOPJPF, ENDERECO, NUMERO, COMPLEMENTO, CODCEP, " +
-                "CODBAI, CODCID, INSCEST, IND_IE, FONE, FONE2, FAX, EMAIL, CONTATO, OBS " +
+                "SELECT COD, CODBAI, CODCID, " +
+                "CAST(RAZSOC AS VARCHAR(80) CHARACTER SET OCTETS) AS RAZSOC, " +
+                "CAST(NOME AS VARCHAR(80) CHARACTER SET OCTETS) AS NOME, " +
+                "CAST(CGC AS VARCHAR(30) CHARACTER SET OCTETS) AS CGC, " +
+                "CAST(CPF AS VARCHAR(30) CHARACTER SET OCTETS) AS CPF, " +
+                "CAST(TIPOPJPF AS VARCHAR(10) CHARACTER SET OCTETS) AS TIPOPJPF, " +
+                "CAST(ENDERECO AS VARCHAR(120) CHARACTER SET OCTETS) AS ENDERECO, " +
+                "CAST(NUMERO AS VARCHAR(20) CHARACTER SET OCTETS) AS NUMERO, " +
+                "CAST(COMPLEMENTO AS VARCHAR(120) CHARACTER SET OCTETS) AS COMPLEMENTO, " +
+                "CAST(CODCEP AS VARCHAR(20) CHARACTER SET OCTETS) AS CODCEP, " +
+                "CAST(INSCEST AS VARCHAR(30) CHARACTER SET OCTETS) AS INSCEST, " +
+                "CAST(IND_IE AS VARCHAR(10) CHARACTER SET OCTETS) AS IND_IE, " +
+                "CAST(FONE AS VARCHAR(30) CHARACTER SET OCTETS) AS FONE, " +
+                "CAST(FONE2 AS VARCHAR(30) CHARACTER SET OCTETS) AS FONE2, " +
+                "CAST(FAX AS VARCHAR(30) CHARACTER SET OCTETS) AS FAX, " +
+                "CAST(EMAIL AS VARCHAR(120) CHARACTER SET OCTETS) AS EMAIL, " +
+                "CAST(CONTATO AS VARCHAR(120) CHARACTER SET OCTETS) AS CONTATO, " +
+                "CAST(OBS AS VARCHAR(500) CHARACTER SET OCTETS) AS OBS " +
                 "FROM TB_FORNECEDOR WHERE COALESCE(EXCLUIDO,'') <> '*'");
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.fornecedor(" +
@@ -61,25 +80,25 @@ public class AcmilFornecedorStep extends StepBase {
 
             while (rs.next()) {
                 int cod = rs.getInt("COD");
-                String razsoc = s(rs.getString("RAZSOC"));
-                String fantasia = s(rs.getString("NOME"));
+                String razsoc = octets(rs, "RAZSOC");
+                String fantasia = octets(rs, "NOME");
                 String nome = !fantasia.isEmpty() ? fantasia : razsoc;
                 if (nome.isEmpty()) { contarIgnorados(ctx, 1); continue; }
 
-                String cgc = extrairNumeros(s(rs.getString("CGC")));
-                String cpf = extrairNumeros(s(rs.getString("CPF")));
+                String cgc = extrairNumeros(octets(rs, "CGC"));
+                String cpf = extrairNumeros(octets(rs, "CPF"));
                 String cnpjCpf = !cgc.isEmpty() ? cgc : cpf;
-                String tipo = tipoJF(s(rs.getString("TIPOPJPF")), cnpjCpf);
-                String ie = s(rs.getString("INSCEST"));
-                String endereco = s(rs.getString("ENDERECO"));
-                String numero = s(rs.getString("NUMERO"));
-                String cep = extrairNumeros(s(rs.getString("CODCEP")));
-                String email = s(rs.getString("EMAIL"));
-                String fone = s(rs.getString("FONE"));
-                String fone2 = s(rs.getString("FONE2"));
-                String fax = s(rs.getString("FAX"));
-                String contato = s(rs.getString("CONTATO"));
-                String obsOrig = s(rs.getString("OBS"));
+                String tipo = tipoJF(octets(rs, "TIPOPJPF"), cnpjCpf);
+                String ie = octets(rs, "INSCEST");
+                String endereco = octets(rs, "ENDERECO");
+                String numero = octets(rs, "NUMERO");
+                String cep = extrairNumeros(octets(rs, "CODCEP"));
+                String email = octets(rs, "EMAIL");
+                String fone = octets(rs, "FONE");
+                String fone2 = octets(rs, "FONE2");
+                String fax = octets(rs, "FAX");
+                String contato = octets(rs, "CONTATO");
+                String obsOrig = octets(rs, "OBS");
                 Integer codCid = getIntObj(rs, "CODCID");
                 Integer codBai = getIntObj(rs, "CODBAI");
 

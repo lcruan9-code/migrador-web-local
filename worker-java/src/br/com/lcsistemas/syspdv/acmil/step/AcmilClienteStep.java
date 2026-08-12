@@ -41,10 +41,29 @@ public class AcmilClienteStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
+            // Colunas de texto castadas para OCTETS (ver AcmilFornecedorStep / StepBase.octets):
+            // dados legados do ACMIL têm bytes fora do WIN-1252 e a transliteração no fetch
+            // estourava (ISC 335544565). COD/CODCID/CODBAI numéricos; DTNASC segue como data.
             rs = st.executeQuery(
-                "SELECT COD, CLIENTE, NOME_FANTASIA, TPFISJUR, CPF, CNPJ, DOCUMENTO, INSCEST, ENDERECO, " +
-                "NUMERO, COMPLEMENTO, CODCEP, CODCID, CODBAI, FONE, FONE2, FAX, EMAIL, DTNASC, OBS, " +
-                "OUTRAS_OBS, IND_IE " +
+                "SELECT COD, CODCID, CODBAI, DTNASC, " +
+                "CAST(CLIENTE AS VARCHAR(80) CHARACTER SET OCTETS) AS CLIENTE, " +
+                "CAST(NOME_FANTASIA AS VARCHAR(80) CHARACTER SET OCTETS) AS NOME_FANTASIA, " +
+                "CAST(TPFISJUR AS VARCHAR(10) CHARACTER SET OCTETS) AS TPFISJUR, " +
+                "CAST(CPF AS VARCHAR(30) CHARACTER SET OCTETS) AS CPF, " +
+                "CAST(CNPJ AS VARCHAR(30) CHARACTER SET OCTETS) AS CNPJ, " +
+                "CAST(DOCUMENTO AS VARCHAR(30) CHARACTER SET OCTETS) AS DOCUMENTO, " +
+                "CAST(INSCEST AS VARCHAR(30) CHARACTER SET OCTETS) AS INSCEST, " +
+                "CAST(ENDERECO AS VARCHAR(120) CHARACTER SET OCTETS) AS ENDERECO, " +
+                "CAST(NUMERO AS VARCHAR(20) CHARACTER SET OCTETS) AS NUMERO, " +
+                "CAST(COMPLEMENTO AS VARCHAR(120) CHARACTER SET OCTETS) AS COMPLEMENTO, " +
+                "CAST(CODCEP AS VARCHAR(20) CHARACTER SET OCTETS) AS CODCEP, " +
+                "CAST(FONE AS VARCHAR(30) CHARACTER SET OCTETS) AS FONE, " +
+                "CAST(FONE2 AS VARCHAR(30) CHARACTER SET OCTETS) AS FONE2, " +
+                "CAST(FAX AS VARCHAR(30) CHARACTER SET OCTETS) AS FAX, " +
+                "CAST(EMAIL AS VARCHAR(120) CHARACTER SET OCTETS) AS EMAIL, " +
+                "CAST(OBS AS VARCHAR(500) CHARACTER SET OCTETS) AS OBS, " +
+                "CAST(OUTRAS_OBS AS VARCHAR(500) CHARACTER SET OCTETS) AS OUTRAS_OBS, " +
+                "CAST(IND_IE AS VARCHAR(10) CHARACTER SET OCTETS) AS IND_IE " +
                 "FROM TB_CLIENTE WHERE COALESCE(EXCLUIDO,'') <> '*' " +
                 "AND UPPER(CLIENTE) NOT LIKE '%CONSUMIDOR%FINAL%'");
             pst = my.prepareStatement(
@@ -56,28 +75,28 @@ public class AcmilClienteStep extends StepBase {
 
             while (rs.next()) {
                 int cod = rs.getInt("COD");
-                String nome = s(rs.getString("CLIENTE"));
+                String nome = octets(rs, "CLIENTE");
                 if (nome.isEmpty()) { contarIgnorados(ctx, 1); continue; }
 
-                String fantasia = s(rs.getString("NOME_FANTASIA"));
-                String cnpj = extrairNumeros(s(rs.getString("CNPJ")));
-                String cpf  = extrairNumeros(s(rs.getString("CPF")));
-                String doc  = extrairNumeros(s(rs.getString("DOCUMENTO")));
+                String fantasia = octets(rs, "NOME_FANTASIA");
+                String cnpj = extrairNumeros(octets(rs, "CNPJ"));
+                String cpf  = extrairNumeros(octets(rs, "CPF"));
+                String doc  = extrairNumeros(octets(rs, "DOCUMENTO"));
                 String cpfCnpj = !cnpj.isEmpty() ? cnpj : (!cpf.isEmpty() ? cpf : doc);
-                String tipo = tipoFJ(s(rs.getString("TPFISJUR")), cpfCnpj);
+                String tipo = tipoFJ(octets(rs, "TPFISJUR"), cpfCnpj);
                 String razao = "J".equals(tipo) ? nome : "";
-                String ie = s(rs.getString("INSCEST"));
-                String indIe = fit(s(rs.getString("IND_IE")), 2);
-                String endereco = s(rs.getString("ENDERECO"));
-                String numero = s(rs.getString("NUMERO"));
-                String compl = s(rs.getString("COMPLEMENTO"));
-                String cep = extrairNumeros(s(rs.getString("CODCEP")));
-                String fone = s(rs.getString("FONE"));
-                String fone2 = s(rs.getString("FONE2"));
-                String fax = s(rs.getString("FAX"));
-                String email = s(rs.getString("EMAIL"));
-                String obsOrig = s(rs.getString("OBS"));
-                String outrasObs = s(rs.getString("OUTRAS_OBS"));
+                String ie = octets(rs, "INSCEST");
+                String indIe = fit(octets(rs, "IND_IE"), 2);
+                String endereco = octets(rs, "ENDERECO");
+                String numero = octets(rs, "NUMERO");
+                String compl = octets(rs, "COMPLEMENTO");
+                String cep = extrairNumeros(octets(rs, "CODCEP"));
+                String fone = octets(rs, "FONE");
+                String fone2 = octets(rs, "FONE2");
+                String fax = octets(rs, "FAX");
+                String email = octets(rs, "EMAIL");
+                String obsOrig = octets(rs, "OBS");
+                String outrasObs = octets(rs, "OUTRAS_OBS");
                 Integer codCid = getIntObj(rs, "CODCID");
                 Integer codBai = getIntObj(rs, "CODBAI");
                 Date dNasc = safeGetDate(rs, "DTNASC");
