@@ -70,7 +70,9 @@ public class ModernizaClienteStep extends StepBase {
                 "referencia, cep, email_adi, limite_credito, obs, " +
                 "id_cidade, id_cidade2, id_estado, id_estado2, id_pais, id_empresa, " +
                 "cpf_cnpj, rg, ie, id_clientecanal, ativo) " +
-                "VALUES (?,?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?,1, ?,?,?,0,1)",
+                // id_pais = 34 (literal, ID_PAIS) e id_empresa = 1 literais → sobram 20 '?' (params
+                // 1-20). Antes id_pais era '?' sem setInt correspondente → "Parameter #21 not set".
+                "VALUES (?,?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,34,1, ?,?,?,0,1)",
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
