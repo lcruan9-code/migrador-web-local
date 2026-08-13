@@ -251,15 +251,26 @@ public class ModernizaProdutoStep extends StepBase {
         return mapa;
     }
 
-    /** Quebra a string em janelas fixas de 13 e devolve só as que são 13 dígitos (EAN-13). */
+    /**
+     * Quebra o codigo_barras em até 3 slots posicionais de 13 (posições 1-13 / 14-26 / 27-39 —
+     * a semântica do SUBSTRING do cliente) e devolve os blocos numéricos NÃO-vazios (distintos).
+     * <p>IMPORTANTE: um código com MENOS de 13 dígitos (ex.: EAN-8, PLU de cigarro) ocupa só o
+     * slot 1 e é MANTIDO — não exige 13 dígitos exatos (o SUBSTRING também não exige; um valor
+     * curto simplesmente preenche o 1º slot e os demais ficam vazios). Foi por exigir 13 dígitos
+     * que códigos curtos sumiam do LC.
+     */
     private static List<String> split13(String s) {
         List<String> out = new ArrayList<>();
         if (s == null) return out;
-        for (int i = 0; i + 13 <= s.length(); i += 13) {
-            String bloco = s.substring(i, i + 13);
+        s = s.trim();
+        int len = s.length();
+        for (int i = 0; i < 39 && i < len; i += 13) {
+            String bloco = s.substring(i, Math.min(i + 13, len));
+            if (bloco.isEmpty()) continue;
             boolean soDigitos = true;
-            for (int j = 0; j < 13; j++) if (!Character.isDigit(bloco.charAt(j))) { soDigitos = false; break; }
-            if (soDigitos) out.add(bloco);
+            for (int j = 0; j < bloco.length(); j++)
+                if (!Character.isDigit(bloco.charAt(j))) { soDigitos = false; break; }
+            if (soDigitos && !out.contains(bloco)) out.add(bloco);
         }
         return out;
     }
