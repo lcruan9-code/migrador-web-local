@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Migrador LC — Protótipo Visual</title>
+<style>
+  /* ─────────────────────────────────────────────────────────────
+     PROTÓTIPO VISUAL do Migrador Web (LC Sistemas).
+     Somente aparência + fluxo em etapas. NÃO executa migração e
+     NÃO altera o portal real. Cores claras da LC Sistemas.
+     ───────────────────────────────────────────────────────────── */
+  :root{
+    --lc-purple:#6E3FA6; --lc-purple-600:#5C2F92; --lc-purple-100:#F1EAFA; --lc-purple-200:#E2D3F5;
+    --lc-orange:#F6A21E; --lc-orange-100:#FDEFD3;
+    --bg:#F4F5F8; --surface:#FFFFFF; --surface-2:#FAFAFC;
+    --text:#20242E; --muted:#6B7180; --faint:#9AA0AD;
+    --border:#E7E8EE; --border-strong:#D6D8E0;
+    --green:#1FA971; --green-100:#E4F6EE; --red:#E0574C; --blue:#4A90D9;
+    --shadow:0 1px 2px rgba(20,24,40,.05), 0 8px 24px rgba(20,24,40,.06);
+    --shadow-lg:0 12px 40px rgba(110,63,166,.16);
+    --radius:14px; --radius-sm:10px;
+    --font:"Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;
+  }
+  :root[data-theme="dark"]{
+    --bg:#15161C; --surface:#1E2029; --surface-2:#23262F;
+    --text:#EDEEF2; --muted:#A6ABB8; --faint:#7A8090;
+    --border:#2C2F3A; --border-strong:#3A3E4B;
+    --lc-purple-100:#2A2140; --lc-purple-200:#3A2C5A; --lc-orange-100:#3A2E14;
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.3);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;cursor:pointer}
+  input,select{font-family:inherit;font-size:14px}
+
+  /* ─── Top bar ─── */
+  .topbar{height:60px;background:var(--surface);border-bottom:1px solid var(--border);
+    display:flex;align-items:center;gap:14px;padding:0 22px;position:sticky;top:0;z-index:20}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand .logo{width:38px;height:38px;border-radius:10px;flex:none;box-shadow:0 2px 6px rgba(246,162,30,.35)}
+  .brand .name{font-weight:700;font-size:16px;letter-spacing:-.2px}
+  .brand .name b{color:var(--lc-purple)}
+  .brand .sub{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase}
+  .divider{width:1px;height:26px;background:var(--border);margin:0 4px}
+  .topbar .spacer{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:7px;background:var(--lc-orange-100);color:#9A6B12;
+    border:1px solid #F3D9A6;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600}
+  :root[data-theme="dark"] .pill{color:#F6C971;border-color:#5A4A22}
+  .icon-btn{width:36px;height:36px;border-radius:9px;border:1px solid var(--border);background:var(--surface);
+    display:grid;place-items:center;color:var(--muted);font-size:15px}
+  .icon-btn:hover{background:var(--surface-2);color:var(--text)}
+  .userchip{display:flex;align-items:center;gap:9px;padding:4px 6px 4px 4px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
+  .avatar{width:28px;height:28px;border-radius:50%;background:var(--lc-purple);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+  .userchip small{color:var(--muted);font-weight:600;padding-right:6px}
+
+  /* ─── Layout ─── */
+  .wrap{max-width:1120px;margin:0 auto;padding:26px 22px 60px}
+  .page-head{margin:6px 2px 20px}
+  .page-head h1{margin:0;font-size:22px;letter-spacing:-.4px}
+  .page-head p{margin:5px 0 0;color:var(--muted)}
+
+  /* ─── Stepper ─── */
+  .stepper{display:flex;align-items:center;background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--radius);padding:14px 18px;box-shadow:var(--shadow);margin-bottom:22px;gap:4px;overflow-x:auto}
+  .step{display:flex;align-items:center;gap:10px;flex:none}
+  .step .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;
+    background:var(--surface-2);color:var(--faint);border:2px solid var(--border);transition:.25s}
+  .step .lbl{font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+  .step.active .dot{background:var(--lc-purple);border-color:var(--lc-purple);color:#fff;box-shadow:0 0 0 4px var(--lc-purple-100)}
+  .step.active .lbl{color:var(--lc-purple)}
+  .step.done .dot{background:var(--green);border-color:var(--green);color:#fff}
+  .step.done .lbl{color:var(--text)}
+  /* etapas já visitadas viram atalho clicável */
+  .step.clickable{cursor:pointer;border-radius:999px;padding:4px 8px;margin:-4px -2px;transition:.15s}
+  .step.clickable:hover{background:var(--lc-purple-100)}
+  .step.clickable:hover .lbl{color:var(--lc-purple)}
+  .step.clickable:hover .dot{border-color:var(--lc-purple);box-shadow:0 0 0 3px var(--lc-purple-200)}
+  .step.clickable .dot::after{content:"";position:absolute}
+  .step.locked{opacity:.55}
+  .stepper-hint{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--faint);margin:-12px 4px 18px}
+  .step-line{flex:1 1 24px;min-width:16px;height:2px;background:var(--border);border-radius:2px}
+  .step-line.done{background:var(--green)}
+
+  /* ─── Card ─── */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card-body{padding:26px 28px}
+  .card-head{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+  .card-head .num{width:30px;height:30px;border-radius:9px;background:var(--lc-purple-100);color:var(--lc-purple);
+    display:grid;place-items:center;font-weight:700;flex:none}
+  .card-head h2{margin:0;font-size:17px;letter-spacing:-.3px}
+  .card-head p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:680px){.grid2{grid-template-columns:1fr}}
+  .field label{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
+  .field .req{color:var(--red)}
+  .control{width:100%;height:44px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);
+    background:var(--surface);color:var(--text);padding:0 13px;transition:.15s;outline:none}
+  .control:focus{border-color:var(--lc-purple);box-shadow:0 0 0 3px var(--lc-purple-100)}
+  select.control{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7180' stroke-width='2.5'><path d='M6 9l6 6 6-6'/></svg>");
+    background-repeat:no-repeat;background-position:right 13px center;padding-right:36px}
+  .hint{font-size:11.5px;color:var(--faint);margin-top:6px}
+
+  /* ─── System picker ─── */
+  .group-title{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.6px;
+    text-transform:uppercase;color:var(--muted);margin:18px 0 10px}
+  .group-title:first-child{margin-top:0}
+  .grp-dot{width:9px;height:9px;border-radius:50%}
+  .sys-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px}
+  .sys{display:flex;align-items:center;gap:11px;padding:11px 12px;border:1.5px solid var(--border);
+    border-radius:var(--radius-sm);background:var(--surface);transition:.15s;text-align:left}
+  .sys:hover{border-color:var(--lc-purple-200);background:var(--surface-2)}
+  .sys.sel{border-color:var(--lc-purple);background:var(--lc-purple-100);box-shadow:0 0 0 3px var(--lc-purple-100)}
+  .sys .badge{width:36px;height:36px;border-radius:9px;color:#fff;display:grid;place-items:center;font-weight:700;font-size:12.5px;flex:none}
+  .sys .info{min-width:0}
+  .sys .info b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sys .info span{font-size:11px;color:var(--muted)}
+  .sys .check{margin-left:auto;color:var(--lc-purple);opacity:0;font-weight:800}
+  .sys.sel .check{opacity:1}
+
+  /* ─── Regime & toggles ─── */
+  .radio-row{display:flex;gap:12px;flex-wrap:wrap}
+  .radio{flex:1;min-width:180px;display:flex;align-items:center;gap:11px;padding:14px;border:1.5px solid var(--border);
+    border-radius:var(--radius-sm);background:var(--surface);transition:.15s}
+  .radio:hover{border-color:var(--lc-purple-200)}
+  .radio.sel{border-color:var(--lc-purple);background:var(--lc-purple-100)}
+  .radio .ring{width:20px;height:20px;border-radius:50%;border:2px solid var(--border-strong);flex:none;display:grid;place-items:center}
+  .radio.sel .ring{border-color:var(--lc-purple)}
+  .radio.sel .ring::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--lc-purple)}
+  .radio b{font-size:14px}.radio span{display:block;font-size:11.5px;color:var(--muted)}
+
+  /* ─── Upload ─── */
+  .drop{border:2px dashed var(--border-strong);border-radius:var(--radius);background:var(--surface-2);
+    padding:34px;text-align:center;transition:.15s;cursor:pointer}
+  .drop:hover{border-color:var(--lc-purple);background:var(--lc-purple-100)}
+  .drop .up-ic{width:56px;height:56px;border-radius:14px;background:var(--lc-purple-100);color:var(--lc-purple);
+    display:grid;place-items:center;margin:0 auto 12px;font-size:24px}
+  .drop b{font-size:15px}.drop p{margin:6px 0 0;color:var(--muted);font-size:12.5px}
+  .file-chip{display:none;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border:1px solid var(--border);
+    border-radius:var(--radius-sm);background:var(--surface)}
+  .file-chip.show{display:flex}
+  .file-chip .fic{width:40px;height:40px;border-radius:9px;background:var(--green-100);color:var(--green);display:grid;place-items:center;font-size:18px;flex:none}
+  .file-chip b{font-size:13.5px}.file-chip span{font-size:11.5px;color:var(--muted)}
+  .file-chip .rm{margin-left:auto;color:var(--faint);border:none;background:none;font-size:18px}
+
+  /* ─── Excel: slots de planilha ─── */
+  .excel-slots{display:grid;gap:12px}
+  .eslot{display:flex;align-items:center;gap:13px;padding:15px 16px;border:1.5px dashed var(--border-strong);
+    border-radius:var(--radius);background:var(--surface-2);text-align:left;transition:.15s}
+  .eslot:hover{border-color:var(--green);background:var(--green-100)}
+  .eslot.loaded{border-style:solid;border-color:var(--green);background:var(--surface)}
+  .eslot .eic{width:42px;height:42px;border-radius:10px;background:var(--surface);border:1px solid var(--border);
+    display:grid;place-items:center;font-size:20px;flex:none}
+  .eslot.loaded .eic{background:var(--green-100);border-color:var(--green)}
+  .eslot .etx b{font-size:14px}.eslot .etx span{display:block;font-size:12px;color:var(--muted)}
+  .eslot .etag{margin-left:auto;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;
+    background:var(--surface);border:1px solid var(--border);color:var(--muted)}
+  .eslot .etag.req{color:#9A6B12;background:var(--lc-orange-100);border-color:#F3D9A6}
+  .eslot .etag.ok{color:var(--green);background:var(--green-100);border-color:var(--green)}
+
+  /* ─── Excel: mapeamento ─── */
+  .map-tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  .map-tab{padding:8px 15px;border:1.5px solid var(--border);border-radius:999px;background:var(--surface);
+    font-weight:600;font-size:13px;color:var(--muted)}
+  .map-tab.sel{border-color:var(--green);background:var(--green-100);color:var(--green)}
+  .map-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
+  @media(max-width:680px){.map-grid{grid-template-columns:1fr}}
+  .map-row{display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:10px}
+  .map-row .fld{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;min-width:0}
+  .map-row .fld .req{color:var(--red)}
+  .map-row .fld .dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--border-strong)}
+  .map-row .fld .dot.on{background:var(--green)}
+  .map-row select{height:38px}
+  .preview-wrap{border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;margin-bottom:18px}
+  .preview-head{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface-2);border-bottom:1px solid var(--border);font-size:12.5px;font-weight:700;color:var(--muted)}
+  .preview-head .tag{margin-left:auto;font-weight:600;color:var(--faint);font-size:11.5px}
+  .preview-scroll{overflow-x:auto}
+  table.preview{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}
+  table.preview th{background:var(--surface-2);color:var(--muted);font-weight:700;text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);position:sticky;top:0}
+  table.preview td{padding:7px 12px;border-bottom:1px solid var(--border);color:var(--text)}
+  table.preview tr:last-child td{border-bottom:none}
+  table.preview tbody tr:nth-child(even){background:var(--surface-2)}
+  .map-note{display:flex;gap:10px;align-items:flex-start;margin-bottom:16px;padding:12px 14px;border-radius:var(--radius-sm);
+    background:var(--green-100);border:1px solid #BEE8D4;font-size:12.5px;color:#116B47}
+  :root[data-theme="dark"] .map-note{color:#8FE3BC;border-color:#245C42}
+
+  /* ─── Tabelas ─── */
+  .tbl-group{margin-bottom:16px}
+  .tbl-group h4{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border:1.5px solid var(--border);
+    border-radius:999px;background:var(--surface);font-size:13px;font-weight:600;color:var(--muted);transition:.15s}
+  .chip:hover{border-color:var(--lc-purple-200)}
+  .chip.sel{border-color:var(--lc-purple);background:var(--lc-purple-100);color:var(--lc-purple)}
+  .chip .box{width:16px;height:16px;border-radius:5px;border:2px solid var(--border-strong);display:grid;place-items:center;font-size:10px;color:#fff}
+  .chip.sel .box{background:var(--lc-purple);border-color:var(--lc-purple)}
+
+  .switch-row{display:flex;align-items:center;gap:14px;margin-top:20px;padding:16px;border:1.5px solid var(--lc-orange);
+    border-radius:var(--radius);background:linear-gradient(0deg,var(--lc-orange-100),var(--surface))}
+  .switch{width:48px;height:28px;border-radius:999px;background:var(--border-strong);position:relative;flex:none;transition:.2s;border:none}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .switch.on{background:var(--lc-orange)}.switch.on::after{left:23px}
+  .switch-row b{font-size:14px}.switch-row span{display:block;font-size:12px;color:var(--muted)}
+
+  /* ─── Revisão ─── */
+  .review{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:680px){.review{grid-template-columns:1fr}}
+  .rev-item{padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2)}
+  .rev-item small{display:block;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--faint);margin-bottom:4px}
+  .rev-item b{font-size:14.5px}
+
+  /* ─── Progresso ─── */
+  .prog-top{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+  .prog-ring{width:60px;height:60px;flex:none}
+  .prog-pct{font-size:26px;font-weight:800;letter-spacing:-.5px}
+  .bar{height:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:999px;overflow:hidden;margin:10px 0 22px}
+  .bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--lc-purple),var(--lc-orange));border-radius:999px;transition:width .4s}
+  .steps-list{display:grid;gap:8px;max-height:280px;overflow:auto;padding-right:4px}
+  .srow{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface)}
+  .srow .st{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--surface-2);color:var(--faint);border:1px solid var(--border)}
+  .srow.run .st{background:var(--lc-purple-100);color:var(--lc-purple);border-color:var(--lc-purple)}
+  .srow.ok .st{background:var(--green);color:#fff;border-color:var(--green)}
+  .srow .nm{font-weight:600;font-size:13.5px}
+  .srow .cnt{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .srow.run{border-color:var(--lc-purple-200)}
+  .spin{width:15px;height:15px;border:2px solid var(--lc-purple-200);border-top-color:var(--lc-purple);border-radius:50%;animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .done-card{display:none;text-align:center;padding:20px 10px 6px}
+  .done-card.show{display:block}
+  .done-ic{width:72px;height:72px;border-radius:50%;background:var(--green-100);color:var(--green);display:grid;place-items:center;font-size:34px;margin:0 auto 14px}
+  .dl-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+
+  /* ─── Footer nav ─── */
+  .foot{display:flex;align-items:center;gap:12px;margin-top:22px}
+  .foot .spacer{flex:1}
+  .btn{height:46px;padding:0 22px;border-radius:var(--radius-sm);font-weight:700;font-size:14px;border:1px solid transparent;display:inline-flex;align-items:center;gap:9px;transition:.15s}
+  .btn-primary{background:var(--lc-purple);color:#fff;box-shadow:0 6px 18px rgba(110,63,166,.28)}
+  .btn-primary:hover{background:var(--lc-purple-600)}
+  .btn-primary:disabled{background:var(--border-strong);color:var(--surface);box-shadow:none;cursor:not-allowed;opacity:.7}
+  .btn-ghost{background:var(--surface);color:var(--text);border-color:var(--border-strong)}
+  .btn-ghost:hover{background:var(--surface-2)}
+  .btn-orange{background:var(--lc-orange);color:#3a2a06;box-shadow:0 6px 18px rgba(246,162,30,.3)}
+  .btn-orange:hover{filter:brightness(1.04)}
+  .btn-lg{height:52px;font-size:15px;padding:0 30px}
+  .step-pane{display:none;animation:fade .25s}
+  .step-pane.show{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+</style>
+</head>
+<body>
+
+<!-- ══ TOP BAR ══ -->
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+      <rect width="40" height="40" rx="10" fill="#F6A21E"/>
+      <path d="M12 25.5c-2.4 0-4.3-1.9-4.3-4.2 0-2.1 1.5-3.8 3.5-4.1.5-2.7 2.9-4.7 5.7-4.7 2.3 0 4.3 1.3 5.2 3.3.4-.1.8-.2 1.2-.2 2.6 0 4.7 2.1 4.7 4.7s-2.1 4.7-4.7 4.7H12z" fill="#fff"/>
+      <path d="M27 13.5c1.8-.6 3.4.9 3 2.8-.3 1.6-2 2.9-3.9 2.6.3-2 .5-4 .9-5.4z" fill="#7E4FBC"/>
+    </svg>
+    <div>
+      <div class="name">LC<b>sistemas</b></div>
+      <div class="sub">Migrador Web</div>
+    </div>
+  </div>
+  <div class="divider"></div>
+  <span class="pill">⚙️ Protótipo visual — não executa migração</span>
+  <div class="spacer"></div>
+  <button class="icon-btn" id="themeBtn" title="Alternar tema">🌙</button>
+  <div class="userchip"><div class="avatar">RP</div><small>Admin</small></div>
+</header>
+
+<div class="wrap">
+  <div class="page-head">
+    <h1>Nova migração</h1>
+    <p>Siga as etapas — o assistente te guia até a finalização.</p>
+  </div>
+
+  <!-- ══ STEPPER ══ -->
+  <div class="stepper" id="stepper"></div>
+  <div class="stepper-hint" id="stepperHint" style="display:none">↩️ Clique em uma etapa concluída para voltar e ajustar — seu progresso é mantido.</div>
+
+  <!-- ══ CARD ══ -->
+  <div class="card"><div class="card-body">
+
+    <!-- STEP 1 — Sistema -->
+    <section class="step-pane show" data-pane="0">
+      <div class="card-head"><div class="num">1</div>
+        <div><h2>Sistema de origem</h2><p>De qual sistema os dados serão migrados?</p></div>
+      </div>
+      <div id="sysList"></div>
+    </section>
+
+    <!-- STEP 2 — Empresa -->
+    <section class="step-pane" data-pane="1">
+      <div class="card-head"><div class="num">2</div>
+        <div><h2>Dados da empresa de destino</h2><p>Estado, cidade, regime e CNPJ que serão gravados no LC.</p></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Estado (UF) <span class="req">*</span></label>
+          <select class="control" id="uf"></select></div>
+        <div class="field"><label>Cidade <span class="req">*</span></label>
+          <input class="control" id="cidade" placeholder="Ex.: Castanhal" /></div>
+      </div>
+      <div class="field" style="margin-top:16px"><label>Regime tributário <span class="req">*</span></label>
+        <div class="radio-row" id="regime">
+          <button class="radio sel" data-v="SIMPLES"><span class="ring"></span><span><b>Simples Nacional</b><span>CST tabela B / CSOSN</span></span></button>
+          <button class="radio" data-v="NORMAL"><span class="ring"></span><span><b>Regime Normal</b><span>Lucro presumido / real — CST tabela A</span></span></button>
+        </div>
+      </div>
+      <div class="field" style="margin-top:16px;max-width:340px"><label>CNPJ de destino</label>
+        <input class="control" id="cnpj" placeholder="00.000.000/0000-00" inputmode="numeric" />
+        <div class="hint">Opcional — se vazio, mantém o CNPJ padrão da base.</div>
+      </div>
+    </section>
+
+    <!-- STEP 3 — Arquivo -->
+    <section class="step-pane" data-pane="2">
+      <div class="card-head"><div class="num">3</div>
+        <div><h2 id="arqTitle">Arquivo de backup</h2><p id="arqHint">Selecione o backup do sistema de origem.</p></div>
+      </div>
+      <!-- variante banco de dados -->
+      <div id="dbArquivo">
+        <div class="drop" id="drop">
+          <div class="up-ic">⬆️</div>
+          <b>Arraste o arquivo aqui ou clique para selecionar</b>
+          <p id="arqExt">Formato esperado: —</p>
+        </div>
+        <div class="file-chip" id="fileChip">
+          <div class="fic">📦</div>
+          <div><b id="fileName">backup.bak</b><span id="fileSize">2.9 GB</span></div>
+          <button class="rm" id="fileRm" title="Remover">✕</button>
+        </div>
+      </div>
+      <!-- variante Excel: uma planilha por aba -->
+      <div id="excelArquivo" style="display:none">
+        <div class="map-note">📄 Suba uma planilha por aba. <b>Produtos é obrigatório</b>; Clientes e Contas a receber são opcionais. As colunas serão mapeadas na próxima etapa.</div>
+        <div class="excel-slots" id="excelSlots"></div>
+      </div>
+    </section>
+
+    <!-- STEP 4 — Tabelas -->
+    <section class="step-pane" data-pane="3">
+      <div class="card-head"><div class="num">4</div>
+        <div><h2 id="tblTitle">O que migrar</h2><p id="tblSub">Escolha as tabelas e opções de saída.</p></div>
+      </div>
+      <!-- variante banco de dados -->
+      <div id="dbTabelas">
+        <div id="tblGroups"></div>
+        <div class="switch-row">
+          <button class="switch" id="lcwebSw"></button>
+          <div><b>Gerar também o pacote LC WEB (.rar)</b>
+            <span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span></div>
+        </div>
+      </div>
+      <!-- variante Excel: mapeamento de colunas -->
+      <div id="excelMapa" style="display:none">
+        <div class="map-note">🔗 Ligue cada campo do LC a uma coluna da sua planilha. As colunas foram <b>mapeadas automaticamente</b> — ajuste se precisar. Campos com <span style="color:var(--red)">*</span> são obrigatórios.</div>
+        <div class="map-tabs" id="mapTabs"></div>
+        <div id="mapPreview"></div>
+        <div class="map-grid" id="mapGrid"></div>
+      </div>
+    </section>
+
+    <!-- STEP 5 — Revisão -->
+    <section class="step-pane" data-pane="4">
+      <div class="card-head"><div class="num">5</div>
+        <div><h2>Revisão</h2><p>Confira antes de iniciar. Você ainda pode voltar e ajustar.</p></div>
+      </div>
+      <div class="review" id="review"></div>
+    </section>
+
+    <!-- STEP 6 — Migração -->
+    <section class="step-pane" data-pane="5">
+      <div class="card-head"><div class="num">6</div>
+        <div><h2>Migração</h2><p id="progSub">Processando os dados no servidor…</p></div>
+      </div>
+      <div class="prog-top">
+        <svg class="prog-ring" viewBox="0 0 36 36"><path d="M18 2a16 16 0 1 1 0 32 16 16 0 0 1 0-32" fill="none" stroke="var(--border)" stroke-width="3"/><path id="ringFill" d="M18 2a16 16 0 1 1 0 32 16 16 0 0 1 0-32" fill="none" stroke="var(--lc-purple)" stroke-width="3" stroke-linecap="round" stroke-dasharray="100 100" stroke-dashoffset="100" pathLength="100"/></svg>
+        <div><div class="prog-pct" id="pct">0%</div><div style="color:var(--muted);font-size:12.5px" id="progNow">Aguardando…</div></div>
+      </div>
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="steps-list" id="stepsList"></div>
+
+      <div class="done-card" id="doneCard">
+        <div class="done-ic">✓</div>
+        <h2 style="margin:0 0 6px">Migração concluída!</h2>
+        <p style="color:var(--muted);margin:0" id="doneSummary">Tudo certo. Baixe os arquivos gerados.</p>
+        <div class="dl-row">
+          <button class="btn btn-primary btn-lg">⬇️ Baixar TabelasParaImportacao.sql</button>
+          <button class="btn btn-orange btn-lg" id="dlRar" style="display:none">⬇️ Baixar pacote LC WEB (.rar)</button>
+        </div>
+        <div class="dl-row"><button class="btn btn-ghost" onclick="location.reload()">↺ Nova migração</button></div>
+      </div>
+    </section>
+
+    <!-- Footer nav -->
+    <div class="foot" id="foot">
+      <button class="btn btn-ghost" id="backBtn">← Voltar</button>
+      <div class="spacer"></div>
+      <span id="stepMeta" style="color:var(--muted);font-size:12.5px"></span>
+      <button class="btn btn-primary" id="nextBtn">Continuar →</button>
+    </div>
+
+  </div></div>
+</div>
+
+<script>
+/* ═══ DADOS (espelham o portal real) ═══ */
+const GRUPOS=[
+  {key:"firebird",titulo:"Firebird",cor:"#F0803C"},
+  {key:"postgres",titulo:"PostgreSQL",cor:"#4A90D9"},
+  {key:"sqlserver",titulo:"SQL Server",cor:"#E0574C"},
+  {key:"mysql",titulo:"MySQL",cor:"#12A5B8"},
+  {key:"excel",titulo:"Planilha (sem banco de origem)",cor:"#1FA971"},
+];
+const SISTEMAS=[
+  {v:"syspdv",g:"firebird",l:"Syspdv",a:".FDB",s:"SY"},{v:"gdoor",g:"firebird",l:"GDoor",a:".FDB",s:"GD"},
+  {v:"clipp",g:"firebird",l:"Clipp",a:".FBK / .FDB",s:"CL"},{v:"clippro",g:"firebird",l:"Clipp Store / Clip Pro",a:".FDB",s:"CS"},
+  {v:"prodo",g:"firebird",l:"Prodo",a:".FDB",s:"PD"},{v:"salepro",g:"firebird",l:"SalePro",a:".FDB",s:"SP"},
+  {v:"sgbr",g:"firebird",l:"SGBR",a:".FDB",s:"SG"},{v:"conectpdv",g:"firebird",l:"Conect PDV",a:".FDB",s:"CN"},
+  {v:"gfil",g:"firebird",l:"GFIL",a:".FDB liberado",s:"GF"},{v:"sief",g:"firebird",l:"SIEF",a:".FDB / .FBK",s:"SI"},
+  {v:"athenas",g:"firebird",l:"Athenas — Whitelabel",a:".FDB",s:"AT"},{v:"hotline",g:"firebird",l:"Host — Hotline",a:".FDB",s:"HL"},
+  {v:"acmil",g:"firebird",l:"ACMIL",a:".FDB / .FBK",s:"AC"},{v:"resulth",g:"firebird",l:"Result Business",a:".FB / .FDB",s:"RB"},
+  {v:"arpa",g:"postgres",l:"ARPA",a:".backup",s:"AR"},{v:"gestores",g:"postgres",l:"Gestores / Brajan",a:".backup",s:"GB"},
+  {v:"trido",g:"postgres",l:"Trido",a:".backup",s:"TR"},{v:"lcweb",g:"postgres",l:"LC Web",a:".backup (PG 17)",s:"LW"},
+  {v:"yzidro",g:"postgres",l:"Yzidro",a:".backup",s:"YZ"},{v:"linkpro",g:"postgres",l:"Link Pro",a:".backup",s:"LP"},
+  {v:"vrsystem",g:"sqlserver",l:"E-Trade / VR System",a:".MDF+.LDF ou .BAK",s:"VR"},{v:"sicnet",g:"sqlserver",l:"Sicnet",a:".BAK",s:"SC"},
+  {v:"better",g:"sqlserver",l:"Better Desktop",a:".BAK",s:"BT"},{v:"hiper",g:"sqlserver",l:"Hiper",a:".BAK",s:"HP"},
+  {v:"esystem",g:"sqlserver",l:"ESystem / Amazon System",a:".MDF+.LDF",s:"ES"},{v:"rm",g:"sqlserver",l:"RM Sistemas",a:".MDF+.LDF",s:"RM"},
+  {v:"moderniza",g:"sqlserver",l:"Moderniza / Lojamix",a:".BAK",s:"MZ"},
+  {v:"digisat",g:"mysql",l:"Digisat",a:".zip",s:"DG"},{v:"sti3",g:"mysql",l:"STI3 Power Stock",a:".sql",s:"S3"},
+  {v:"supermarket",g:"mysql",l:"Supermarket / Sam System",a:".sql",s:"SM"},
+  {v:"excel",g:"excel",l:"Excel / Planilha",a:".xlsx · .xls · .csv",s:"XL"},
+];
+/* Campos do importador de Excel (espelham /excel) — cada aba tem seus campos. */
+const EXCEL_CAMPOS={
+  produto:[["nome","Nome do produto",1],["codigo","Código (interno)"],["referencia","Referência"],["codigo_barras","Código de barras (EAN)"],["descricao","Descrição complementar"],["ncm","NCM"],["cest","CEST"],["cst","CST / CSOSN"],["pis","PIS (CST)"],["pis_aliquota","Alíquota PIS (%)"],["cofins","COFINS (CST)"],["cofins_aliquota","Alíquota COFINS (%)"],["preco_custo","Preço de custo"],["preco_venda","Preço de venda"],["preco_venda2","Preço de venda 2 (atacado)"],["estoque","Estoque (quantidade)"],["balanca","Balança (S/N)"],["unidade","Unidade (UN, KG…)"],["categoria","Categoria"],["fabricante","Fabricante / marca"]],
+  cliente:[["codigo","Código (→ nº cartão)"],["nome","Nome / Razão social",1],["apelido","Apelido / Fantasia"],["cpf_cnpj","CPF / CNPJ"],["tipo","Tipo pessoa (F/J)"],["logradouro","Logradouro"],["numero","Número"],["complemento","Complemento"],["bairro","Bairro"],["cidade","Cidade"],["estado","Estado (UF)"],["cep","CEP"],["telefone","Telefone"],["email","E-mail"],["ativo","Ativo"]],
+  receber:[["cliente_codigo","Código do cliente (nº cartão)"],["cliente_nome","Nome do cliente"],["documento","Documento / nº doc"],["parcela","Parcela"],["emissao","Emissão / lançamento"],["vencimento","Vencimento"],["valor","Valor",1],["obs","Observação"]],
+};
+const EXCEL_ABAS=[["produto","Produtos","🧴",1],["cliente","Clientes","👤",0],["receber","Contas a receber","💰",0]];
+/* Cabeçalhos de exemplo da planilha (mock) + auto-map por palavra-chave. */
+const EXCEL_HEADERS={
+  produto:["CODIGO","DESCRICAO","COD BARRAS","NCM","CEST","PRECO CUSTO","PRECO VENDA","PRECO ATACADO","ESTOQUE","UNIDADE","GRUPO","MARCA"],
+  cliente:["CODIGO","NOME","CPF/CNPJ","ENDERECO","NUMERO","BAIRRO","CIDADE","UF","CEP","FONE","EMAIL"],
+  receber:["CLIENTE","DOCUMENTO","PARCELA","EMISSAO","VENCIMENTO","VALOR","OBS"],
+};
+/* Amostra (5 primeiras linhas) — prévia do que será migrado. */
+const EXCEL_SAMPLE={
+  produto:[
+    ["1001","ARROZ TIPO 1 5KG","7891000315507","10063021","1700100","18,90","24,90","23,50","120","UN","MERCEARIA","TIO JOAO"],
+    ["1002","FEIJAO CARIOCA 1KG","7896006711234","07133200","","6,20","8,99","8,20","85","UN","MERCEARIA","CAMIL"],
+    ["1003","REFRIGERANTE COLA 2L","7894900011517","22021000","0300700","4,10","7,50","6,90","240","UN","BEBIDAS","COCA-COLA"],
+    ["1004","SABAO EM PO 1KG","7891150056565","34022000","2800100","9,80","14,90","13,90","60","UN","LIMPEZA","OMO"],
+    ["1005","CAFE TORRADO 500G","7896005800012","09012100","","11,00","16,90","15,50","95","UN","MERCEARIA","PILAO"],
+  ],
+  cliente:[
+    ["501","MARIA SOUZA","123.456.789-00","RUA DAS FLORES","120","CENTRO","CASTANHAL","PA","68740-000","(91) 98888-1111","maria@email.com"],
+    ["502","JOAO PEREIRA","987.654.321-00","AV BRASIL","55","JADERLANDIA","CASTANHAL","PA","68743-100","(91) 97777-2222","joao@email.com"],
+    ["503","MERCADINHO IDEAL LTDA","12.345.678/0001-90","TV WE 13","300","CENTRO","BELEM","PA","66000-000","(91) 3222-3333","contato@ideal.com"],
+    ["504","ANA LIMA","111.222.333-44","RUA 7","12","NOVO","CASTANHAL","PA","68745-000","(91) 96666-4444","ana@email.com"],
+    ["505","CARLOS DIAS","555.666.777-88","AV PRESIDENTE","890","APEU","CASTANHAL","PA","68746-000","(91) 95555-5555","carlos@email.com"],
+  ],
+  receber:[
+    ["501","NF 1201","1/3","10/07/2026","10/08/2026","150,00","Venda a prazo"],
+    ["501","NF 1201","2/3","10/07/2026","10/09/2026","150,00","Venda a prazo"],
+    ["502","NF 1188","1/1","28/06/2026","28/07/2026","89,90",""],
+    ["503","BOL 4410","1/2","01/07/2026","15/08/2026","1.200,00","Atacado"],
+    ["504","NF 1207","1/1","05/07/2026","05/08/2026","47,50",""],
+  ],
+};
+const EXCEL_SYN={nome:["descricao","nome","produto"],codigo_barras:["barras","ean"],preco_venda:["preco venda"],preco_venda2:["atacado"],preco_custo:["custo"],unidade:["unidade","unid"],categoria:["grupo","categoria"],fabricante:["marca","fabricante"],cpf_cnpj:["cpf","cnpj"],telefone:["fone","tel"],estado:["uf","estado"],logradouro:["endereco"],cliente_nome:["cliente","nome"],vencimento:["vencimento"],emissao:["emissao"],valor:["valor"]};
+function excelAutoMap(aba){
+  const heads=EXCEL_HEADERS[aba], m={};
+  EXCEL_CAMPOS[aba].forEach(([k])=>{
+    const syn=(EXCEL_SYN[k]||[k]);
+    const h=heads.find(hd=>{const n=hd.toLowerCase();return syn.some(s=>n.includes(s));});
+    if(h) m[k]=h;
+  });
+  return m;
+}
+const UFS=["AC","AL","AM","AP","BA","CE","DF","ES","GO","MA","MG","MS","MT","PA","PB","PE","PI","PR","RJ","RN","RO","RR","RS","SC","SE","SP","TO"];
+const TABELAS=[
+  {t:"Cadastros",itens:[["PRODUTO","Produtos"],["UNIDADE","Unidades"],["CATEGORIA","Categorias"],["SUBCATEGORIA","Subcategorias"],["FABRICANTE","Fabricantes"],["NCM","NCM"],["CEST","CEST"],["GRUPO_TRIBUTACAO","Grupo tributação"]]},
+  {t:"Pessoas",itens:[["CLIENTE","Clientes"],["FORNECEDORES","Fornecedores"]]},
+  {t:"Estoque",itens:[["ESTOQUE","Estoque"],["ESTOQUE_SALDO","Saldo de estoque"],["AJUSTE_ESTOQUE","Ajuste de estoque"]]},
+  {t:"Financeiro",itens:[["RECEBER","Contas a receber"],["PAGAR","Contas a pagar"]]},
+];
+const STEPS_MIG=["FornecedorStep","UnidadeStep","FabricanteStep","CategoriaStep","SubcategoriaStep","NcmStep","CestStep","ProdutoStep","ClienteStep","ReceberStep","PagarStep","AjustePosMigracaoStep","AjusteGeralStep","GrupoTributacaoStep"];
+
+/* ═══ ESTADO ═══ */
+const ETAPAS_DB=["Sistema","Empresa","Arquivo","Tabelas","Revisão","Migração"];
+const ETAPAS_EXCEL=["Sistema","Empresa","Planilhas","Mapeamento","Revisão","Migração"];
+const etapas=()=> (sel.sistema==="excel"?ETAPAS_EXCEL:ETAPAS_DB);
+let cur=0, maxStep=0;   // maxStep = etapa mais avançada já alcançada (habilita os atalhos)
+let sel={sistema:null,uf:"PA",cidade:"",regime:"SIMPLES",cnpj:"",file:false,tabelas:new Set(),lcweb:false,
+  excel:{produto:false,cliente:false,receber:false,map:{}}};
+const isExcel=()=>sel.sistema==="excel";
+TABELAS.forEach(g=>g.itens.forEach(([k])=>sel.tabelas.add(k))); // todas marcadas por padrão
+
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+
+/* ── Stepper ── */
+function renderStepper(){
+  const el=$("#stepper"); el.innerHTML=""; const ET=etapas();
+  ET.forEach((n,i)=>{
+    const st=document.createElement("div");
+    const visitada = i<=maxStep && i!==cur;            // já passou por ela → atalho
+    st.className="step "+(i<cur?"done":i===cur?"active":"")+(visitada?" clickable":"")+(i>maxStep?" locked":"");
+    st.innerHTML=`<div class="dot">${i<cur?"✓":i+1}</div><div class="lbl">${n}</div>`;
+    if(visitada){ st.title="Ir para: "+n; st.onclick=()=>irPara(i); }
+    el.appendChild(st);
+    if(i<ET.length-1){const ln=document.createElement("div");ln.className="step-line "+(i<cur?"done":"");el.appendChild(ln);}
+  });
+  $("#stepperHint").style.display = maxStep>0 ? "flex" : "none";
+}
+/* ── Sistemas ── */
+function renderSys(){
+  const box=$("#sysList"); box.innerHTML="";
+  GRUPOS.forEach(g=>{
+    const h=document.createElement("div"); h.className="group-title";
+    h.innerHTML=`<span class="grp-dot" style="background:${g.cor}"></span>${g.titulo}`; box.appendChild(h);
+    const grid=document.createElement("div"); grid.className="sys-grid";
+    SISTEMAS.filter(s=>s.g===g.key).forEach(s=>{
+      const b=document.createElement("button"); b.className="sys"+(sel.sistema===s.v?" sel":"");
+      b.innerHTML=`<span class="badge" style="background:${g.cor}">${s.s}</span>
+        <span class="info"><b>${s.l}</b><span>${s.a}</span></span><span class="check">✓</span>`;
+      b.onclick=()=>{
+        const modoAntes=isExcel();
+        sel.sistema=s.v;
+        // Trocar entre Excel e banco muda o que vem depois → refaz dessas etapas em diante.
+        if(isExcel()!==modoAntes){ maxStep=Math.min(maxStep,1); sel.file=false; $("#fileChip").classList.remove("show"); }
+        renderSys(); updateArquivo(); renderStepper(); sync();
+      };
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+  });
+}
+function updateArquivo(){
+  const s=SISTEMAS.find(x=>x.v===sel.sistema);
+  $("#arqExt").textContent="Formato esperado: "+(s?s.a:"—");
+  $("#arqHint").textContent=s?`Backup do sistema ${s.l}.`:"Selecione o backup do sistema de origem.";
+}
+/* ── UF ── */
+function renderUf(){const el=$("#uf");el.innerHTML=UFS.map(u=>`<option ${u===sel.uf?"selected":""}>${u}</option>`).join("");}
+/* ── Tabelas ── */
+function renderTabelas(){
+  const box=$("#tblGroups"); box.innerHTML="";
+  TABELAS.forEach(g=>{
+    const wrap=document.createElement("div"); wrap.className="tbl-group";
+    wrap.innerHTML=`<h4>${g.t}</h4>`;
+    const chips=document.createElement("div"); chips.className="chips";
+    g.itens.forEach(([k,label])=>{
+      const on=sel.tabelas.has(k);
+      const c=document.createElement("button"); c.className="chip"+(on?" sel":"");
+      c.innerHTML=`<span class="box">${on?"✓":""}</span>${label}`;
+      c.onclick=()=>{sel.tabelas.has(k)?sel.tabelas.delete(k):sel.tabelas.add(k); renderTabelas();};
+      chips.appendChild(c);
+    });
+    wrap.appendChild(chips); box.appendChild(wrap);
+  });
+}
+/* ── Revisão ── */
+function renderReview(){
+  const s=SISTEMAS.find(x=>x.v===sel.sistema);
+  let items;
+  if(isExcel()){
+    const abas=loadedAbas().map(k=>EXCEL_ABAS.find(a=>a[0]===k)[1]);
+    items=[
+      ["Origem", "Excel / Planilha"],
+      ["Planilhas", abas.length?abas.join(", "):"—"],
+      ["Estado / Cidade", `${sel.uf} · ${sel.cidade||"—"}`],
+      ["Regime", sel.regime==="SIMPLES"?"Simples Nacional":"Regime Normal"],
+      ["CNPJ destino", sel.cnpj||"padrão da base"],
+      ["Mapeamento", "automático + ajustes"],
+    ];
+  } else {
+    items=[
+      ["Sistema de origem", s?s.l:"—"],
+      ["Arquivo", sel.file?"✔ enviado":"—"],
+      ["Estado / Cidade", `${sel.uf} · ${sel.cidade||"—"}`],
+      ["Regime", sel.regime==="SIMPLES"?"Simples Nacional":"Regime Normal"],
+      ["CNPJ destino", sel.cnpj||"padrão da base"],
+      ["Tabelas", sel.tabelas.size+" selecionada(s)"],
+      ["Saída LC WEB (.rar)", sel.lcweb?"Sim":"Não"],
+    ];
+  }
+  $("#review").innerHTML=items.map(([k,v])=>`<div class="rev-item"><small>${k}</small><b>${v}</b></div>`).join("");
+}
+
+/* ── Excel: planilhas + mapeamento ── */
+let mapAba="produto";
+const loadedAbas=()=>EXCEL_ABAS.filter(([k])=>sel.excel[k]).map(([k])=>k);
+function renderExcelSlots(){
+  const box=$("#excelSlots"); box.innerHTML="";
+  const linhas={produto:"1.240",cliente:"318",receber:"1.475"};
+  EXCEL_ABAS.forEach(([k,label,ic,req])=>{
+    const on=sel.excel[k];
+    const b=document.createElement("button"); b.className="eslot"+(on?" loaded":"");
+    b.innerHTML=`<div class="eic">${on?"✓":ic}</div>
+      <div class="etx"><b>${label}</b><span>${on?("planilha_"+k+".xlsx · "+linhas[k]+" linhas"):"Clique para selecionar a planilha (.xlsx)"}</span></div>
+      <span class="etag ${on?"ok":(req?"req":"")}">${on?"Carregada":(req?"Obrigatório":"Opcional")}</span>`;
+    b.onclick=()=>{ sel.excel[k]=!sel.excel[k];
+      if(sel.excel[k] && !sel.excel.map[k]) sel.excel.map[k]=excelAutoMap(k);
+      renderExcelSlots(); sync(); };
+    box.appendChild(b);
+  });
+}
+function renderExcelMapa(){
+  const abas=loadedAbas();
+  const tabs=$("#mapTabs"), grid=$("#mapGrid");
+  if(abas.length===0){ tabs.innerHTML=""; grid.innerHTML='<div style="color:var(--muted)">Nenhuma planilha carregada na etapa anterior.</div>'; return; }
+  if(!abas.includes(mapAba)) mapAba=abas[0];
+  tabs.innerHTML="";
+  abas.forEach(k=>{
+    const t=document.createElement("button"); t.className="map-tab"+(k===mapAba?" sel":"");
+    t.textContent=EXCEL_ABAS.find(a=>a[0]===k)[1];
+    t.onclick=()=>{mapAba=k; renderExcelMapa();}; tabs.appendChild(t);
+  });
+  const heads=EXCEL_HEADERS[mapAba], mp=sel.excel.map[mapAba]||(sel.excel.map[mapAba]=excelAutoMap(mapAba));
+  // Prévia: 5 primeiras linhas da planilha
+  const abaLabel=EXCEL_ABAS.find(a=>a[0]===mapAba)[1];
+  const sample=EXCEL_SAMPLE[mapAba]||[];
+  $("#mapPreview").innerHTML=
+    `<div class="preview-wrap"><div class="preview-head">👁️ Prévia — ${abaLabel}
+       <span class="tag">${sample.length} de ${({produto:"1.240",cliente:"318",receber:"1.475"}[mapAba])} linhas</span></div>
+     <div class="preview-scroll"><table class="preview"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join("")}</tr></thead>
+     <tbody>${sample.map(r=>`<tr>${r.map(c=>`<td>${c||"—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+  grid.innerHTML="";
+  EXCEL_CAMPOS[mapAba].forEach(([k,label,req])=>{
+    const val=mp[k]||"";
+    const opts=['<option value="">— não mapear —</option>'].concat(heads.map(h=>`<option ${h===val?"selected":""}>${h}</option>`)).join("");
+    const row=document.createElement("div"); row.className="map-row";
+    row.innerHTML=`<div class="fld"><span class="dot ${val?"on":""}"></span><span>${label}${req?' <span class="req">*</span>':""}</span></div><select class="control">${opts}</select>`;
+    row.querySelector("select").onchange=e=>{ mp[k]=e.target.value; renderExcelMapa(); };
+    grid.appendChild(row);
+  });
+}
+function applyStep3(){
+  const ex=isExcel();
+  $("#dbArquivo").style.display=ex?"none":""; $("#excelArquivo").style.display=ex?"":"none";
+  $("#arqTitle").textContent=ex?"Planilhas":"Arquivo de backup";
+  if(ex){ $("#arqHint").textContent="Suba as planilhas por aba — produtos é obrigatório."; renderExcelSlots(); }
+  else updateArquivo();
+}
+function applyStep4(){
+  const ex=isExcel();
+  $("#dbTabelas").style.display=ex?"none":""; $("#excelMapa").style.display=ex?"":"none";
+  $("#tblTitle").textContent=ex?"Mapeamento de colunas":"O que migrar";
+  $("#tblSub").textContent=ex?"Ligue cada campo do LC a uma coluna da planilha.":"Escolha as tabelas e opções de saída.";
+  if(ex) renderExcelMapa();
+}
+
+/* ── Navegação ── */
+function showPane(i){
+  $$(".step-pane").forEach(p=>p.classList.toggle("show", +p.dataset.pane===i));
+  renderStepper(); sync();
+  if(i===2) applyStep3();
+  if(i===3) applyStep4();
+  if(i===4) renderReview();
+  if(i===5){ $("#foot").style.display="none"; runMigracao(); } else { $("#foot").style.display="flex"; }
+}
+/* Requisito de cada etapa — usado tanto pelo botão Continuar quanto pelos atalhos do stepper. */
+function stepOk(i){
+  if(i===0) return !!sel.sistema;
+  if(i===1) return !!sel.cidade.trim();
+  if(i===2) return isExcel()? sel.excel.produto : sel.file;
+  if(i===3) return isExcel()? loadedAbas().length>0 : sel.tabelas.size>0;
+  return true;
+}
+function canAdvance(){ return stepOk(cur); }
+
+/* Atalho do stepper: volta livre; ao avançar, para na 1ª etapa que ficou incompleta. */
+function irPara(destino){
+  let alvo=destino;
+  if(destino>cur){ for(let j=cur;j<destino;j++){ if(!stepOk(j)){ alvo=j; break; } } }
+  cur=alvo; maxStep=Math.max(maxStep,cur); showPane(cur);
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function sync(){
+  $("#backBtn").style.visibility = cur===0 ? "hidden":"visible";
+  const nb=$("#nextBtn"); nb.disabled=!canAdvance();
+  nb.textContent = cur===4 ? "🚀 Iniciar migração" : "Continuar →";
+  nb.className="btn "+(cur===4?"btn-orange":"btn-primary");
+  $("#stepMeta").textContent=`Etapa ${cur+1} de ${etapas().length}`;
+}
+$("#nextBtn").onclick=()=>{ if(!canAdvance())return; if(cur<5){cur++; maxStep=Math.max(maxStep,cur); showPane(cur);} };
+$("#backBtn").onclick=()=>{ if(cur>0){cur--; showPane(cur);} };
+
+/* ── Empresa binds ── */
+$("#uf").onchange=e=>sel.uf=e.target.value;
+$("#cidade").oninput=e=>{sel.cidade=e.target.value; sync();};
+$("#cnpj").oninput=e=>{
+  let d=e.target.value.replace(/\D/g,"").slice(0,14);
+  d=d.replace(/^(\d{2})(\d)/,"$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/,"$1.$2.$3")
+     .replace(/\.(\d{3})(\d)/,".$1/$2").replace(/(\d{4})(\d)/,"$1-$2");
+  e.target.value=d; sel.cnpj=d;
+};
+$("#regime").querySelectorAll(".radio").forEach(r=>r.onclick=()=>{
+  sel.regime=r.dataset.v; $$("#regime .radio").forEach(x=>x.classList.remove("sel")); r.classList.add("sel");
+});
+/* ── Upload (fake) ── */
+$("#drop").onclick=()=>{
+  sel.file=true;
+  const s=SISTEMAS.find(x=>x.v===sel.sistema);
+  $("#fileName").textContent="Backup"+(s?"_"+s.l.split(/[ /]/)[0]:"")+"_2026-08-12"+(s&&s.a.includes(".BAK")?".bak":".fdb");
+  $("#fileSize").textContent=(s&&s.g==="sqlserver")?"2.9 GB":"340 MB";
+  $("#fileChip").classList.add("show"); sync();
+};
+$("#fileRm").onclick=e=>{e.stopPropagation(); sel.file=false; $("#fileChip").classList.remove("show"); sync();};
+/* ── LC WEB ── */
+$("#lcwebSw").onclick=function(){sel.lcweb=!sel.lcweb; this.classList.toggle("on",sel.lcweb);};
+
+/* ── Migração (animação fake) ── */
+let runToken=0;   // invalida animação anterior se o usuário voltar e reentrar
+function runMigracao(){
+  const meuRun=++runToken;
+  let M;
+  if(isExcel()){
+    const steps=["Lendo planilhas","ProdutoStep"], cnt=[0,1240];
+    if(sel.excel.cliente){ steps.push("ClienteStep"); cnt.push(318); }
+    if(sel.excel.receber){ steps.push("ReceberStep"); cnt.push(1475); }
+    steps.push("AjusteGeralStep","GrupoTributacaoStep"); cnt.push(0,96);
+    M={steps,cnt};
+  } else {
+    M={steps:STEPS_MIG, cnt:[74,2,18,414,414,611,220,26461,203,1475,0,0,0,312]};
+  }
+  // reinicia o progresso (o usuário pode ter voltado e continuado de novo)
+  $("#pct").textContent="0%"; $("#barFill").style.width="0%";
+  $("#ringFill").setAttribute("stroke-dashoffset",100);
+  $("#progSub").textContent="Processando os dados no servidor…";
+  const list=$("#stepsList"); list.innerHTML="";
+  const rows=M.steps.map((n,i)=>{
+    const r=document.createElement("div"); r.className="srow"; r.id="srow"+i;
+    r.innerHTML=`<div class="st">${i+1}</div><div class="nm">${n}</div><div class="cnt"></div>`;
+    list.appendChild(r); return r;
+  });
+  let i=0; $("#doneCard").classList.remove("show");
+  function tick(){
+    if(meuRun!==runToken) return;                       // outra execução assumiu
+    if(i>=rows.length){ finish(); return; }
+    const r=rows[i]; r.classList.add("run"); r.querySelector(".st").innerHTML='<span class="spin"></span>';
+    $("#progNow").textContent="Executando "+M.steps[i]+"…";
+    const dur=380+Math.floor((i*97)%420);
+    setTimeout(()=>{
+      if(meuRun!==runToken) return;
+      r.classList.remove("run"); r.classList.add("ok"); r.querySelector(".st").textContent="✓";
+      const qtd=M.cnt[i];
+      r.querySelector(".cnt").textContent = qtd>0 ? qtd.toLocaleString("pt-BR")+" reg." : "—";
+      const pct=Math.round((i+1)/rows.length*100);
+      $("#pct").textContent=pct+"%"; $("#barFill").style.width=pct+"%";
+      $("#ringFill").setAttribute("stroke-dashoffset", 100-pct);
+      i++; tick();
+    }, dur);
+  }
+  tick();
+  function finish(){
+    $("#progSub").textContent="Finalizado.";
+    $("#progNow").textContent="Concluído com sucesso.";
+    $("#doneSummary").textContent = isExcel()
+      ? "Planilha(s) importada(s) — gerado TabelasParaImportacao.sql."
+      : (sel.lcweb ? "Gerados TabelasParaImportacao.sql e o pacote LC WEB (.rar)."
+                   : "Gerado TabelasParaImportacao.sql.");
+    $("#dlRar").style.display = (!isExcel() && sel.lcweb) ? "inline-flex":"none";
+    $("#doneCard").classList.add("show");
+  }
+}
+
+/* ── Tema ── */
+$("#themeBtn").onclick=function(){
+  const d=document.documentElement.getAttribute("data-theme")==="dark";
+  document.documentElement.setAttribute("data-theme", d?"light":"dark");
+  this.textContent=d?"🌙":"☀️";
+};
+
+/* ── Init ── */
+renderStepper(); renderSys(); renderUf(); renderTabelas(); updateArquivo(); showPane(0);
+</script>
+</body>
+</html>

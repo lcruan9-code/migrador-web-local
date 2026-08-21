@@ -98,6 +98,7 @@ public final class RegistroSistemas {
         // de tab_estoque + receber (tab_receber)/pagar (tab_pagar). Tributação por regime. Cidade por
         // IBGE direto. Isolado em br...syspdv.rm.
         MAP.put("rm", new Origem("sqlserver", "dbo", "rm"));
+        MAP.put("moderniza", new Origem("sqlserver", "dbo", "moderniza")); // MODERNIZA / Lojamix (.bak SQL Server)
         // (novos sistemas SQL Server entram aqui)
 
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────
