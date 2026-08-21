@@ -1,0 +1,860 @@
+"use client";
+
+/**
+ * NOVA interface do Migrador — assistente guiado em etapas (tema claro LC).
+ *
+ * Migração de front SEM tocar no back: usa exatamente os mesmos endpoints e
+ * campos das telas atuais (via `lib/migracaoApi`). As rotas `/` (fluxo banco) e
+ * `/excel` continuam funcionando sem nenhuma alteração — esta tela é adicional.
+ */
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import type { ChangeEvent, DragEvent } from "react";
+import * as XLSX from "xlsx";
+
+import "./assistente.css";
+
+import {
+  SISTEMAS, SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
+  SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, aceitaMultiplos, accitaExtensoes,
+  autoMapearColunas, tabelasDosGrupos, ESTADOS_DEFAULT,
+  type AbaExcel,
+} from "@/lib/catalogoSistemas";
+import {
+  buscarCidades, buscarEstados, buscarStatus, cancelarJob,
+  enviarMigracaoBanco, enviarPlanilhas, urlDownload,
+  type Cidade, type Estado, type JobStatus, type LinhasPlanilha,
+} from "@/lib/migracaoApi";
+
+/* ─── Etapas ──────────────────────────────────────────────────────────────── */
+const ETAPAS_BANCO = ["Sistema", "Empresa", "Arquivo", "Tabelas", "Revisão", "Migração"];
+const ETAPAS_EXCEL = ["Sistema", "Empresa", "Planilhas", "Mapeamento", "Revisão", "Importação"];
+
+const ETAPA_FINAL = 5;
+const STATUS_FINAIS: JobStatus[] = ["CONCLUIDO", "ERRO", "CANCELADO"];
+
+type Planilha = {
+  fileName: string;
+  headers: string[];
+  rows: string[][];
+  mapping: Record<string, string>;
+};
+
+const mb = (n: number) => (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0);
+
+export default function AssistentePage() {
+  /* ── Navegação ── */
+  const [etapa, setEtapa] = useState(0);
+  const [maxEtapa, setMaxEtapa] = useState(0);
+
+  /* ── Origem + empresa ── */
+  const [sistema, setSistema] = useState<string>("");
+  const [uf, setUf] = useState("");
+  const [cidade, setCidade] = useState("");
+  const [regime, setRegime] = useState("SIMPLES");
+  const [cnpj, setCnpj] = useState("");
+  const [estados, setEstados] = useState<Estado[]>(ESTADOS_DEFAULT);
+  const [cidades, setCidades] = useState<Cidade[]>([]);
+
+  /* ── Arquivos (fluxo banco) ── */
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [arquivoLdf, setArquivoLdf] = useState<File | null>(null);
+  const [arrastando, setArrastando] = useState(false);
+
+  /* ── Tabelas (fluxo banco) ── */
+  const [grupos, setGrupos] = useState<Set<string>>(
+    () => new Set(["produto", "fornecedores", "cliente", "estoque", "receber", "pagar"]),
+  );
+  const [gerarLcWeb, setGerarLcWeb] = useState(false);
+
+  /* ── Planilhas (fluxo Excel) ── */
+  const [planilhas, setPlanilhas] = useState<Record<AbaExcel, Planilha | null>>({
+    produto: null, cliente: null, receber: null,
+  });
+  const [abaMapa, setAbaMapa] = useState<AbaExcel>("produto");
+
+  /* ── Job ── */
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [status, setStatus] = useState<JobStatus>("idle");
+  const [logs, setLogs] = useState<string[]>([]);
+  const [progresso, setProgresso] = useState(0);
+  const [totalSteps, setTotalSteps] = useState(15);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [uploadInfo, setUploadInfo] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [fila, setFila] = useState({ posicao: -1, rodando: 0, aguardando: 0 });
+  const [workerOnline, setWorkerOnline] = useState<boolean | null>(null);
+  const [lcWebNoJob, setLcWebNoJob] = useState(false);
+
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const inputArquivoRef = useRef<HTMLInputElement | null>(null);
+
+  const isExcel = sistema === "excel";
+  const etapas = isExcel ? ETAPAS_EXCEL : ETAPAS_BANCO;
+  const rodando = status === "PENDENTE" || status === "FILA" || status === "PROCESSANDO" || enviando;
+
+  /* ── Carrega estados (e checa se o worker responde) ── */
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const lista = await buscarEstados();
+        if (!vivo) return;
+        if (lista.length > 0) setEstados(lista);
+        setWorkerOnline(true);
+      } catch {
+        if (vivo) setWorkerOnline(false);
+      }
+    })();
+    return () => { vivo = false; };
+  }, []);
+
+  /* ── Cidades da UF escolhida ── */
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      if (!uf) { if (vivo) setCidades([]); return; }
+      try {
+        const lista = await buscarCidades(uf);
+        if (vivo) setCidades(lista);
+      } catch {
+        if (vivo) setCidades([]);
+      }
+    })();
+    return () => { vivo = false; };
+  }, [uf]);
+
+  /* ── Polling do status do job (mesmo intervalo do portal atual: 2s) ── */
+  useEffect(() => {
+    if (!jobId || STATUS_FINAIS.includes(status)) {
+      if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+      return;
+    }
+    pollRef.current = setInterval(async () => {
+      try {
+        const { notFound, data } = await buscarStatus(jobId);
+        if (notFound) {
+          setStatus("ERRO");
+          setLogs((l) => [...l, "[Worker] Job não encontrado — o container reiniciou. Tente novamente."]);
+          return;
+        }
+        if (!data) return;
+        const st = data.status as JobStatus | undefined;
+        if (st) setStatus(st);
+        setProgresso((data.progresso as number) ?? 0);
+        setTotalSteps((data.total as number) ?? 15);
+        setFila({
+          posicao: (data.posicaoFila as number) ?? -1,
+          rodando: (data.rodando as number) ?? 0,
+          aguardando: (data.aguardando as number) ?? 0,
+        });
+        const lg = data.logs as string[] | undefined;
+        if (lg && lg.length > 0) setLogs(lg);
+        if (st === "CONCLUIDO") setDownloadUrl(urlDownload(jobId));
+        if (st && STATUS_FINAIS.includes(st)) setEnviando(false);
+      } catch { /* worker inicializando */ }
+    }, 2000);
+    return () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } };
+  }, [jobId, status]);
+
+  /* ── Validação por etapa ─────────────────────────────────────────────────── */
+  const planilhasCarregadas = ABAS_EXCEL.filter((a) => planilhas[a.key] !== null).map((a) => a.key);
+
+  const stepOk = (i: number): boolean => {
+    if (i === 0) return !!sistema;
+    if (i === 1) return !!uf && !!cidade.trim();
+    if (i === 2) return isExcel ? planilhasCarregadas.length > 0 : !!arquivo;
+    if (i === 3) return isExcel ? planilhasCarregadas.length > 0 : grupos.size > 0;
+    return true;
+  };
+
+  const irPara = (destino: number) => {
+    let alvo = destino;
+    if (destino > etapa) {
+      for (let j = etapa; j < destino; j++) if (!stepOk(j)) { alvo = j; break; }
+    }
+    setEtapa(alvo);
+    setMaxEtapa((m) => Math.max(m, alvo));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const avancar = () => { if (stepOk(etapa) && etapa < ETAPA_FINAL) irPara(etapa + 1); };
+  const voltar = () => { if (etapa > 0) irPara(etapa - 1); };
+
+  /* ── Seleção de sistema ── */
+  const selecionarSistema = (valor: string) => {
+    const eraExcel = isExcel;
+    setSistema(valor);
+    setErro(null);
+    // Trocar entre planilha e banco muda o significado das etapas seguintes.
+    if ((valor === "excel") !== eraExcel) {
+      setMaxEtapa((m) => Math.min(m, 1));
+      setArquivo(null); setArquivoLdf(null);
+      setPlanilhas({ produto: null, cliente: null, receber: null });
+    }
+  };
+
+  /* ── Arquivo de backup ── */
+  const aplicarArquivos = (lista: FileList | null) => {
+    if (!lista || lista.length === 0) return;
+    const arr = Array.from(lista);
+    if (aceitaMultiplos(sistema)) {
+      const ldf = arr.find((f) => f.name.toLowerCase().endsWith(".ldf")) ?? null;
+      const principal = arr.find((f) => !f.name.toLowerCase().endsWith(".ldf")) ?? null;
+      if (principal) setArquivo(principal);
+      setArquivoLdf(ldf);
+    } else {
+      setArquivo(arr[0]);
+      setArquivoLdf(null);
+    }
+    setErro(null);
+  };
+
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault(); setArrastando(false);
+    aplicarArquivos(e.dataTransfer.files);
+  };
+
+  /* ── Planilha (Excel) ── */
+  const onPlanilha = async (aba: AbaExcel, e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = ""; // permite reenviar o mesmo arquivo
+    if (!f) return;
+    try {
+      const buf = await f.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array", cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, defval: "" });
+      if (aoa.length < 2) { setErro(`A planilha de ${aba} precisa de cabeçalho + ao menos 1 linha.`); return; }
+      const headers = (aoa[0] as unknown[]).map((h) => String(h ?? "").trim());
+      const rows = aoa.slice(1).map((r) => (r as unknown[]).map((c) => (c == null ? "" : String(c).trim())));
+      setPlanilhas((p) => ({
+        ...p,
+        [aba]: { fileName: f.name, headers, rows, mapping: autoMapearColunas(headers, aba) },
+      }));
+      setAbaMapa(aba);
+      setErro(null);
+    } catch (err) {
+      setErro(`Não foi possível ler a planilha: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const removerPlanilha = (aba: AbaExcel) => setPlanilhas((p) => ({ ...p, [aba]: null }));
+
+  const setMapeamento = (aba: AbaExcel, campo: string, coluna: string) => {
+    setPlanilhas((p) => {
+      const atual = p[aba];
+      if (!atual) return p;
+      const mapping = { ...atual.mapping };
+      if (coluna) mapping[campo] = coluna; else delete mapping[campo];
+      return { ...p, [aba]: { ...atual, mapping } };
+    });
+  };
+
+  /** Aplica o mapeamento e devolve as linhas no formato que o worker espera. */
+  const construirLinhas = (aba: AbaExcel): LinhasPlanilha => {
+    const d = planilhas[aba];
+    if (!d) return [];
+    const campos = ABAS_EXCEL.find((a) => a.key === aba)!.campos;
+    const chave = aba === "receber" ? "valor" : "nome";
+    const out: LinhasPlanilha = [];
+    for (const row of d.rows) {
+      const reg: Record<string, string> = {};
+      for (const c of campos) {
+        const col = d.mapping[c.key];
+        if (!col) continue;
+        const idx = d.headers.indexOf(col);
+        if (idx < 0) continue;
+        reg[c.key] = row[idx] ?? "";
+      }
+      if ((reg[chave] ?? "").length > 0) out.push(reg);
+    }
+    return out;
+  };
+
+  /* ── Grupos de tabelas (com dependências) ── */
+  const indisponiveis = SISTEMA_GRUPOS_INDISPONIVEIS[sistema] ?? [];
+
+  const alternarGrupo = (id: string) => {
+    if (indisponiveis.includes(id)) return;
+    setGrupos((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(id)) {
+        novo.delete(id);
+        // remove quem depende do grupo desmarcado
+        for (const [gid, def] of Object.entries(GRUPOS_TABELAS)) {
+          if (def.requires.includes(id)) novo.delete(gid);
+        }
+      } else {
+        novo.add(id);
+        // garante as dependências
+        GRUPOS_TABELAS[id]?.requires.forEach((r) => { if (!indisponiveis.includes(r)) novo.add(r); });
+      }
+      return novo;
+    });
+  };
+
+  const gruposEfetivos = Array.from(grupos).filter((g) => !indisponiveis.includes(g));
+  const tabelasEfetivas = tabelasDosGrupos(gruposEfetivos);
+
+  /* ── Iniciar ─────────────────────────────────────────────────────────────── */
+  const iniciar = async () => {
+    setErro(null);
+    if (!stepOk(0) || !stepOk(1)) { setErro("Complete os dados do sistema e da empresa."); return; }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const cnpjDigitos = cnpj.replace(/\D/g, "");
+
+    setEnviando(true);
+    setStatus("PENDENTE");
+    setJobId(null); setDownloadUrl(null); setProgresso(0);
+    setUploadPct(0); setUploadInfo("Acordando o servidor…");
+    setLogs(["[Portal] Acordando o servidor..."]);
+    setLcWebNoJob(!isExcel && gerarLcWeb);
+    irPara(ETAPA_FINAL);
+
+
+    try {
+      let novoJob: string;
+      if (isExcel) {
+        const produtos = construirLinhas("produto");
+        const clientes = construirLinhas("cliente");
+        const receber = construirLinhas("receber");
+        if (!produtos.length && !clientes.length && !receber.length) {
+          throw new Error("Nenhuma linha válida para importar — confira o mapeamento das colunas.");
+        }
+        if (planilhas.receber && !planilhas.receber.mapping["cliente_codigo"] && !planilhas.receber.mapping["cliente_nome"]) {
+          throw new Error("Contas a receber: mapeie o Código OU o Nome do cliente (chave de ligação).");
+        }
+        novoJob = await enviarPlanilhas({
+          empresa: { sistema: "excel", uf, cidade, regime, cnpjDestino: cnpjDigitos },
+          produtos, clientes, receber,
+          onLog: (m) => setLogs((l) => [...l, m]),
+          onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
+          signal: controller.signal,
+        });
+      } else {
+        if (!arquivo) throw new Error("Selecione o arquivo de backup.");
+        novoJob = await enviarMigracaoBanco({
+          opcoes: {
+            sistema, uf, cidade, regime, cnpjDestino: cnpjDigitos,
+            tabelas: tabelasEfetivas, gruposSelecionados: gruposEfetivos, gerarLcWeb,
+          },
+          arquivo, arquivoLdf,
+          onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
+          onLog: (m) => setLogs((l) => [...l, m]),
+          signal: controller.signal,
+        });
+      }
+      setJobId(novoJob);
+      setUploadInfo("");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg !== "AbortError") {
+        setErro(msg);
+        setStatus("ERRO");
+        setLogs((l) => [...l, `[Portal] ERRO: ${msg}`]);
+      }
+      setEnviando(false);
+    }
+  };
+
+  const cancelar = async () => {
+    abortRef.current?.abort();
+    if (jobId) await cancelarJob(jobId);
+    setStatus("CANCELADO");
+    setEnviando(false);
+  };
+
+  const reiniciar = () => {
+    abortRef.current?.abort();
+    setJobId(null); setStatus("idle"); setLogs([]); setProgresso(0);
+    setDownloadUrl(null); setUploadPct(0); setUploadInfo(""); setErro(null);
+    setEnviando(false);
+    setEtapa(0); setMaxEtapa(0);
+  };
+
+  /* ── Máscara de CNPJ ── */
+  const onCnpj = (e: ChangeEvent<HTMLInputElement>) => {
+    const d = e.target.value.replace(/\D/g, "").slice(0, 14);
+    const fmt = d
+      .replace(/^(\d{2})(\d)/, "$1.$2")
+      .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+      .replace(/\.(\d{3})(\d)/, ".$1/$2")
+      .replace(/(\d{4})(\d)/, "$1-$2");
+    setCnpj(fmt);
+  };
+
+  const sistemaSel = SISTEMAS.find((s) => s.value === sistema);
+  const pctExibido = jobId ? Math.round((progresso / Math.max(1, totalSteps)) * 100) : uploadPct;
+
+  /* ── Render ──────────────────────────────────────────────────────────────── */
+  return (
+    <div className="lcw">
+      {/* Top bar */}
+      <header className="topbar">
+        <div className="brand">
+          <svg className="logo" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="10" fill="#F6A21E" />
+            <path d="M12 25.5c-2.4 0-4.3-1.9-4.3-4.2 0-2.1 1.5-3.8 3.5-4.1.5-2.7 2.9-4.7 5.7-4.7 2.3 0 4.3 1.3 5.2 3.3.4-.1.8-.2 1.2-.2 2.6 0 4.7 2.1 4.7 4.7s-2.1 4.7-4.7 4.7H12z" fill="#fff" />
+            <path d="M27 13.5c1.8-.6 3.4.9 3 2.8-.3 1.6-2 2.9-3.9 2.6.3-2 .5-4 .9-5.4z" fill="#7E4FBC" />
+          </svg>
+          <div>
+            <div className="name">LC<b>sistemas</b></div>
+            <div className="sub">Migrador Web</div>
+          </div>
+        </div>
+        <div className="vdiv" />
+        {workerOnline === null
+          ? <span className="pill">⏳ Verificando servidor…</span>
+          : workerOnline
+            ? <span className="pill on">● Servidor online</span>
+            : <span className="pill off">● Servidor offline</span>}
+        <div className="spacer" />
+        <Link className="linkold" href="/">Versão anterior</Link>
+      </header>
+
+      <div className="wrap">
+        <div className="page-head">
+          <h1>Nova migração</h1>
+          <p>Siga as etapas — o assistente te guia até a finalização.</p>
+        </div>
+
+        {/* Stepper */}
+        <div className="stepper">
+          {etapas.map((nome, i) => {
+            const visitada = i <= maxEtapa && i !== etapa;
+            const cls = `step ${i < etapa ? "done" : i === etapa ? "active" : ""} ${visitada ? "clickable" : ""} ${i > maxEtapa ? "locked" : ""}`;
+            return (
+              <div key={nome} style={{ display: "flex", alignItems: "center", flex: i < etapas.length - 1 ? "1 1 auto" : "none" }}>
+                <button type="button" className={cls} onClick={visitada ? () => irPara(i) : undefined}
+                  title={visitada ? `Ir para: ${nome}` : undefined} disabled={!visitada}>
+                  <span className="dot">{i < etapa ? "✓" : i + 1}</span>
+                  <span className="lbl">{nome}</span>
+                </button>
+                {i < etapas.length - 1 && <span className={`step-line ${i < etapa ? "done" : ""}`} />}
+              </div>
+            );
+          })}
+        </div>
+        {maxEtapa > 0 && (
+          <div className="stepper-hint">↩️ Clique em uma etapa concluída para voltar e ajustar — seu progresso é mantido.</div>
+        )}
+
+        <div className="card">
+          <div className="card-body">
+
+            {/* ETAPA 1 — Sistema */}
+            {etapa === 0 && (
+              <section className="fade">
+                <div className="card-head">
+                  <div className="num">1</div>
+                  <div><h2>Sistema de origem</h2><p>De qual sistema os dados serão migrados?</p></div>
+                </div>
+                {SISTEMAS_GRUPOS.map((g) => (
+                  <div key={g.key}>
+                    <div className="group-title">
+                      <span className="grp-dot" style={{ background: g.cor }} />{g.titulo}
+                    </div>
+                    <div className="sys-grid">
+                      {SISTEMAS.filter((s) => s.grupo === g.key).map((s) => (
+                        <button key={s.value} type="button"
+                          className={`sys ${sistema === s.value ? "sel" : ""}`}
+                          onClick={() => selecionarSistema(s.value)}>
+                          <span className="badge" style={{ background: GRUPO_INFO[s.grupo]?.cor }}>{s.sigla}</span>
+                          <span className="info"><b>{s.label}</b><span>{s.arquivo}</span></span>
+                          <span className="check">✓</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {/* ETAPA 2 — Empresa */}
+            {etapa === 1 && (
+              <section className="fade">
+                <div className="card-head">
+                  <div className="num">2</div>
+                  <div><h2>Dados da empresa de destino</h2><p>Estado, cidade, regime e CNPJ que serão gravados no LC.</p></div>
+                </div>
+                <div className="grid2">
+                  <div className="field">
+                    <label htmlFor="uf">Estado (UF) <span className="req">*</span></label>
+                    <select id="uf" className="control" value={uf}
+                      onChange={(e) => { setUf(e.target.value); setCidade(""); }}>
+                      <option value="">Selecione…</option>
+                      {estados.map((e) => <option key={e.id} value={e.uf}>{e.uf} — {e.nome}</option>)}
+                    </select>
+                    {estados.length === 0 && <div className="hint">Não foi possível carregar a lista — verifique se o servidor está online.</div>}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="cidade">Cidade <span className="req">*</span></label>
+                    {cidades.length > 0 ? (
+                      <select id="cidade" className="control" value={cidade} disabled={!uf}
+                        onChange={(e) => setCidade(e.target.value)}>
+                        <option value="">{uf ? "Selecione…" : "Escolha a UF primeiro"}</option>
+                        {cidades.map((c) => <option key={c.id} value={c.nome}>{c.nome}</option>)}
+                      </select>
+                    ) : (
+                      <input id="cidade" className="control" value={cidade} disabled={!uf}
+                        placeholder={uf ? "Digite a cidade" : "Escolha a UF primeiro"}
+                        onChange={(e) => setCidade(e.target.value)} />
+                    )}
+                    {uf && cidades.length === 0 && (
+                      <div className="hint">Lista de cidades indisponível (servidor offline) — digite o nome da cidade.</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="field" style={{ marginTop: 16 }}>
+                  <label>Regime tributário <span className="req">*</span></label>
+                  <div className="radio-row">
+                    {[
+                      { k: "SIMPLES", n: "Simples Nacional", d: "CST tabela B / CSOSN" },
+                      { k: "NORMAL", n: "Regime Normal", d: "Lucro presumido / real — CST tabela A" },
+                    ].map((o) => (
+                      <button key={o.k} type="button" className={`radio ${regime === o.k ? "sel" : ""}`}
+                        onClick={() => setRegime(o.k)}>
+                        <span className="ring" />
+                        <span><b>{o.n}</b><span className="d">{o.d}</span></span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field" style={{ marginTop: 16, maxWidth: 340 }}>
+                  <label htmlFor="cnpj">CNPJ de destino</label>
+                  <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
+                    placeholder="00.000.000/0000-00" inputMode="numeric" />
+                  <div className="hint">Opcional — se vazio, mantém o CNPJ padrão da base.</div>
+                </div>
+              </section>
+            )}
+
+            {/* ETAPA 3 — Arquivo (banco) ou Planilhas (Excel) */}
+            {etapa === 2 && (
+              <section className="fade">
+                <div className="card-head">
+                  <div className="num">3</div>
+                  <div>
+                    <h2>{isExcel ? "Planilhas" : "Arquivo de backup"}</h2>
+                    <p>{isExcel
+                      ? "Suba uma planilha por tipo de dado — as colunas são mapeadas na próxima etapa."
+                      : `Backup do sistema ${sistemaSel?.label ?? ""} (${sistemaSel?.arquivo ?? ""}).`}</p>
+                  </div>
+                </div>
+
+                {!isExcel && (
+                  <>
+                    <input ref={inputArquivoRef} type="file" style={{ display: "none" }}
+                      accept={accitaExtensoes(sistema)} multiple={aceitaMultiplos(sistema)}
+                      onChange={(e) => aplicarArquivos(e.target.files)} />
+                    <div className={`drop ${arrastando ? "over" : ""}`}
+                      onClick={() => inputArquivoRef.current?.click()}
+                      onDragOver={(e) => { e.preventDefault(); setArrastando(true); }}
+                      onDragLeave={() => setArrastando(false)}
+                      onDrop={onDrop}>
+                      <div className="up-ic">⬆️</div>
+                      <b>Arraste o arquivo aqui ou clique para selecionar</b>
+                      <p>{aceitaMultiplos(sistema)
+                        ? "Selecione o .MDF e o .LDF juntos (ou um .BAK)"
+                        : `Formato esperado: ${sistemaSel?.arquivo ?? "—"}`}</p>
+                    </div>
+                    {arquivo && (
+                      <div className="file-chip">
+                        <div className="fic">📦</div>
+                        <div><b>{arquivo.name}</b><span>{mb(arquivo.size)} MB</span></div>
+                        <button type="button" className="rm" title="Remover"
+                          onClick={() => { setArquivo(null); setArquivoLdf(null); }}>✕</button>
+                      </div>
+                    )}
+                    {arquivoLdf && (
+                      <div className="file-chip">
+                        <div className="fic">🧾</div>
+                        <div><b>{arquivoLdf.name}</b><span>{mb(arquivoLdf.size)} MB · log do SQL Server</span></div>
+                        <button type="button" className="rm" title="Remover" onClick={() => setArquivoLdf(null)}>✕</button>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {isExcel && (
+                  <>
+                    <div className="map-note">
+                      📄 Envie ao menos uma planilha. Cada arquivo deve ter <b>cabeçalho na 1ª linha</b>. Aceita .xlsx, .xls e .csv.
+                    </div>
+                    <div className="excel-slots">
+                      {ABAS_EXCEL.map((a) => {
+                        const p = planilhas[a.key];
+                        return (
+                          <label key={a.key} className={`eslot ${p ? "loaded" : ""}`}>
+                            <input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }}
+                              onChange={(e) => onPlanilha(a.key, e)} />
+                            <span className="eic">{p ? "✓" : a.emoji}</span>
+                            <span className="etx">
+                              <b>{a.label}</b>
+                              <span>{p ? `${p.fileName} · ${p.rows.length} linha(s)` : "Clique para selecionar a planilha"}</span>
+                            </span>
+                            {p
+                              ? <span className="etag ok" onClick={(e) => { e.preventDefault(); removerPlanilha(a.key); }}>Remover</span>
+                              : <span className={`etag ${a.obrigatoria ? "req" : ""}`}>{a.obrigatoria ? "Principal" : "Opcional"}</span>}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+
+            {/* ETAPA 4 — Tabelas (banco) ou Mapeamento (Excel) */}
+            {etapa === 3 && (
+              <section className="fade">
+                <div className="card-head">
+                  <div className="num">4</div>
+                  <div>
+                    <h2>{isExcel ? "Mapeamento de colunas" : "O que migrar"}</h2>
+                    <p>{isExcel
+                      ? "Ligue cada campo do LC a uma coluna da planilha."
+                      : "Escolha os grupos de dados e as opções de saída."}</p>
+                  </div>
+                </div>
+
+                {!isExcel && (
+                  <>
+                    {SECOES_TABELAS.map((sec) => (
+                      <div className="tbl-group" key={sec.titulo}>
+                        <h4>{sec.titulo}</h4>
+                        <div className="chips">
+                          {sec.grupos.map((gid) => {
+                            const def = GRUPOS_TABELAS[gid];
+                            const bloqueado = indisponiveis.includes(gid);
+                            const on = grupos.has(gid) && !bloqueado;
+                            return (
+                              <button key={gid} type="button"
+                                className={`chip ${on ? "sel" : ""} ${bloqueado ? "disabled" : ""}`}
+                                onClick={() => alternarGrupo(gid)} disabled={bloqueado}
+                                title={bloqueado ? "A origem deste sistema não possui estes dados" : def.hint}>
+                                <span className="box">{on ? "✓" : ""}</span>
+                                {def.label}
+                                {def.requires.length > 0 && <small>· requer {def.requires.join(", ")}</small>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                    <div className="hint">Serão enviadas {tabelasEfetivas.length} tabela(s): {tabelasEfetivas.join(", ") || "—"}</div>
+
+                    <div className="switch-row">
+                      <button type="button" className={`switch ${gerarLcWeb ? "on" : ""}`}
+                        aria-pressed={gerarLcWeb} onClick={() => setGerarLcWeb((v) => !v)} />
+                      <div>
+                        <b>Gerar também o pacote LC WEB (.rar)</b>
+                        <span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isExcel && planilhasCarregadas.length > 0 && (
+                  <>
+                    <div className="map-note">
+                      🔗 As colunas foram <b>mapeadas automaticamente</b> — ajuste o que precisar. Campos com <span style={{ color: "var(--red)" }}>*</span> são obrigatórios.
+                    </div>
+                    <div className="map-tabs">
+                      {planilhasCarregadas.map((k) => (
+                        <button key={k} type="button" className={`map-tab ${abaMapa === k ? "sel" : ""}`}
+                          onClick={() => setAbaMapa(k)}>
+                          {ABAS_EXCEL.find((a) => a.key === k)!.label}
+                        </button>
+                      ))}
+                    </div>
+                    {(() => {
+                      const aba = planilhasCarregadas.includes(abaMapa) ? abaMapa : planilhasCarregadas[0];
+                      const p = planilhas[aba];
+                      if (!p) return null;
+                      const campos = ABAS_EXCEL.find((a) => a.key === aba)!.campos;
+                      const amostra = p.rows.slice(0, 5);
+                      return (
+                        <>
+                          <div className="preview-wrap">
+                            <div className="preview-head">
+                              👁️ Prévia — {ABAS_EXCEL.find((a) => a.key === aba)!.label}
+                              <span className="tag">{amostra.length} de {p.rows.length} linhas · {p.fileName}</span>
+                            </div>
+                            <div className="preview-scroll">
+                              <table className="preview">
+                                <thead>
+                                  <tr>{p.headers.map((h, i) => <th key={`${h}-${i}`}>{h || "—"}</th>)}</tr>
+                                </thead>
+                                <tbody>
+                                  {amostra.map((r, ri) => (
+                                    <tr key={ri}>
+                                      {p.headers.map((_, ci) => <td key={ci}>{r[ci] || "—"}</td>)}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                          <div className="map-grid">
+                            {campos.map((c) => {
+                              const val = p.mapping[c.key] ?? "";
+                              return (
+                                <div className="map-row" key={c.key}>
+                                  <div className="fld">
+                                    <span className={`dt ${val ? "on" : ""}`} />
+                                    <span>{c.label}{c.req && <span className="req"> *</span>}</span>
+                                  </div>
+                                  <select className="control" value={val}
+                                    onChange={(e) => setMapeamento(aba, c.key, e.target.value)}>
+                                    <option value="">— não mapear —</option>
+                                    {p.headers.map((h, i) => <option key={`${h}-${i}`} value={h}>{h}</option>)}
+                                  </select>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </>
+                )}
+              </section>
+            )}
+
+            {/* ETAPA 5 — Revisão */}
+            {etapa === 4 && (
+              <section className="fade">
+                <div className="card-head">
+                  <div className="num">5</div>
+                  <div><h2>Revisão</h2><p>Confira antes de iniciar. Você ainda pode voltar e ajustar.</p></div>
+                </div>
+                <div className="review">
+                  <div className="rev-item"><small>Origem</small><b>{sistemaSel?.label ?? "—"}</b></div>
+                  {isExcel
+                    ? <div className="rev-item"><small>Planilhas</small><b>
+                        {planilhasCarregadas.map((k) => `${ABAS_EXCEL.find((a) => a.key === k)!.label} (${construirLinhas(k).length})`).join(", ") || "—"}
+                      </b></div>
+                    : <div className="rev-item"><small>Arquivo</small><b>
+                        {arquivo ? `${arquivo.name} · ${mb(arquivo.size)} MB` : "—"}{arquivoLdf ? " + .LDF" : ""}
+                      </b></div>}
+                  <div className="rev-item"><small>Estado / Cidade</small><b>{uf || "—"} · {cidade || "—"}</b></div>
+                  <div className="rev-item"><small>Regime</small><b>{regime === "SIMPLES" ? "Simples Nacional" : "Regime Normal"}</b></div>
+                  <div className="rev-item"><small>CNPJ destino</small><b>{cnpj || "padrão da base"}</b></div>
+                  {!isExcel && <div className="rev-item"><small>Tabelas</small><b>{tabelasEfetivas.length} selecionada(s)</b></div>}
+                  {!isExcel && <div className="rev-item"><small>Saída LC WEB (.rar)</small><b>{gerarLcWeb ? "Sim" : "Não"}</b></div>}
+                </div>
+                {erro && <div className="erro">{erro}</div>}
+              </section>
+            )}
+
+            {/* ETAPA 6 — Execução */}
+            {etapa === 5 && (
+              <section className="fade">
+                <div className="card-head">
+                  <div className="num">6</div>
+                  <div>
+                    <h2>{isExcel ? "Importação" : "Migração"}</h2>
+                    <p>{status === "CONCLUIDO" ? "Finalizado."
+                      : status === "ERRO" ? "A execução falhou."
+                      : status === "CANCELADO" ? "Cancelado pelo usuário."
+                      : jobId ? "Processando os dados no servidor…" : (uploadInfo || "Enviando…")}</p>
+                  </div>
+                </div>
+
+                {fila.posicao > 0 && !STATUS_FINAIS.includes(status) && (
+                  <div className="fila">⏳ Na fila — posição {fila.posicao} · {fila.rodando} em andamento, {fila.aguardando} aguardando</div>
+                )}
+
+                {!STATUS_FINAIS.includes(status) && (
+                  <>
+                    <div className="prog-top">
+                      <div>
+                        <div className="prog-pct">{pctExibido}%</div>
+                        <div style={{ color: "var(--muted)", fontSize: 12.5 }}>
+                          {jobId ? `Etapa ${progresso} de ${totalSteps}` : (uploadInfo || "Preparando…")}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="bar"><i style={{ width: `${pctExibido}%` }} /></div>
+                  </>
+                )}
+
+                {STATUS_FINAIS.includes(status) && (
+                  <div className="done-card">
+                    <div className={`done-ic ${status === "CONCLUIDO" ? "" : "err"}`}>
+                      {status === "CONCLUIDO" ? "✓" : status === "CANCELADO" ? "■" : "!"}
+                    </div>
+                    <h2 style={{ margin: "0 0 6px" }}>
+                      {status === "CONCLUIDO" ? (isExcel ? "Importação concluída!" : "Migração concluída!")
+                        : status === "CANCELADO" ? "Execução cancelada" : "A execução falhou"}
+                    </h2>
+                    <p style={{ color: "var(--muted)", margin: 0 }}>
+                      {status === "CONCLUIDO"
+                        ? (lcWebNoJob ? "Gerados o .sql padrão e o pacote LC WEB (.rar)." : "Arquivo TabelasParaImportacao.sql gerado.")
+                        : "Confira o log abaixo para entender o motivo."}
+                    </p>
+                    <div className="dl-row">
+                      {downloadUrl && status === "CONCLUIDO" && (
+                        <a className="btn btn-primary btn-lg" href={downloadUrl}>⬇️ Baixar resultado</a>
+                      )}
+                      <button type="button" className="btn btn-ghost" onClick={reiniciar}>↺ Nova migração</button>
+                    </div>
+                  </div>
+                )}
+
+                {erro && <div className="erro" style={{ marginBottom: 14 }}>{erro}</div>}
+
+                <div style={{ marginTop: 18 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase", letterSpacing: ".4px" }}>
+                    Log da execução
+                  </div>
+                  <div className="logbox">
+                    {logs.length === 0 ? "Aguardando…" : logs.map((l, i) => (
+                      <div key={i} className={/ERRO|FALHOU|Erro/.test(l) ? "l-err" : /OK|concluíd|concluid|✓/.test(l) ? "l-ok" : /^\[Step|^\[Config|^\[Worker/.test(l) ? "l-step" : undefined}>
+                        {l}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {!STATUS_FINAIS.includes(status) && (
+                  <div className="foot">
+                    <div className="spacer" />
+                    <button type="button" className="btn btn-danger" onClick={cancelar}>Cancelar execução</button>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Navegação */}
+            {etapa < ETAPA_FINAL && (
+              <div className="foot">
+                {etapa > 0 && <button type="button" className="btn btn-ghost" onClick={voltar}>← Voltar</button>}
+                <div className="spacer" />
+                <span style={{ color: "var(--muted)", fontSize: 12.5 }}>Etapa {etapa + 1} de {etapas.length}</span>
+                {etapa === 4
+                  ? <button type="button" className="btn btn-orange" onClick={iniciar} disabled={rodando}>
+                      {rodando ? <><span className="spin" /> Enviando…</> : <>🚀 {isExcel ? "Iniciar importação" : "Iniciar migração"}</>}
+                    </button>
+                  : <button type="button" className="btn btn-primary" onClick={avancar} disabled={!stepOk(etapa)}>
+                      Continuar →
+                    </button>}
+              </div>
+            )}
+
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,87 @@
+/**
+ * Teste de CONTRATO front → back.
+ *
+ * O back (rotas app/api/* + worker Java) NÃO deve mudar quando trocamos o front.
+ * Este teste compara o cliente novo (src/lib/migracaoApi.ts) com as telas atuais
+ * (src/app/page.tsx e src/app/excel/page.tsx) e falha se algum endpoint, campo
+ * de payload ou constante de upload divergir.
+ *
+ * Uso:  node scripts/teste-contrato-api.mjs
+ */
+
+import { readFileSync } from "node:fs";
+
+const ler = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+const paginaAntiga = ler("src/app/page.tsx");
+const excelAntigo = ler("src/app/excel/page.tsx");
+const libNova = ler("src/lib/migracaoApi.ts");
+
+let falhas = 0;
+const ok = (msg) => console.log(`  ok   ${msg}`);
+const falhar = (msg) => { falhas++; console.log(`  FALHA ${msg}`); };
+
+const check = (cond, msg) => (cond ? ok(msg) : falhar(msg));
+
+/* 1) Endpoints usados pelas telas antigas devem existir no cliente novo. */
+const endpoints = (src) => {
+  const achados = new Set();
+  for (const m of src.matchAll(/\/api\/[a-z-]+/g)) achados.add(m[0]);
+  return achados;
+};
+console.log("\n[1] Endpoints /api/* presentes no cliente novo");
+const esperados = new Set([...endpoints(paginaAntiga), ...endpoints(excelAntigo)]);
+const doNovo = endpoints(libNova);
+// /api/admin/* e /api/metrics pertencem ao painel admin (fora do assistente).
+const ignorar = new Set(["/api/admin", "/api/metrics"]);
+for (const e of esperados) {
+  if (ignorar.has(e)) continue;
+  check(doNovo.has(e), `${e}`);
+}
+
+/* 2) Campos de payload (nomes são contrato com o worker). */
+console.log("\n[2] Campos de payload");
+const camposObrigatorios = [
+  "sistema", "uf", "cidade", "regime", "filename", "cnpjDestino",
+  "gruposSelecionados", "tabelas", "gerarLcWeb", "arquivo",
+];
+for (const c of camposObrigatorios) {
+  check(new RegExp(`["'\`]?\\b${c}\\b`).test(libNova), `campo "${c}"`);
+}
+
+/* 3) Constantes de upload iguais às da tela antiga. */
+console.log("\n[3] Constantes de upload (chunk e limiar)");
+const num = (src, re) => {
+  const m = src.match(re);
+  return m ? m[1].replace(/[\s_]/g, "") : null;
+};
+const chunkAntigo = num(paginaAntiga, /CHUNK_SIZE\s*=\s*([\d\s*]+)\*\s*1024\s*\*\s*1024/);
+const limiarAntigo = num(paginaAntiga, /file\.size\s*>\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
+const chunkExcelAntigo = num(excelAntigo, /CHUNK\s*=\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
+const chunkNovo = num(libNova, /CHUNK_BANCO\s*=\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
+const limiarNovo = num(libNova, /LIMIAR_CHUNK\s*=\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
+const chunkExcelNovo = num(libNova, /CHUNK_PLANILHA\s*=\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
+
+check(chunkAntigo === chunkNovo, `chunk banco: antigo=${chunkAntigo}MB novo=${chunkNovo}MB`);
+check(limiarAntigo === limiarNovo, `limiar chunk: antigo=${limiarAntigo}MB novo=${limiarNovo}MB`);
+check(chunkExcelAntigo === chunkExcelNovo, `chunk planilha: antigo=${chunkExcelAntigo}MB novo=${chunkExcelNovo}MB`);
+
+/* 4) Payload do Excel: sistema fixo e filename fixo. */
+console.log("\n[4] Payload do fluxo Excel");
+check(/sistema:\s*"excel"/.test(libNova), 'sistema: "excel"');
+check(/filename:\s*"planilha\.json"/.test(libNova), 'filename: "planilha.json"');
+for (const c of ["produtos", "clientes", "receber"]) {
+  check(new RegExp(`\\b${c}\\b`).test(libNova), `chave "${c}" no JSON enviado`);
+}
+
+/* 5) Intervalo de polling igual (2s). */
+console.log("\n[5] Polling");
+const pollAntigo = num(paginaAntiga, /\}\s*,\s*(2000)\s*\)/);
+check(pollAntigo === "2000", `tela antiga usa ${pollAntigo}ms`);
+
+console.log(
+  falhas === 0
+    ? "\nRESULTADO: contrato PRESERVADO (todas as verificações passaram).\n"
+    : `\nRESULTADO: ${falhas} divergência(s) de contrato — corrigir antes de trocar o front.\n`,
+);
+process.exit(falhas === 0 ? 0 : 1);

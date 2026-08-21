@@ -1,0 +1,314 @@
+/**
+ * Cliente HTTP do Migrador — usado pela NOVA interface em etapas (`/assistente`).
+ *
+ * Reproduz FIELMENTE o contrato que as telas atuais (`app/page.tsx` e
+ * `app/excel/page.tsx`) já usam: mesmos endpoints, mesmos nomes de campo, mesmos
+ * tamanhos de chunk e o mesmo limiar de upload fatiado. O back-end (rotas
+ * `app/api/*` e o worker Java) NÃO foi alterado — por isso nada aqui pode
+ * divergir dos nomes abaixo.
+ *
+ * Contrato (não renomear):
+ *   GET  /api/estados
+ *   GET  /api/cidades?uf=XX
+ *   GET  {workerBase}/health                       (wake-up)
+ *   POST /api/chunk-aux/{uuid}/{nomeLdf}/{i}       (application/octet-stream)
+ *   POST /api/chunk/{uuid}/{i}                     (application/octet-stream)
+ *   POST /api/finalize/{uuid}                      (JSON)
+ *   POST /api/processar                            (multipart/form-data)
+ *   GET  /api/status/{jobId}
+ *   GET  /api/download/{jobId}
+ *   POST /api/cancel/{jobId}
+ */
+
+export type JobStatus =
+  | "idle" | "PENDENTE" | "FILA" | "PROCESSANDO" | "CONCLUIDO" | "ERRO" | "CANCELADO";
+
+export type Estado = { id: number; uf: string; nome: string; iduf: string };
+export type Cidade = { id: number; nome: string };
+
+/** Tamanho do chunk do fluxo de banco (igual ao portal atual). */
+export const CHUNK_BANCO = 50 * 1024 * 1024;
+/** Tamanho do chunk do fluxo de planilha (igual ao /excel atual). */
+export const CHUNK_PLANILHA = 40 * 1024 * 1024;
+/** Acima disto (ou havendo .LDF) o upload vai fatiado + finalize. */
+export const LIMIAR_CHUNK = 80 * 1024 * 1024;
+
+/* ─── UUID (com fallback p/ navegador sem crypto.randomUUID) ───────────────── */
+export function safeUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/* ─── Upload com progresso real (XHR; fetch não emite upload.onprogress) ───── */
+export type UpResp = { ok: boolean; status: number; text: string };
+
+export function xhrUpload(
+  url: string,
+  body: Blob | FormData,
+  onProgress: (loaded: number, total: number) => void,
+  signal?: AbortSignal,
+  contentType?: string,
+): Promise<UpResp> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    if (contentType) xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded, e.total); };
+    xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, text: xhr.responseText });
+    xhr.onerror = () => reject(new Error("Falha de rede no envio"));
+    xhr.onabort = () => reject(Object.assign(new Error("AbortError"), { name: "AbortError" }));
+    if (signal) {
+      if (signal.aborted) { xhr.abort(); return; }
+      signal.addEventListener("abort", () => xhr.abort());
+    }
+    xhr.send(body);
+  });
+}
+
+/* ─── Consultas simples ────────────────────────────────────────────────────── */
+export async function buscarEstados(): Promise<Estado[]> {
+  const r = await fetch("/api/estados");
+  if (!r.ok) throw new Error(`Falha ao carregar estados (HTTP ${r.status})`);
+  const j = await r.json();
+  return Array.isArray(j) ? j : (j.estados ?? []);
+}
+
+export async function buscarCidades(uf: string): Promise<Cidade[]> {
+  const r = await fetch(`/api/cidades?uf=${encodeURIComponent(uf)}`);
+  if (!r.ok) throw new Error(`Falha ao carregar cidades (HTTP ${r.status})`);
+  const j = await r.json();
+  return Array.isArray(j) ? j : (j.cidades ?? []);
+}
+
+/** Ping para acordar o worker (best-effort, nunca lança). */
+export async function acordarWorker(workerBase: string): Promise<void> {
+  try { await fetch(`${workerBase}/health`, { signal: AbortSignal.timeout(10000) }); } catch { /* ok */ }
+}
+
+export const urlDownload = (jobId: string) => `/api/download/${jobId}`;
+
+export async function buscarStatus(
+  jobId: string,
+): Promise<{ notFound: boolean; data?: Record<string, unknown> }> {
+  const res = await fetch(`/api/status/${jobId}`);
+  if (res.status === 404) return { notFound: true };
+  return { notFound: false, data: await res.json() };
+}
+
+export async function cancelarJob(jobId: string): Promise<boolean> {
+  try {
+    const r = await fetch(`/api/cancel/${jobId}`, { method: "POST" });
+    return r.ok;
+  } catch { return false; }
+}
+
+/* ─── Payload comum ───────────────────────────────────────────────────────── */
+export type DadosEmpresa = {
+  sistema: string;
+  uf: string;
+  cidade: string;
+  regime: string;         // "SIMPLES" | "NORMAL"
+  cnpjDestino?: string;   // somente dígitos
+};
+
+export type OpcoesBanco = DadosEmpresa & {
+  tabelas: string[];
+  gruposSelecionados: string[];
+  gerarLcWeb: boolean;
+};
+
+/**
+ * Corpo do POST /api/finalize/{uuid} no fluxo de banco.
+ * Função PURA — usada também nos testes de contrato.
+ */
+export function montarCorpoFinalize(o: OpcoesBanco, filename: string): Record<string, unknown> {
+  return {
+    sistema: o.sistema,
+    uf: o.uf,
+    cidade: o.cidade,
+    regime: o.regime,
+    filename,
+    cnpjDestino: o.cnpjDestino ?? "",
+    gruposSelecionados: o.gruposSelecionados,
+    tabelas: o.tabelas,
+    gerarLcWeb: o.gerarLcWeb,
+  };
+}
+
+/**
+ * FormData do POST /api/processar (upload único).
+ * Campos opcionais só vão quando preenchidos — igual ao portal atual.
+ */
+export function montarFormData(o: OpcoesBanco, arquivo: File): FormData {
+  const fd = new FormData();
+  fd.append("sistema", o.sistema);
+  fd.append("uf", o.uf);
+  fd.append("cidade", o.cidade);
+  fd.append("regime", o.regime);
+  fd.append("arquivo", arquivo, arquivo.name);
+  if (o.cnpjDestino) fd.append("cnpjDestino", o.cnpjDestino);
+  if (o.tabelas.length > 0) fd.append("tabelas", o.tabelas.join(","));
+  if (o.gruposSelecionados.length > 0) fd.append("gruposSelecionados", o.gruposSelecionados.join(","));
+  fd.append("gerarLcWeb", o.gerarLcWeb ? "true" : "false");
+  return fd;
+}
+
+/* ─── Fluxo BANCO (backup .fdb/.bak/.mdf+.ldf/.backup/.sql/.zip) ──────────── */
+export type ProgressoUpload = (info: { pct: number; texto: string }) => void;
+
+export type EnvioBanco = {
+  opcoes: OpcoesBanco;
+  arquivo: File;
+  arquivoLdf?: File | null;
+  onProgresso: ProgressoUpload;
+  onLog: (msg: string) => void;
+  signal?: AbortSignal;
+};
+
+/** Envia o backup e inicia o job. Retorna o jobId devolvido pelo back. */
+export async function enviarMigracaoBanco({
+  opcoes, arquivo, arquivoLdf, onProgresso, onLog, signal,
+}: EnvioBanco): Promise<string> {
+  const mb = (n: number) => (n / 1048576).toFixed(0);
+  const usarChunks = arquivo.size > LIMIAR_CHUNK || !!arquivoLdf;
+  let resposta: Record<string, unknown>;
+
+  if (usarChunks) {
+    const jobUuid = safeUuid();
+
+    // 1) Arquivo auxiliar (.LDF do SQL Server), quando houver.
+    if (arquivoLdf) {
+      const ldf = arquivoLdf;
+      const partes = Math.max(1, Math.ceil(ldf.size / CHUNK_BANCO));
+      onLog(`[Portal] Enviando ${ldf.name} (${mb(ldf.size)} MB) em ${partes} parte(s)...`);
+      for (let i = 0; i < partes; i++) {
+        const ini = i * CHUNK_BANCO;
+        const parte = ldf.slice(ini, Math.min(ini + CHUNK_BANCO, ldf.size));
+        const r = await xhrUpload(
+          `/api/chunk-aux/${jobUuid}/${encodeURIComponent(ldf.name)}/${i}`,
+          parte,
+          (loaded) => onProgresso({
+            pct: Math.round(((ini + loaded) / ldf.size) * 100),
+            texto: `.LDF ${mb(ini + loaded)} / ${mb(ldf.size)} MB · parte ${i + 1} de ${partes}`,
+          }),
+          signal, "application/octet-stream",
+        );
+        if (!r.ok) throw new Error(`Envio do .LDF (parte ${i + 1}) falhou: HTTP ${r.status}`);
+      }
+    }
+
+    // 2) Arquivo principal em partes.
+    const partes = Math.max(1, Math.ceil(arquivo.size / CHUNK_BANCO));
+    onLog(`[Portal] Enviando ${arquivo.name} (${mb(arquivo.size)} MB) em ${partes} parte(s)...`);
+    for (let i = 0; i < partes; i++) {
+      const ini = i * CHUNK_BANCO;
+      const fim = Math.min(ini + CHUNK_BANCO, arquivo.size);
+      const r = await xhrUpload(
+        `/api/chunk/${jobUuid}/${i}`,
+        arquivo.slice(ini, fim),
+        (loaded) => onProgresso({
+          pct: Math.round(((ini + loaded) / arquivo.size) * 100),
+          texto: `${mb(ini + loaded)} / ${mb(arquivo.size)} MB · parte ${i + 1} de ${partes}`,
+        }),
+        signal, "application/octet-stream",
+      );
+      if (!r.ok) throw new Error(`Chunk ${i + 1} falhou: HTTP ${r.status}`);
+    }
+
+    // 3) Finalize → inicia o job.
+    onProgresso({ pct: 100, texto: "Montando o arquivo no servidor…" });
+    onLog("[Portal] Finalizando e iniciando migração...");
+    const fin = await fetch(`/api/finalize/${jobUuid}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(montarCorpoFinalize(opcoes, arquivo.name)),
+      signal,
+    });
+    resposta = await fin.json();
+  } else {
+    // Upload único (arquivos pequenos).
+    onLog(`[Portal] Enviando arquivo ${arquivo.name} (${mb(arquivo.size)} MB)... aguarde`);
+    const r = await xhrUpload(
+      "/api/processar",
+      montarFormData(opcoes, arquivo),
+      (loaded, total) => onProgresso({
+        pct: Math.round((loaded / total) * 100),
+        texto: loaded >= total ? "Processando o arquivo no servidor…" : `${mb(loaded)} / ${mb(total)} MB`,
+      }),
+      signal,
+    );
+    resposta = JSON.parse(r.text || "{}");
+  }
+
+  const jobId = resposta?.jobId as string | undefined;
+  if (!jobId) {
+    const erro = (resposta?.erro || resposta?.error) as string | undefined;
+    throw new Error(erro || "Falha ao iniciar o job.");
+  }
+  return jobId;
+}
+
+/* ─── Fluxo PLANILHA (Excel) ──────────────────────────────────────────────── */
+export type LinhasPlanilha = Record<string, string | number | boolean | null>[];
+
+export type EnvioPlanilha = {
+  empresa: DadosEmpresa;            // sistema = "excel"
+  produtos: LinhasPlanilha;
+  clientes: LinhasPlanilha;
+  receber: LinhasPlanilha;
+  onLog: (msg: string) => void;
+  onProgresso?: ProgressoUpload;
+  signal?: AbortSignal;
+};
+
+/**
+ * Serializa as linhas mapeadas em JSON, envia fatiado e inicia o job.
+ * Mesmo formato do /excel atual: {produtos, clientes, receber} + filename fixo.
+ */
+export async function enviarPlanilhas({
+  empresa, produtos, clientes, receber, onLog, onProgresso, signal,
+}: EnvioPlanilha): Promise<string> {
+  const payload = JSON.stringify({ produtos, clientes, receber });
+  const blob = new Blob([payload], { type: "application/octet-stream" });
+  const uuid = safeUuid();
+  const partes = Math.max(1, Math.ceil(blob.size / CHUNK_PLANILHA));
+
+  onLog(`[Portal] Preparando ${produtos.length} produto(s), ${clientes.length} cliente(s) e ${receber.length} conta(s) a receber...`);
+
+  for (let i = 0; i < partes; i++) {
+    const parte = blob.slice(i * CHUNK_PLANILHA, Math.min((i + 1) * CHUNK_PLANILHA, blob.size));
+    const r = await fetch(`/api/chunk/${uuid}/${i}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: parte,
+      signal,
+    });
+    if (!r.ok) throw new Error(`Falha ao enviar parte ${i + 1} (HTTP ${r.status})`);
+    onProgresso?.({ pct: Math.round(((i + 1) / partes) * 100), texto: `parte ${i + 1} de ${partes}` });
+  }
+
+  onLog("[Portal] Finalizando e iniciando importação...");
+  const fin = await fetch(`/api/finalize/${uuid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sistema: "excel",
+      uf: empresa.uf,
+      cidade: empresa.cidade,
+      regime: empresa.regime,
+      filename: "planilha.json",
+      cnpjDestino: empresa.cnpjDestino ?? "",
+    }),
+    signal,
+  });
+  const data = await fin.json();
+  if (!fin.ok || !data.jobId) throw new Error(data.erro || data.error || "Falha ao iniciar o job.");
+  return data.jobId as string;
+}

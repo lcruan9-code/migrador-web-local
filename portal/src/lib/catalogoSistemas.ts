@@ -1,0 +1,339 @@
+/**
+ * Catálogo compartilhado do Migrador (sistemas de origem, grupos de tabelas e
+ * campos do importador de Excel).
+ *
+ * Criado para a NOVA interface em etapas (`/assistente`). É uma cópia fiel dos
+ * dados que hoje vivem dentro de `app/page.tsx` e `app/excel/page.tsx` — as
+ * telas atuais NÃO foram alteradas (migração aditiva). Ao promover o assistente
+ * para rota padrão, as telas antigas passam a importar daqui e as cópias locais
+ * são removidas.
+ *
+ * IMPORTANTE: `value` de sistema e as chaves de tabela são o CONTRATO com o
+ * worker Java — nunca renomear.
+ */
+
+export type Sistema = {
+  value: string;
+  grupo: string;
+  label: string;
+  arquivo: string;
+  sigla: string;
+  logo?: string;
+};
+
+export const SISTEMAS: Sistema[] = [
+  // ── Firebird ──
+  { value: "syspdv",   grupo: "firebird",  label: "Syspdv",                 arquivo: ".FDB",           sigla: "SY" },
+  { value: "gdoor",    grupo: "firebird",  label: "GDoor",                  arquivo: ".FDB",           sigla: "GD" },
+  { value: "clipp",    grupo: "firebird",  label: "Clipp",                  arquivo: ".FBK / .FDB",    sigla: "CL" },
+  { value: "clippro",  grupo: "firebird",  label: "Clipp Store / Clip Pro", arquivo: ".FDB",           sigla: "CS" },
+  { value: "prodo",    grupo: "firebird",  label: "Prodo",                  arquivo: ".FDB",           sigla: "PD" },
+  { value: "salepro",  grupo: "firebird",  label: "SalePro",                arquivo: ".FDB",           sigla: "SP" },
+  { value: "sgbr",     grupo: "firebird",  label: "SGBR",                   arquivo: ".FDB",           sigla: "SG" },
+  { value: "conectpdv",grupo: "firebird",  label: "Conect PDV",             arquivo: ".FDB",           sigla: "CN" },
+  { value: "gfil",     grupo: "firebird",  label: "GFIL",                   arquivo: ".FDB liberado",  sigla: "GF" },
+  { value: "sief",     grupo: "firebird",  label: "SIEF",                   arquivo: ".FDB / .FBK",    sigla: "SI" },
+  { value: "athenas",  grupo: "firebird",  label: "Athenas — Whitelabel",   arquivo: ".FDB",           sigla: "AT" },
+  { value: "hotline",  grupo: "firebird",  label: "Host — Hotline",         arquivo: ".FDB",           sigla: "HL" },
+  { value: "acmil",    grupo: "firebird",  label: "ACMIL",                  arquivo: ".FDB / .FBK",    sigla: "AC" },
+  { value: "resulth",  grupo: "firebird",  label: "Result Business",        arquivo: ".FB / .FDB",     sigla: "RB" },
+  // ── PostgreSQL ──
+  { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
+  { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },
+  { value: "trido",    grupo: "postgres",  label: "Trido",                  arquivo: ".backup",        sigla: "TR" },
+  { value: "lcweb",    grupo: "postgres",  label: "LC Web",                 arquivo: ".backup (PG 17)",sigla: "LW" },
+  { value: "yzidro",   grupo: "postgres",  label: "Yzidro",                 arquivo: ".backup",        sigla: "YZ" },
+  { value: "linkpro",  grupo: "postgres",  label: "Link Pro",               arquivo: ".backup",        sigla: "LP" },
+  // ── SQL Server ──
+  { value: "vrsystem", grupo: "sqlserver", label: "E-Trade / VR System",    arquivo: ".MDF+.LDF ou .BAK", sigla: "VR" },
+  { value: "sicnet",   grupo: "sqlserver", label: "Sicnet",                 arquivo: ".BAK",           sigla: "SC" },
+  { value: "better",   grupo: "sqlserver", label: "Better Desktop",         arquivo: ".BAK",           sigla: "BT" },
+  { value: "hiper",    grupo: "sqlserver", label: "Hiper",                  arquivo: ".BAK",           sigla: "HP" },
+  { value: "esystem",  grupo: "sqlserver", label: "ESystem / Amazon System",arquivo: ".MDF+.LDF",      sigla: "ES" },
+  { value: "rm",       grupo: "sqlserver", label: "RM Sistemas",            arquivo: ".MDF+.LDF",      sigla: "RM" },
+  { value: "moderniza",grupo: "sqlserver", label: "Moderniza / Lojamix",    arquivo: ".BAK",           sigla: "MZ" },
+  // ── MySQL ──
+  { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip",           sigla: "DG" },
+  { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
+  { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
+  // ── Planilha (origem não é banco) ──
+  { value: "excel",    grupo: "excel",     label: "Excel / Planilha",       arquivo: ".xlsx · .xls · .csv", sigla: "XL" },
+];
+
+export const SISTEMAS_GRUPOS = [
+  { key: "firebird",  titulo: "Firebird",   emoji: "🔥", cor: "#f0803c" },
+  { key: "postgres",  titulo: "PostgreSQL", emoji: "🐘", cor: "#4a90d9" },
+  { key: "sqlserver", titulo: "SQL Server", emoji: "🟥", cor: "#e0574c" },
+  { key: "mysql",     titulo: "MySQL",      emoji: "🐬", cor: "#12a5b8" },
+  { key: "excel",     titulo: "Planilha (sem banco de origem)", emoji: "📄", cor: "#1fa971" },
+] as const;
+
+export const GRUPO_INFO: Record<string, { titulo: string; emoji: string; cor: string }> =
+  Object.fromEntries(SISTEMAS_GRUPOS.map((g) => [g.key, { titulo: g.titulo, emoji: g.emoji, cor: g.cor }]));
+
+/* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
+export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro"]);
+export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza"]);
+export const SISTEMAS_MYSQL     = new Set(["digisat"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket"]);
+
+/** Extensões aceitas no input de arquivo, por sistema. */
+export function accitaExtensoes(sistema: string): string {
+  if (SISTEMAS_SQLSERVER.has(sistema)) return ".bak,.mdf,.ldf";
+  if (SISTEMAS_POSTGRES.has(sistema))  return ".backup,.dump,.sql";
+  if (SISTEMAS_MYSQLDUMP.has(sistema)) return ".sql";
+  if (SISTEMAS_MYSQL.has(sistema))     return ".zip";
+  return ".fdb,.fbk";
+}
+
+/** SQL Server aceita par .MDF + .LDF (upload de 2 arquivos). */
+export const aceitaMultiplos = (sistema: string) => SISTEMAS_SQLSERVER.has(sistema);
+
+/* Grupos de tabelas indisponíveis por sistema (origem não tem o dado). */
+export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
+  gestores: ["pagar"],
+  sief: ["receber", "pagar"],
+  supermarket: ["receber", "pagar"],
+};
+
+/* ─── Grupos de tabelas ────────────────────────────────────────────────────
+   `tables` = chaves enviadas ao worker no campo `tabelas` (CONTRATO).
+   `requires` = dependências (ex.: contas a receber exigem clientes).        */
+export type GrupoTabela = {
+  id: string;
+  label: string;
+  hint: string;
+  tables: string[];
+  requires: string[];
+};
+
+export const GRUPOS_TABELAS: Record<string, GrupoTabela> = {
+  produto: {
+    id: "produto", label: "Produtos", hint: "Cadastros principais + tributação",
+    tables: ["PRODUTO","UNIDADE","CATEGORIA","SUBCATEGORIA","FABRICANTE","CST","NCM","CEST","GRUPO_TRIBUTACAO"],
+    requires: [],
+  },
+  fornecedores: {
+    id: "fornecedores", label: "Fornecedores", hint: "Cadastro de fornecedor",
+    tables: ["FORNECEDORES"], requires: [],
+  },
+  cliente: {
+    id: "cliente", label: "Clientes", hint: "Base de cadastro",
+    tables: ["CLIENTE"], requires: [],
+  },
+  estoque: {
+    id: "estoque", label: "Estoque", hint: "Saldos e movimentos",
+    tables: ["AJUSTE_ESTOQUE","ESTOQUE_SALDO","ESTOQUE"], requires: ["produto"],
+  },
+  receber: {
+    id: "receber", label: "Contas a receber", hint: "Títulos em aberto",
+    tables: ["RECEBER"], requires: ["cliente"],
+  },
+  pagar: {
+    id: "pagar", label: "Contas a pagar", hint: "Títulos em aberto",
+    tables: ["PAGAR"], requires: ["fornecedores"],
+  },
+};
+
+/** Ordem de exibição dos grupos, em seções. */
+export const SECOES_TABELAS = [
+  { titulo: "Cadastros",  grupos: ["produto", "fornecedores", "cliente"] },
+  { titulo: "Estoque",    grupos: ["estoque"] },
+  { titulo: "Financeiro", grupos: ["receber", "pagar"] },
+];
+
+/** Resolve as chaves de tabela a partir dos grupos escolhidos (com dependências). */
+export function tabelasDosGrupos(grupos: Iterable<string>): string[] {
+  const out = new Set<string>();
+  for (const g of grupos) {
+    const def = GRUPOS_TABELAS[g];
+    if (def) def.tables.forEach((t) => out.add(t));
+  }
+  return Array.from(out);
+}
+
+/* ─── Importador de Excel ─────────────────────────────────────────────────── */
+export type CampoExcel = { key: string; label: string; req?: boolean };
+
+export const CAMPOS_PRODUTO: CampoExcel[] = [
+  { key: "nome",            label: "Nome do produto", req: true },
+  { key: "codigo",          label: "Código (interno do sistema)" },
+  { key: "referencia",      label: "Referência" },
+  { key: "codigo_barras",   label: "Código de barras (EAN)" },
+  { key: "descricao",       label: "Descrição complementar" },
+  { key: "ncm",             label: "NCM" },
+  { key: "cest",            label: "CEST" },
+  { key: "cst",             label: "CST / CSOSN" },
+  { key: "pis",             label: "PIS (CST)" },
+  { key: "pis_aliquota",    label: "Alíquota PIS (%)" },
+  { key: "cofins",          label: "COFINS (CST)" },
+  { key: "cofins_aliquota", label: "Alíquota COFINS (%)" },
+  { key: "preco_custo",     label: "Preço de custo" },
+  { key: "preco_venda",     label: "Preço de venda" },
+  { key: "preco_venda2",    label: "Preço de venda 2 (atacado)" },
+  { key: "estoque",         label: "Estoque (quantidade)" },
+  { key: "balanca",         label: "Balança (S/N → pesável + fracionado)" },
+  { key: "unidade",         label: "Unidade (UN, KG…)" },
+  { key: "categoria",       label: "Categoria" },
+  { key: "fabricante",      label: "Fabricante / marca" },
+];
+
+export const CAMPOS_CLIENTE: CampoExcel[] = [
+  { key: "codigo",      label: "Código (→ nº cartão)" },
+  { key: "nome",        label: "Nome / Razão social", req: true },
+  { key: "apelido",     label: "Apelido / Nome fantasia" },
+  { key: "cpf_cnpj",    label: "CPF / CNPJ" },
+  { key: "tipo",        label: "Tipo pessoa (F/J)" },
+  { key: "logradouro",  label: "Logradouro" },
+  { key: "numero",      label: "Número" },
+  { key: "complemento", label: "Complemento" },
+  { key: "referencia",  label: "Referência" },
+  { key: "bairro",      label: "Bairro" },
+  { key: "cidade",      label: "Cidade" },
+  { key: "estado",      label: "Estado (UF)" },
+  { key: "cep",         label: "CEP" },
+  { key: "telefone",    label: "Telefone" },
+  { key: "email",       label: "E-mail" },
+  { key: "ativo",       label: "Ativo" },
+];
+
+export const CAMPOS_RECEBER: CampoExcel[] = [
+  { key: "cliente_codigo", label: "Código do cliente (liga por nº cartão)" },
+  { key: "cliente_nome",   label: "Nome do cliente (liga por nome)" },
+  { key: "documento",      label: "Documento / nº doc" },
+  { key: "parcela",        label: "Parcela" },
+  { key: "emissao",        label: "Emissão / lançamento" },
+  { key: "vencimento",     label: "Vencimento" },
+  { key: "valor",          label: "Valor", req: true },
+  { key: "obs",            label: "Observação" },
+];
+
+export type AbaExcel = "produto" | "cliente" | "receber";
+
+export const ABAS_EXCEL: { key: AbaExcel; label: string; emoji: string; campos: CampoExcel[]; obrigatoria: boolean }[] = [
+  { key: "produto", label: "Produtos",          emoji: "🧴", campos: CAMPOS_PRODUTO, obrigatoria: true  },
+  { key: "cliente", label: "Clientes",          emoji: "👤", campos: CAMPOS_CLIENTE, obrigatoria: false },
+  { key: "receber", label: "Contas a receber",  emoji: "💰", campos: CAMPOS_RECEBER, obrigatoria: false },
+];
+
+/* Sinônimos de cabeçalho para o auto-mapeamento das colunas da planilha. */
+export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
+  produto: {
+    nome: ["nome", "descricao", "produto", "descricao do produto"],
+    codigo: ["codigo", "cod", "cod interno", "codigo interno"],
+    referencia: ["referencia", "ref"],
+    codigo_barras: ["codigo de barras", "cod barras", "barras", "ean", "gtin"],
+    descricao: ["descricao complementar", "complemento"],
+    ncm: ["ncm", "nbm"],
+    cest: ["cest"],
+    cst: ["cst", "csosn", "situacao tributaria"],
+    pis: ["pis"],
+    pis_aliquota: ["aliquota pis", "aliq pis"],
+    cofins: ["cofins"],
+    cofins_aliquota: ["aliquota cofins", "aliq cofins"],
+    preco_custo: ["preco custo", "custo"],
+    preco_venda: ["preco venda", "preco", "venda"],
+    preco_venda2: ["preco venda 2", "atacado", "preco atacado"],
+    estoque: ["estoque", "quantidade", "qtde", "saldo"],
+    balanca: ["balanca", "pesavel"],
+    unidade: ["unidade", "unid", "un"],
+    categoria: ["categoria", "grupo", "setor"],
+    fabricante: ["fabricante", "marca"],
+  },
+  cliente: {
+    codigo: ["codigo", "cod", "cartao"],
+    nome: ["nome", "razao social", "cliente", "razao"],
+    apelido: ["apelido", "fantasia", "nome fantasia"],
+    cpf_cnpj: ["cpf", "cnpj", "cpf/cnpj", "documento"],
+    tipo: ["tipo", "pessoa", "f/j"],
+    logradouro: ["logradouro", "endereco", "rua"],
+    numero: ["numero", "num", "nro"],
+    complemento: ["complemento"],
+    referencia: ["referencia", "ponto de referencia"],
+    bairro: ["bairro"],
+    cidade: ["cidade", "municipio"],
+    estado: ["estado", "uf"],
+    cep: ["cep"],
+    telefone: ["telefone", "fone", "celular", "tel"],
+    email: ["email", "e-mail"],
+    ativo: ["ativo", "situacao"],
+  },
+  receber: {
+    cliente_codigo: ["codigo cliente", "cod cliente", "cartao"],
+    cliente_nome: ["cliente", "nome cliente", "nome"],
+    documento: ["documento", "doc", "nf", "titulo"],
+    parcela: ["parcela"],
+    emissao: ["emissao", "lancamento", "data emissao"],
+    vencimento: ["vencimento", "data vencimento", "venc"],
+    valor: ["valor", "vlr", "total"],
+    obs: ["obs", "observacao", "historico"],
+  },
+};
+
+/** Normaliza cabeçalho (sem acento/caixa/pontuação) para casar sinônimos. */
+export function normalizarCabecalho(s: string): string {
+  return s
+    .normalize("NFD").replace(new RegExp("[\u0300-\u036f]", "g"), "")
+    .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Auto-mapeia colunas da planilha → campos do LC.
+ * Casa por igualdade exata do sinônimo primeiro; depois por "contém".
+ */
+export function autoMapearColunas(cabecalhos: string[], aba: AbaExcel): Record<string, string> {
+  const campos = ABAS_EXCEL.find((a) => a.key === aba)!.campos;
+  const syn = SINONIMOS_EXCEL[aba];
+  const heads = cabecalhos.map((h) => ({ raw: h, norm: normalizarCabecalho(h) }));
+  const usados = new Set<string>();
+  const mapa: Record<string, string> = {};
+
+  for (const passo of ["exato", "contem"] as const) {
+    for (const campo of campos) {
+      if (mapa[campo.key]) continue;
+      const alvos = (syn[campo.key] ?? [campo.key]).map(normalizarCabecalho);
+      const achado = heads.find(
+        (h) => !usados.has(h.raw) &&
+          (passo === "exato" ? alvos.includes(h.norm) : alvos.some((a) => h.norm.includes(a))),
+      );
+      if (achado) { mapa[campo.key] = achado.raw; usados.add(achado.raw); }
+    }
+  }
+  return mapa;
+}
+
+/* ─── Fallback de estados ──────────────────────────────────────────────────
+   Mesma lista usada por app/page.tsx: garante que a tela funcione mesmo com o
+   worker fora do ar (o /api/estados responde 500 quando o worker esta parado). */
+export type EstadoFallback = { id: number; uf: string; nome: string; iduf: string };
+
+export const ESTADOS_DEFAULT: EstadoFallback[] = [
+  { id: 1,  uf: "AM", nome: "AMAZONAS",            iduf: "13" },
+  { id: 2,  uf: "AP", nome: "AMAPA",               iduf: "16" },
+  { id: 3,  uf: "AC", nome: "ACRE",                iduf: "12" },
+  { id: 4,  uf: "AL", nome: "ALAGOAS",             iduf: "27" },
+  { id: 5,  uf: "BA", nome: "BAHIA",               iduf: "29" },
+  { id: 6,  uf: "CE", nome: "CEARA",               iduf: "23" },
+  { id: 7,  uf: "DF", nome: "DISTRITO FEDERAL",    iduf: "53" },
+  { id: 8,  uf: "ES", nome: "ESPIRITO SANTO",      iduf: "32" },
+  { id: 9,  uf: "GO", nome: "GOIAS",               iduf: "52" },
+  { id: 10, uf: "MA", nome: "MARANHAO",            iduf: "21" },
+  { id: 11, uf: "MG", nome: "MINAS GERAIS",        iduf: "31" },
+  { id: 12, uf: "MS", nome: "MATO GROSSO DO SUL",  iduf: "50" },
+  { id: 13, uf: "MT", nome: "MATO GROSSO",         iduf: "51" },
+  { id: 14, uf: "PA", nome: "PARA",                iduf: "15" },
+  { id: 15, uf: "PB", nome: "PARAIBA",             iduf: "25" },
+  { id: 16, uf: "PE", nome: "PERNAMBUCO",          iduf: "26" },
+  { id: 17, uf: "PR", nome: "PARANA",              iduf: "41" },
+  { id: 18, uf: "PI", nome: "PIAUI",               iduf: "22" },
+  { id: 19, uf: "RJ", nome: "RIO DE JANEIRO",      iduf: "33" },
+  { id: 20, uf: "RN", nome: "RIO GRANDE DO NORTE", iduf: "24" },
+  { id: 21, uf: "RS", nome: "RIO GRANDE DO SUL",   iduf: "43" },
+  { id: 22, uf: "RO", nome: "RONDONIA",            iduf: "11" },
+  { id: 23, uf: "RR", nome: "RORAIMA",             iduf: "14" },
+  { id: 24, uf: "SP", nome: "SAO PAULO",           iduf: "35" },
+  { id: 25, uf: "SE", nome: "SERGIPE",             iduf: "28" },
+  { id: 26, uf: "SC", nome: "SANTA CATARINA",      iduf: "42" },
+  { id: 27, uf: "TO", nome: "TOCANTINS",           iduf: "17" },
+  { id: 28, uf: "EX", nome: "EXTERIOR",            iduf: "99" },
+];
