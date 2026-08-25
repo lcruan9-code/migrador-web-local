@@ -379,6 +379,16 @@ export default function AssistenteMigracao() {
     setEtapa(0); setMaxEtapa(0);
   };
 
+  /* ── Toggle do pacote LC WEB ──
+     O CNPJ só existe enquanto o pacote está ligado; ao desligar limpamos o campo
+     para que o que é enviado seja sempre o que está visível na tela. */
+  const alternarLcWeb = () => {
+    setGerarLcWeb((ligado) => {
+      if (ligado) setCnpj("");
+      return !ligado;
+    });
+  };
+
   /* ── Máscara de CNPJ ── */
   const onCnpj = (e: ChangeEvent<HTMLInputElement>) => {
     const d = e.target.value.replace(/\D/g, "").slice(0, 14);
@@ -529,12 +539,6 @@ export default function AssistenteMigracao() {
                   </div>
                 </div>
 
-                <div className="field" style={{ marginTop: 16, maxWidth: 340 }}>
-                  <label htmlFor="cnpj">CNPJ de destino</label>
-                  <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
-                    placeholder="00.000.000/0000-00" inputMode="numeric" />
-                  <div className="hint">Opcional — se vazio, mantém o CNPJ padrão da base.</div>
-                </div>
               </section>
             )}
 
@@ -653,13 +657,28 @@ export default function AssistenteMigracao() {
                     ))}
                     <div className="hint">Serão enviadas {tabelasEfetivas.length} tabela(s): {tabelasEfetivas.join(", ") || "—"}</div>
 
-                    <div className="switch-row">
-                      <button type="button" className={`switch ${gerarLcWeb ? "on" : ""}`}
-                        aria-pressed={gerarLcWeb} onClick={() => setGerarLcWeb((v) => !v)} />
-                      <div>
-                        <b>Gerar também o pacote LC WEB (.rar)</b>
-                        <span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span>
+                    <div className={`switch-row ${gerarLcWeb ? "aberto" : ""}`}>
+                      <div className="switch-head">
+                        <button type="button" className={`switch ${gerarLcWeb ? "on" : ""}`}
+                          aria-pressed={gerarLcWeb} onClick={alternarLcWeb} />
+                        <div>
+                          <b>Gerar também o pacote LC WEB (.rar)</b>
+                          <span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span>
+                        </div>
                       </div>
+                      {gerarLcWeb && (
+                        <div className="switch-extra">
+                          <div className="field" style={{ maxWidth: 340 }}>
+                            <label htmlFor="cnpj">CNPJ da empresa de destino</label>
+                            <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
+                              placeholder="00.000.000/0000-00" inputMode="numeric" autoFocus />
+                            <div className="hint">
+                              Vai no <code>exportacaoTabelas.xml</code> (tag <code>cnpj</code> da Empresa).
+                              Se vazio, mantém o CNPJ padrão da base.
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </>
                 )}
@@ -668,6 +687,14 @@ export default function AssistenteMigracao() {
                   <>
                     <div className="map-note">
                       🔗 As colunas foram <b>mapeadas automaticamente</b> — ajuste o que precisar. Campos com <span style={{ color: "var(--red)" }}>*</span> são obrigatórios.
+                    </div>
+                    {/* No fluxo de planilha não existe o pacote LC WEB, então o CNPJ
+                        fica aqui (é o unico ponto onde ele se aplica). */}
+                    <div className="field" style={{ maxWidth: 340, marginBottom: 18 }}>
+                      <label htmlFor="cnpj">CNPJ da empresa de destino</label>
+                      <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
+                        placeholder="00.000.000/0000-00" inputMode="numeric" />
+                      <div className="hint">Opcional — se vazio, mantém o CNPJ padrão da base.</div>
                     </div>
                     <div className="map-tabs">
                       {planilhasCarregadas.map((k) => (
@@ -749,7 +776,9 @@ export default function AssistenteMigracao() {
                       </b></div>}
                   <div className="rev-item"><small>Estado / Cidade</small><b>{uf || "—"} · {cidade || "—"}</b></div>
                   <div className="rev-item"><small>Regime</small><b>{regime === "SIMPLES" ? "Simples Nacional" : "Regime Normal"}</b></div>
-                  <div className="rev-item"><small>CNPJ destino</small><b>{cnpj || "padrão da base"}</b></div>
+                  {(isExcel || gerarLcWeb) && (
+                    <div className="rev-item"><small>CNPJ destino</small><b>{cnpj || "padrão da base"}</b></div>
+                  )}
                   {!isExcel && <div className="rev-item"><small>Tabelas</small><b>{tabelasEfetivas.length} selecionada(s)</b></div>}
                   {!isExcel && <div className="rev-item"><small>Saída LC WEB (.rar)</small><b>{gerarLcWeb ? "Sim" : "Não"}</b></div>}
                 </div>

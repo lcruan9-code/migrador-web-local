@@ -175,7 +175,11 @@
 .lcw .chip.sel .box { background: var(--lc-purple); border-color: var(--lc-purple); }
 .lcw .chip small { font-weight: 500; color: var(--faint); }
 
-.lcw .switch-row { display: flex; align-items: center; gap: 14px; margin-top: 20px; padding: 16px; border: 1.5px solid var(--lc-orange); border-radius: var(--radius); background: linear-gradient(0deg, var(--lc-orange-100), var(--surface)); }
+.lcw .switch-row { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; padding: 16px; border: 1.5px solid var(--lc-orange); border-radius: var(--radius); background: linear-gradient(0deg, var(--lc-orange-100), var(--surface)); }
+.lcw .switch-head { display: flex; align-items: center; gap: 14px; }
+/* Campo revelado ao ligar o pacote LC WEB (ex.: CNPJ). */
+.lcw .switch-extra { padding: 14px 0 2px 62px; border-top: 1px dashed #f3d9a6; animation: lcwFade .2s; }
+@media (max-width: 560px) { .lcw .switch-extra { padding-left: 0; } }
 .lcw .switch { width: 48px; height: 28px; border-radius: 999px; background: var(--border-strong); position: relative; flex: none; transition: .2s; border: none; }
 .lcw .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .lcw .switch.on { background: var(--lc-orange); }
