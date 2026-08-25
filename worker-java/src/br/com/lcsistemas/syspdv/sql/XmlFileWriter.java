@@ -147,6 +147,12 @@ public class XmlFileWriter {
     private final MigracaoConfig cfg;
     public XmlFileWriter(Path out, MigracaoConfig cfg) { this.out = out; this.cfg = cfg; }
 
+    /**
+     * LEGADO (LC 3.1): arquivo ÚNICO {@code exportacaoTabelas.xml} com raiz {@code <Tabelas>}.
+     * Mantido porque o {@link XmlDiffHarness} usa este caminho para validar, contra a amostra
+     * real, o CONTEÚDO de cada registro (que a 3.2.1 não alterou). A entrega em produção usa
+     * {@link #escreverPacoteWeb(Path, Connection)}.
+     */
     public void writeFromConnection(Connection h2) throws IOException, SQLException {
         carregarRefs(h2);
         try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(
@@ -156,6 +162,152 @@ public class XmlFileWriter {
             w.write("    <timezone>America/Sao_Paulo</timezone>\n");
             for (String[] s : SECOES) writeSecao(w, h2, s[0], s[1], s[2]);
             w.write("</Tabelas>\n");
+        }
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════════
+       LC WEB 3.2.1 — pacote com VÁRIOS XMLs (um por entidade, os grandes em lotes)
+       Espelha IEArquivo.exportarLcWeb() do LC ERP 3.2.1:
+         - raiz de cada arquivo passa a ser <TabelasWeb> (era <Tabelas>);
+         - o timezone saiu da raiz e virou config_001.xml (raiz <Config>);
+         - NCM/CEST/CFOP/CST NÃO são exportados no fluxo web (o LC WEB já os tem);
+         - lista vazia não gera arquivo;
+         - todos os arquivos ficam na RAIZ do zip (sem subpasta).
+       O conteúdo de cada <registro> é o mesmo da 3.1 (entidades não mudaram).
+       ══════════════════════════════════════════════════════════════════════════ */
+
+    private static final String RAIZ_WEB = "TabelasWeb";
+
+    /** Arquivo único: {nomeArquivo, wrapper, registro, tabelaH2}. Ordem = a do LC ERP. */
+    private static final String[][] WEB_UNICOS = {
+        {"pagamento_001.xml",    "Pagamento",     "pagameno",     "pagamento"},
+        {"localestoque_001.xml", "LocalEstoque",  "localEstoque", "localestoque"},
+        {"categorias_001.xml",   "Categorias",    "categoria",    "categoria"},
+        {"subcategorias_001.xml","Subcategorias", "subcategoria", "subcategoria"},
+        {"fabricantes_001.xml",  "Fabricantes",   "fabricante",   "fabricante"},
+        {"unidades_001.xml",     "Unidades",      "unidade",      "unidade"},
+        {"fornecedores_001.xml", "Fornecedores",  "fornecedor",   "fornecedor"},
+    };
+
+    /** Em lotes: {nomeBase, tamanhoLote, wrapper, registro, tabelaH2}. Lotes iguais aos do ERP. */
+    private static final String[][] WEB_LOTES = {
+        {"grupotributacao", "2000", "GruposTributacao", "grupoTributacao", "grupotributacao"},
+        {"produtos",        "5000", "Produtos",         "produto",         "produto"},
+        {"estoque",         "5000", "EstoqueSaldo",     "estoqueSaldo",    "estoquesaldo"},
+        {"receber",         "5000", "Receber",          "receber",         "receber"},
+        {"pagar",           "5000", "Pagar",            "pagar",           "pagar"},
+        {"cliente",         "2000", "Cliente",          "cliente",         "cliente"},
+    };
+
+    /**
+     * Gera o pacote LC WEB 3.2.1 dentro de {@code pasta} e devolve os arquivos criados
+     * (na ordem de geração). Não compacta — quem chama zipa a pasta.
+     */
+    public List<Path> escreverPacoteWeb(Path pasta, Connection h2) throws IOException, SQLException {
+        carregarRefs(h2);
+        java.nio.file.Files.createDirectories(pasta);
+        List<Path> gerados = new ArrayList<>();
+
+        // Empresa é template fixo (sempre sai) e config vem do timezone da JVM.
+        escreverArquivoWeb(pasta, "empresa_001.xml", "Empresa", "empresa", "empresa", h2, true, gerados);
+        escreverConfigWeb(pasta, gerados);
+
+        for (String[] a : WEB_UNICOS) {
+            // Pagamento vem do snapshot de referência: sempre presente, como no ERP.
+            boolean sempre = SNAPSHOT_WRAPPERS.contains(a[1]);
+            escreverArquivoWeb(pasta, a[0], a[1], a[2], a[3], h2, sempre, gerados);
+        }
+        for (String[] l : WEB_LOTES) {
+            escreverLotesWeb(pasta, l[0], Integer.parseInt(l[1]), l[2], l[3], l[4], h2, gerados);
+        }
+        return gerados;
+    }
+
+    /** config_001.xml — raiz {@code <Config>} com o timezone da máquina (igual ao ERP). */
+    private void escreverConfigWeb(Path pasta, List<Path> gerados) throws IOException {
+        Path arq = pasta.resolve("config_001.xml");
+        try (BufferedWriter w = abrir(arq)) {
+            w.write(cabecalhoXml());
+            w.write("<Config>\n");
+            w.write("    <timezone>" + esc(java.time.ZoneId.systemDefault().toString()) + "</timezone>\n");
+            w.write("</Config>\n");
+        }
+        gerados.add(arq);
+    }
+
+    /** Um arquivo com a seção inteira. {@code sempre=false} e tabela vazia -> não gera nada. */
+    private void escreverArquivoWeb(Path pasta, String nomeArquivo, String wrapper, String registro,
+                                    String tabela, Connection h2, boolean sempre, List<Path> gerados)
+            throws IOException, SQLException {
+        if (!sempre && contarRegistros(h2, tabela) == 0) return;
+        Path arq = pasta.resolve(nomeArquivo);
+        try (BufferedWriter w = abrir(arq)) {
+            w.write(cabecalhoXml());
+            w.write("<" + RAIZ_WEB + ">\n");
+            writeSecao(w, h2, wrapper, registro, tabela);
+            w.write("</" + RAIZ_WEB + ">\n");
+        }
+        gerados.add(arq);
+    }
+
+    /**
+     * Quebra a tabela em arquivos de {@code tamanhoLote} registros ({@code base_001.xml},
+     * {@code base_002.xml}...). Um único SELECT é percorrido em streaming e o arquivo "vira"
+     * a cada lote — mantém a ordem estável e evita LIMIT/OFFSET por página.
+     */
+    private void escreverLotesWeb(Path pasta, String nomeBase, int tamanhoLote, String wrapper,
+                                  String registro, String tabela, Connection h2, List<Path> gerados)
+            throws IOException, SQLException {
+        Set<String> excl = EXCLUIR.getOrDefault(tabela, Collections.emptySet());
+        try (Statement st = h2.createStatement();
+             ResultSet rs = st.executeQuery("SELECT * FROM lc_sistemas." + tabela)) {
+            ResultSetMetaData md = rs.getMetaData();
+            List<Object[]> campos = camposDaTabela(md, tabela, excl);
+
+            BufferedWriter w = null;
+            int noLote = 0, lote = 0;
+            try {
+                while (rs.next()) {
+                    if (noLote == 0) {
+                        lote++;
+                        Path arq = pasta.resolve(String.format("%s_%03d.xml", nomeBase, lote));
+                        w = abrir(arq);
+                        w.write(cabecalhoXml());
+                        w.write("<" + RAIZ_WEB + ">\n");
+                        w.write("    <" + wrapper + ">\n");
+                        gerados.add(arq);
+                    }
+                    w.write(registroXml(registro, tabela, rs, md, campos));
+                    if (++noLote == tamanhoLote) { fecharLote(w, wrapper); w = null; noLote = 0; }
+                }
+                if (w != null) { fecharLote(w, wrapper); w = null; }
+            } finally {
+                if (w != null) try { w.close(); } catch (IOException ignored) { }
+            }
+        }
+    }
+
+    private void fecharLote(BufferedWriter w, String wrapper) throws IOException {
+        w.write("    </" + wrapper + ">\n");
+        w.write("</" + RAIZ_WEB + ">\n");
+        w.close();
+    }
+
+    private static BufferedWriter abrir(Path arq) throws IOException {
+        return new BufferedWriter(new OutputStreamWriter(new FileOutputStream(arq.toFile()), ISO));
+    }
+
+    private static String cabecalhoXml() {
+        return "<?xml version=\"1.0\" encoding=\"ISO-8859-1\" standalone=\"yes\"?>\n";
+    }
+
+    private static int contarRegistros(Connection h2, String tabela) {
+        if (tabela == null || tabela.isEmpty()) return 0;
+        try (Statement st = h2.createStatement();
+             ResultSet r = st.executeQuery("SELECT COUNT(*) FROM lc_sistemas." + tabela)) {
+            return r.next() ? r.getInt(1) : 0;
+        } catch (SQLException e) {
+            return 0; // tabela ausente: seção não sai (mesmo efeito de lista vazia)
         }
     }
 
@@ -301,36 +453,51 @@ public class XmlFileWriter {
             String sql = "SELECT * FROM lc_sistemas." + tabela;
             try (Statement st = h2.createStatement(); ResultSet rs = st.executeQuery(sql)) {
                 ResultSetMetaData md = rs.getMetaData();
-                List<Object[]> campos = new ArrayList<>(); // {elemento, coluna, sqlType}
-                for (int i = 1; i <= md.getColumnCount(); i++) {
-                    String col = md.getColumnLabel(i).toLowerCase();
-                    if (excl.contains(col)) continue;
-                    campos.add(new Object[]{ nomeEl(tabela, col), col, md.getColumnType(i) });
-                }
-                while (rs.next()) {
-                    // TreeMap = ordem natural das Strings (idêntica ao comparator antigo e ao JAXB).
-                    TreeMap<String,String> frags = new TreeMap<>();
-                    boolean balanca = temColuna(md, "pode_balanca")
-                        && "S".equals(rs.getString("pode_balanca"));
-                    for (Object[] f : campos) {
-                        String el = (String) f[0], col = (String) f[1];
-                        int sqlType = (Integer) f[2];
-                        String val = fmt(rs, col, sqlType);
-                        if (val == null) continue; // NULL em coluna String/Date/Clob -> omitir elemento (JAXB)
-                        if (tabela.equals("produto")) {
-                            if (col.equals("nome")) val = removerAcentos(val);
-                            else if (col.equals("codigo") && balanca) val = removeZeroEsquerda(val);
-                        }
-                        frags.put(el, el(el, val));
-                    }
-                    extrasDaLinha(tabela, rs, frags);
-                    w.write("        <" + registro + ">\n");
-                    for (String frag : frags.values()) w.write(frag);
-                    w.write("        </" + registro + ">\n");
-                }
+                List<Object[]> campos = camposDaTabela(md, tabela, excl);
+                while (rs.next()) w.write(registroXml(registro, tabela, rs, md, campos));
             }
         }
         w.write("    </" + wrapper + ">\n");
+    }
+
+    /** Colunas a emitir: {elemento, coluna, sqlType}, já sem as excluídas da entidade. */
+    private static List<Object[]> camposDaTabela(ResultSetMetaData md, String tabela, Set<String> excl)
+            throws SQLException {
+        List<Object[]> campos = new ArrayList<>();
+        for (int i = 1; i <= md.getColumnCount(); i++) {
+            String col = md.getColumnLabel(i).toLowerCase();
+            if (excl.contains(col)) continue;
+            campos.add(new Object[]{ nomeEl(tabela, col), col, md.getColumnType(i) });
+        }
+        return campos;
+    }
+
+    /**
+     * Renderiza UM {@code <registro>} da linha atual do ResultSet. Compartilhado pelo arquivo
+     * único (3.1) e pelo pacote em lotes (3.2.1) — o conteúdo do registro é idêntico nos dois.
+     */
+    private String registroXml(String registro, String tabela, ResultSet rs,
+                               ResultSetMetaData md, List<Object[]> campos) throws SQLException {
+        // TreeMap = ordem natural das Strings (idêntica ao comparator antigo e ao JAXB).
+        TreeMap<String,String> frags = new TreeMap<>();
+        boolean balanca = temColuna(md, "pode_balanca") && "S".equals(rs.getString("pode_balanca"));
+        for (Object[] f : campos) {
+            String el = (String) f[0], col = (String) f[1];
+            int sqlType = (Integer) f[2];
+            String val = fmt(rs, col, sqlType);
+            if (val == null) continue; // NULL em coluna String/Date/Clob -> omitir elemento (JAXB)
+            if (tabela.equals("produto")) {
+                if (col.equals("nome")) val = removerAcentos(val);
+                else if (col.equals("codigo") && balanca) val = removeZeroEsquerda(val);
+            }
+            frags.put(el, el(el, val));
+        }
+        extrasDaLinha(tabela, rs, frags);
+        StringBuilder sb = new StringBuilder();
+        sb.append("        <").append(registro).append(">\n");
+        for (String frag : frags.values()) sb.append(frag);
+        sb.append("        </").append(registro).append(">\n");
+        return sb.toString();
     }
 
     /** Adiciona campos derivados (join) e objetos aninhados, por tabela, calibrados pela amostra. */

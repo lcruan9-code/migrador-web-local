@@ -391,13 +391,22 @@ public class MigracaoEngine {
                     }
                 }
 
-                // ── LC WEB: gerar XML → zip → rar (additive, nunca derruba a migração) ─
+                // ── LC WEB 3.2.1: vários XMLs → _lcweb.zip → rar (additive, nunca derruba a migração) ─
                 if (config.isGerarLcWeb()) {
+                    java.nio.file.Path pastaTmp = null;
                     try {
                         java.nio.file.Path xml = java.nio.file.Paths.get(config.getXmlOutputPath());
-                        new br.com.lcsistemas.syspdv.sql.XmlFileWriter(xml, config).writeFromConnection(destinoConn);
-                        java.nio.file.Path zip = xml.resolveSibling("exportacaoTabelas.zip");
-                        br.com.lcsistemas.syspdv.sql.ArquivoEmpacotador.zipar(xml, zip);
+                        // Base do nome igual ao ERP (<fantasia>_<datahora>); aqui a fantasia da
+                        // Empresa de migração é fixa ("MIGRACAO").
+                        String base = "MIGRACAO_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss")
+                            .format(new java.util.Date());
+                        pastaTmp = xml.resolveSibling("temp_" + base);
+                        java.util.List<java.nio.file.Path> arquivos =
+                            new br.com.lcsistemas.syspdv.sql.XmlFileWriter(xml, config)
+                                .escreverPacoteWeb(pastaTmp, destinoConn);
+                        java.nio.file.Path zip = xml.resolveSibling(base + "_lcweb.zip");
+                        br.com.lcsistemas.syspdv.sql.ArquivoEmpacotador.ziparPasta(pastaTmp, zip);
+                        log("[LC WEB] " + arquivos.size() + " XML(s) gerados em " + zip.getFileName());
                         java.nio.file.Path sql = java.nio.file.Paths.get(config.getSqlOutputPath());
                         java.nio.file.Path rar = java.nio.file.Paths.get(config.getRarOutputPath());
                         java.nio.file.Path entregue = br.com.lcsistemas.syspdv.sql.ArquivoEmpacotador.empacotarRar(sql, zip, rar);
@@ -405,6 +414,15 @@ public class MigracaoEngine {
                         log("[LC WEB] Pacote gerado: " + entregue.getFileName());
                     } catch (Exception eLcWeb) {
                         log("[LC WEB] AVISO: falha ao gerar XML/pacote LC WEB (o .sql padrão está OK): " + eLcWeb.getMessage());
+                    } finally {
+                        // limpa a pasta temporária dos XMLs (o zip já os contém)
+                        if (pastaTmp != null) {
+                            try (java.nio.file.DirectoryStream<java.nio.file.Path> itens =
+                                     java.nio.file.Files.newDirectoryStream(pastaTmp)) {
+                                for (java.nio.file.Path p : itens) java.nio.file.Files.deleteIfExists(p);
+                            } catch (Exception ignored) { }
+                            try { java.nio.file.Files.deleteIfExists(pastaTmp); } catch (Exception ignored) { }
+                        }
                     }
                 }
             }

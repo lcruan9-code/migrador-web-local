@@ -104,7 +104,7 @@ public class EstruturaExportacao {
     public List<Empresa> empresa = new ArrayList<>();
 
     @XmlElementWrapper(name = "Pagamento")
-    @XmlElement(name = "pagameno")
+    @XmlElement(name = "pagamento")
     public List<Pagamento> pagamento = new ArrayList<>();
 
     @XmlElementWrapper(name = "Receber")

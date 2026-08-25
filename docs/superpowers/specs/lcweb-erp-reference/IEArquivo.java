@@ -32,9 +32,11 @@ import Mensagens.MsgTelaOK;
 import Ncm.Ncm;
 import Ncm.NcmDao;
 import Pagamento.PagamentoDao;
+import Pagar.Pagar;
 import Pagar.PagarDao;
 import Produto.Produto;
 import Produto.ProdutoDao;
+import Receber.Receber;
 import Receber.ReceberDao;
 import SessaoAberta.SessaoAberta;
 import Unidade.Unidade;
@@ -47,6 +49,7 @@ import java.io.InputStreamReader;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.ZoneId;
+import java.util.List;
 import javax.swing.JTable;
 import javax.xml.bind.JAXBContext;
 import javax.xml.bind.Marshaller;
@@ -60,6 +63,13 @@ public class IEArquivo extends GenericDAO {
 
     public EstruturaExportacao tabelasXml = new EstruturaExportacao();
     private IEDao iEDao = new IEDao();
+
+    private static final int LOTE_PRODUTOS = 5000;
+    private static final int LOTE_ESTOQUE = 5000;
+    private static final int LOTE_RECEBER = 5000;
+    private static final int LOTE_PAGAR = 5000;
+    private static final int LOTE_GRUPO_TRIBUTACAO = 2000;
+    private static final int LOTE_CLIENTE = 2000;
 
     //ler arquivo
     public void lerArquivoXml(String caminhoArquivo, JTable jTable) throws Exception {
@@ -226,8 +236,8 @@ public class IEArquivo extends GenericDAO {
             stmt.executeUpdate();
             stmt.close();
 
-            for (GrupoTributacao grupoTributacao : tabelasXml.getGrupoTributacaoLista()) {
-
+            List<GrupoTributacao> lista = tabelasXml.getGrupoTributacaoLista();
+            for (GrupoTributacao grupoTributacao : lista) {
                 if (grupoTributacao.getIcms_pode_desonerado() == null) {
                     grupoTributacao.setIcms_pode_desonerado("NAO");
                 }
@@ -237,9 +247,8 @@ public class IEArquivo extends GenericDAO {
                 if (grupoTributacao.getIcms_indic_deduz_desonerado() == null) {
                     grupoTributacao.setIcms_indic_deduz_desonerado("");
                 }
-
-                iEDao.inseriGrupoTributacao(grupoTributacao);
             }
+            iEDao.inseriGrupoTributacaoBatch(lista);
         }
     }
 
@@ -250,18 +259,16 @@ public class IEArquivo extends GenericDAO {
             stmt.executeUpdate();
             stmt.close();
 
-            for (Produto produto : tabelasXml.getProdutoLista()) {
-
+            List<Produto> lista = tabelasXml.getProdutoLista();
+            for (Produto produto : lista) {
                 if (produto.getTrib_unidadetributavel() == null) {
                     produto.setTrib_unidadetributavel("");
                 }
-
                 if (produto.getPode_saneamento_fiscal() == null) {
-                    produto.setPode_saneamento_fiscal("SIM");
+                    produto.setPode_saneamento_fiscal("S");
                 }
-
-                iEDao.inseriProduto(produto);
             }
+            iEDao.inseriProdutoBatch(lista);
         }
     }
 
@@ -291,9 +298,7 @@ public class IEArquivo extends GenericDAO {
             stmt.executeUpdate();
             stmt.close();
 
-            for (EstoqueSaldo estoqueSaldo : tabelasXml.getEstoqueSaldoLista()) {
-                iEDao.inseriEstoque(estoqueSaldo);
-            }
+            iEDao.inseriEstoqueLote(tabelasXml.getEstoqueSaldoLista());
         }
     }
 
@@ -304,20 +309,25 @@ public class IEArquivo extends GenericDAO {
             stmt.executeUpdate();
             stmt.close();
 
-            for (Cliente cliente : tabelasXml.getClienteLista()) {
+            List<Cliente> lista = tabelasXml.getClienteLista();
+            for (Cliente cliente : lista) {
                 cliente.setId_vendedor(0);
                 if (cliente.getTabela_preco() == null || cliente.getTabela_preco().isEmpty()) {
                     cliente.setTabela_preco("NORMAL");
                 }
-                iEDao.inseriCliente(cliente);
             }
+            iEDao.inseriClienteBatch(lista);
         }
     }
 
     //gera arquivo
     public void exportar(String caminhoArquivo, boolean podeProduto, boolean podeEstoque, boolean podeCliente, boolean podeLcWeb, boolean podeFinanceiro) throws Exception {
-        
-        
+
+        if (podeLcWeb) {
+            exportarLcWeb(caminhoArquivo, podeProduto);
+            return;
+        }
+
         String nomeArquivo = Funcoes.removerAcentos(SessaoAberta.getEmpresaSistema().getFantasia()).concat("_").concat(Funcoes.getDataHoraSeparadoPcSemMascara()).concat("_exportacao.xml");
         File fileTXT = new File(caminhoArquivo + File.separator + nomeArquivo);
         fileTXT.delete();
@@ -337,7 +347,7 @@ public class IEArquivo extends GenericDAO {
             tabelas.setProdutoLista(new ProdutoDao().getListaProduto());
         }
 
-        if (podeEstoque && !podeLcWeb) {
+        if (podeEstoque) {
             tabelas.setLocalEstoqueLista(new LocalEstoqueDao().getListaLocalEstoqueAtivo(SessaoAberta.getEmpresaSistema().getId()));
             tabelas.setEstoqueSaldoLista(new EstoqueDao().getListaEstoqueSaldoExportar(SessaoAberta.getEmpresaSistema().getId()));
         }
@@ -351,35 +361,140 @@ public class IEArquivo extends GenericDAO {
             tabelas.setPagarLista(new PagarDao().getListaPagar());
         }
 
-        if (podeLcWeb) {
-            tabelas.setTimezone(ZoneId.systemDefault().toString());
-            tabelas.setEmpresaLista(new EmpresaDao().getListaEmpresa());
-            tabelas.setPagamentoLista(new PagamentoDao().getListaPagamento());
-            tabelas.setLocalEstoqueLista(new LocalEstoqueDao().getListaLocalEstoque());
-            tabelas.setEstoqueSaldoLista(new EstoqueDao().getListaEstoqueSaldo());
-            
-            if (!tabelas.getProdutoLista().isEmpty()) {
-                for (Produto p : tabelas.getProdutoLista()) {
-                    p.setNome(Funcoes.removerAcentos(p.getNome()));
-                    if (p.getPode_balanca().equals("S")) {
-                        p.setCodigo(Funcoes.removeZeroEsquerda(p.getCodigo()));
-                    }
-                }
-            }
-        }
-
         JAXBContext context = JAXBContext.newInstance(EstruturaExportacao.class);
         Marshaller m = context.createMarshaller();
         m.setProperty(Marshaller.JAXB_FORMATTED_OUTPUT, Boolean.TRUE);
         m.setProperty(Marshaller.JAXB_ENCODING, "ISO-8859-1");
         m.marshal(tabelas, fileTXT);
+    }
 
-        if (podeLcWeb) {
-            Thread.sleep(1000);
-            Funcoes.compactarParaZip(fileTXT.getPath(), fileTXT.getPath());
-            fileTXT.delete();
+    private void exportarLcWeb(String caminhoArquivo, boolean podeProduto) throws Exception {
+        String nomeBase = Funcoes.removerAcentos(SessaoAberta.getEmpresaSistema().getFantasia()).concat("_").concat(Funcoes.getDataHoraSeparadoPcSemMascara());
+        String pastaTemp = caminhoArquivo + File.separator + "temp_" + nomeBase;
+        new File(pastaTemp).mkdirs();
+
+        try {
+            JAXBContext context = JAXBContext.newInstance(EstruturaExportacaoWeb.class);
+            Marshaller m = context.createMarshaller();
+            m.setProperty(Marshaller.JAXB_FORMATTED_OUTPUT, Boolean.TRUE);
+            m.setProperty(Marshaller.JAXB_ENCODING, "ISO-8859-1");
+
+            EstruturaExportacaoWeb tabelas = new EstruturaExportacaoWeb();
+            tabelas.setEmpresaLista(new EmpresaDao().getListaEmpresa());
+            m.marshal(tabelas, new File(pastaTemp + File.separator + "empresa_001.xml"));
+
+            JAXBContext contextConfig = JAXBContext.newInstance(EstruturaConfig.class);
+            Marshaller mConfig = contextConfig.createMarshaller();
+            mConfig.setProperty(Marshaller.JAXB_FORMATTED_OUTPUT, Boolean.TRUE);
+            mConfig.setProperty(Marshaller.JAXB_ENCODING, "ISO-8859-1");
+            EstruturaConfig config = new EstruturaConfig();
+            config.setTimezone(ZoneId.systemDefault().toString());
+            mConfig.marshal(config, new File(pastaTemp + File.separator + "config_001.xml"));
+
+            tabelas = new EstruturaExportacaoWeb();
+            tabelas.setPagamentoLista(new PagamentoDao().getListaPagamento());
+            m.marshal(tabelas, new File(pastaTemp + File.separator + "pagamento_001.xml"));
+
+            tabelas = new EstruturaExportacaoWeb();
+            tabelas.setLocalEstoqueLista(new LocalEstoqueDao().getListaLocalEstoqueAtivo(SessaoAberta.getEmpresaSistema().getId()));
+            m.marshal(tabelas, new File(pastaTemp + File.separator + "localestoque_001.xml"));
+
+            if (podeProduto) {
+                tabelas = new EstruturaExportacaoWeb();
+                tabelas.setCategoriaLista(new CategoriaSubDAO().getListaCategoria());
+                m.marshal(tabelas, new File(pastaTemp + File.separator + "categorias_001.xml"));
+
+                tabelas = new EstruturaExportacaoWeb();
+                tabelas.setSubcategoriaLista(new CategoriaSubDAO().getListaSubCategoria());
+                m.marshal(tabelas, new File(pastaTemp + File.separator + "subcategorias_001.xml"));
+
+                tabelas = new EstruturaExportacaoWeb();
+                tabelas.setFabricanteLista(new FabricanteDao().getListaFabricante());
+                m.marshal(tabelas, new File(pastaTemp + File.separator + "fabricantes_001.xml"));
+
+                tabelas = new EstruturaExportacaoWeb();
+                tabelas.setUnidadeLista(new UnidadeDao().getLista());
+                m.marshal(tabelas, new File(pastaTemp + File.separator + "unidades_001.xml"));
+
+                tabelas = new EstruturaExportacaoWeb();
+                tabelas.setFornecedorLista(new FornecedorDAO().getLista());
+                m.marshal(tabelas, new File(pastaTemp + File.separator + "fornecedores_001.xml"));
+
+                List<GrupoTributacao> gruposTributacao = new GrupoTributacaoDao().getLista();
+                exportarListaEmLotes(gruposTributacao, "grupotributacao", LOTE_GRUPO_TRIBUTACAO, pastaTemp, m);
+
+                List<Produto> produtos = new ProdutoDao().getListaProduto();
+                for (Produto p : produtos) {
+                    p.setNome(Funcoes.removerAcentos(p.getNome()));
+                    if (p.getPode_balanca() != null && p.getPode_balanca().equals("S")) {
+                        p.setCodigo(Funcoes.removeZeroEsquerda(p.getCodigo()));
+                    }
+                }
+                exportarListaEmLotes(produtos, "produtos", LOTE_PRODUTOS, pastaTemp, m);
+            }
+
+            List<EstoqueSaldo> estoques = new EstoqueDao().getListaEstoqueSaldoExportar(SessaoAberta.getEmpresaSistema().getId());
+            exportarListaEmLotes(estoques, "estoque", LOTE_ESTOQUE, pastaTemp, m);
+
+            List<Receber> receber = new ReceberDao().getListaReceber();
+            exportarListaEmLotes(receber, "receber", LOTE_RECEBER, pastaTemp, m);
+
+            List<Pagar> pagar = new PagarDao().getListaPagar();
+            exportarListaEmLotes(pagar, "pagar", LOTE_PAGAR, pastaTemp, m);
+
+            List<Cliente> clientes = new ClienteDao().getListaCliente();
+            exportarListaEmLotes(clientes, "cliente", LOTE_CLIENTE, pastaTemp, m);
+
+            String nomeZip = caminhoArquivo + File.separator + nomeBase + "_lcweb.zip";
+            Funcoes.compactarPastaSemSubpasta(pastaTemp, nomeZip);
+        } finally {
+            File tempDir = new File(pastaTemp);
+            if (tempDir.exists()) {
+                File[] arquivos = tempDir.listFiles();
+                if (arquivos != null) {
+                    for (File f : arquivos) {
+                        f.delete();
+                    }
+                }
+                tempDir.delete();
+            }
+        }
+    }
+
+    private void exportarListaEmLotes(List<?> lista, String nomeBase, int tamanhoLote, String pastaTemp, Marshaller m) throws Exception {
+        if (lista == null || lista.isEmpty()) {
+            return;
         }
 
+        int totalRegistros = lista.size();
+        int numeroLote = 1;
+
+        for (int i = 0; i < totalRegistros; i += tamanhoLote) {
+            int fim = Math.min(i + tamanhoLote, totalRegistros);
+            List<?> sublista = lista.subList(i, fim);
+
+            String nomeArquivo = String.format("%s_%03d.xml", nomeBase, numeroLote);
+            String caminhoCompleto = pastaTemp + File.separator + nomeArquivo;
+
+            EstruturaExportacaoWeb parcial = new EstruturaExportacaoWeb();
+
+            if (nomeBase.startsWith("produtos")) {
+                parcial.setProdutoLista((List<Produto>) sublista);
+            } else if (nomeBase.startsWith("estoque")) {
+                parcial.setEstoqueSaldoLista((List<EstoqueSaldo>) sublista);
+            } else if (nomeBase.startsWith("receber")) {
+                parcial.setReceberLista((List<Receber>) sublista);
+            } else if (nomeBase.startsWith("pagar")) {
+                parcial.setPagarLista((List<Pagar>) sublista);
+            } else if (nomeBase.startsWith("grupotributacao")) {
+                parcial.setGrupoTributacaoLista((List<GrupoTributacao>) sublista);
+            } else if (nomeBase.startsWith("cliente")) {
+                parcial.setClienteLista((List<Cliente>) sublista);
+            }
+
+            m.marshal(parcial, new File(caminhoCompleto));
+            numeroLote++;
+        }
     }
 
 }

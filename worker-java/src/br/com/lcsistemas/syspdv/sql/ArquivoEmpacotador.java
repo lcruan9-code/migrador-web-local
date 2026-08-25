@@ -15,6 +15,24 @@ public class ArquivoEmpacotador {
         return zipOut;
     }
 
+    /**
+     * Compacta TODOS os arquivos de uma pasta em .zip, na RAIZ do zip (sem subpasta) —
+     * equivale ao {@code Funcoes.compactarPastaSemSubpasta} do LC ERP 3.2.1, usado pelo
+     * pacote LC WEB (vários XMLs por entidade). Subpastas são ignoradas.
+     */
+    public static Path ziparPasta(Path pasta, Path zipOut) throws IOException {
+        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zipOut.toFile()));
+             DirectoryStream<Path> itens = Files.newDirectoryStream(pasta)) {
+            for (Path p : itens) {
+                if (Files.isDirectory(p)) continue;
+                zos.putNextEntry(new ZipEntry(p.getFileName().toString()));
+                Files.copy(p, zos);
+                zos.closeEntry();
+            }
+        }
+        return zipOut;
+    }
+
     /** Empacota .sql + .zip num .rar via Rar.exe do WinRAR. Fallback: .zip externo. */
     public static Path empacotarRar(Path sql, Path zip, Path rarOut) throws IOException, InterruptedException {
         return empacotarRar(sql, zip, rarOut, localizarRarExe());
