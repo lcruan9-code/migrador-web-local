@@ -1,10 +1,10 @@
 /**
  * Teste de CONTRATO front → back.
  *
- * O back (rotas app/api/* + worker Java) NÃO deve mudar quando trocamos o front.
- * Este teste compara o cliente novo (src/lib/migracaoApi.ts) com as telas atuais
- * (src/app/page.tsx e src/app/excel/page.tsx) e falha se algum endpoint, campo
- * de payload ou constante de upload divergir.
+ * O back (rotas app/api/* + worker Java) NAO deve mudar quando trocamos o front.
+ * Este teste compara o cliente novo (src/lib/migracaoApi.ts) com as telas de
+ * referencia (src/app/classico/page.tsx e src/app/excel/page.tsx) e falha se
+ * algum endpoint, campo de payload ou constante de upload divergir.
  *
  * Uso:  node scripts/teste-contrato-api.mjs
  */
@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 
 const ler = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
-const paginaAntiga = ler("src/app/page.tsx");
+const paginaAntiga = ler("src/app/classico/page.tsx");
 const excelAntigo = ler("src/app/excel/page.tsx");
 const libNova = ler("src/lib/migracaoApi.ts");
 
