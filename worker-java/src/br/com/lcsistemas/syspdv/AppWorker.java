@@ -782,7 +782,7 @@ public class AppWorker {
         // 2. Procura na pasta FIREBIRD/ bundled (ambiente Windows local)
         // Ordem: versões mais novas primeiro (gbak retro-compat. com bancos antigos)
         String[] versoes = {
-            "Firebird-5.0.3.manual",
+            "Firebird-5.0.4.manual",
             "Firebird-4.0.6.manual",
             "Firebird-4.0.manual",
             "Firebird-3.0.manual",

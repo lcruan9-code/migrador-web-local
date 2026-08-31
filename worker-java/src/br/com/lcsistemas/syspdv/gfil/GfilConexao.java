@@ -1,6 +1,7 @@
 package br.com.lcsistemas.syspdv.gfil;
 
 import br.com.lcsistemas.syspdv.config.MigracaoConfig;
+import br.com.lcsistemas.syspdv.firebird.EngineEmbedded;
 
 import java.io.File;
 import java.sql.Connection;
@@ -28,18 +29,21 @@ public class GfilConexao {
     private static final String OWNER = "GFILMASTER";
 
     public Connection conectarEmbedded(MigracaoConfig config, Consumer<String> log) throws Exception {
-        File fb4 = new File(new File(config.getPastaFirebird()), "Firebird-4.0.6.manual");
-        File fbclientWin = new File(fb4, "fbclient.dll");
-        File fbclientLin = new File(fb4, "libfbclient.so");
+        File engine = EngineEmbedded.escolherPasta(
+            new File(config.getPastaFirebird()), new File(config.getFbArquivo()), log);
+        File nativo = EngineEmbedded.dirNativo(engine);
+        File fbclientWin = new File(nativo, "fbclient.dll");
+        File fbclientLin = new File(nativo, "libfbclient.so");
         if (!fbclientWin.isFile() && !fbclientLin.isFile()) {
-            throw new IllegalStateException("Biblioteca nativa do Firebird 4 não encontrada em "
-                + fb4 + " (esperado fbclient.dll no Windows ou libfbclient.so no Linux).");
+            throw new IllegalStateException("Biblioteca nativa do Firebird nao encontrada em "
+                + nativo + " (esperado fbclient.dll no Windows ou libfbclient.so no Linux).");
         }
+        EngineEmbedded.validarArquitetura(nativo);
 
-        // jna.library.path → onde o JNA acha o fbclient (a lib ALVO). NÃO mexer em
-        // jna.boot.library.path (é o jnidispatch do próprio JNA, auto-extraído do jar).
-        // O fbclient acha engine+firebird.conf na própria pasta dele.
-        prependPath("jna.library.path", fb4.getAbsolutePath());
+        // jna.library.path -> onde o JNA acha o fbclient (a lib ALVO). NAO mexer em
+        // jna.boot.library.path (e o jnidispatch do proprio JNA, auto-extraido do jar).
+        // O fbclient acha engine+firebird.conf na propria pasta dele.
+        prependPath("jna.library.path", nativo.getAbsolutePath());
 
         Class.forName("org.firebirdsql.jdbc.FBDriver");
 
@@ -54,8 +58,8 @@ public class GfilConexao {
             log.accept("[GFIL] Conectado ao banco GFIL via engine embedded.");
             return c;
         } catch (UnsatisfiedLinkError le) {
-            throw new IllegalStateException("Falha ao carregar a lib nativa do Firebird 4 (JNA). "
-                + "Confirme fbclient + plugins em " + fb4 + " e o JNA no classpath. Detalhe: " + le.getMessage(), le);
+            throw new IllegalStateException("Falha ao carregar a lib nativa do Firebird (JNA). "
+                + "Confirme fbclient + plugins em " + nativo + " e o JNA no classpath. Detalhe: " + le.getMessage(), le);
         }
     }
 

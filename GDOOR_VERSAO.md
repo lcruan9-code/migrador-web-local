@@ -33,7 +33,7 @@ O gerenciador Python de versões Firebird contém todos os binários em:
 C:\PROJETOS\Ruan\VS CODE PYTHON\GERENCIADOR DE VERSAO FIREBIRD\
     GERENCIADOR DE VERSAO FIREBIRD\LIB\
         Firebird-2.5.9.manual\   ← fbserver.exe  (porta 3050)
-        Firebird-5.0.3. manual\  ← firebird.exe  (porta 3050)
+        Firebird-5.0.4.manual\  ← firebird.exe  (porta 3050)
 ```
 
 Para que o worker acesse essas instalações, **uma das opções**:

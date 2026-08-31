@@ -96,7 +96,7 @@ GROUP_CONCAT()
 ```
 worker-java/FIREBIRD/
 ├── Firebird-2.5.9.manual/   → fbserver.exe  (para ODS 11.x)
-└── Firebird-5.0.3.manual/   → firebird.exe  (para ODS 13.x)
+└── Firebird-5.0.4.manual/   → firebird.exe  (para ODS 13.x)
 ```
 
 Troca automática controlada por `GerenciadorFirebird.trocarParaVersao()`.

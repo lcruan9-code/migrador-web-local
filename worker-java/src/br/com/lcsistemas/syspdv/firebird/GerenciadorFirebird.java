@@ -445,9 +445,8 @@ public final class GerenciadorFirebird {
      * FB 2.1.x   → 2
      * FB 3.0.x   → 3  (backward-compatible com 2.5)
      * FB 4.0.x   → 4
-     * FB 5.0.3   → 5  (patch release mais recente e estável do 5.x)
-     * FB 5.0.x   → 6  (demais patches 5.0.y)
-     * FB 5.x     → 7  (outras versões 5.x sem patch conhecido)
+     * FB 5.0.x   → 5  (linha 5.0 — única com ODS 13.1)
+     * FB 5.x     → 7  (outras versões 5.x)
      * FB 2.0.x   → 8  (mais antigo, menor compatibilidade)
      * outros     → 99
      * </pre>
@@ -461,8 +460,7 @@ public final class GerenciadorFirebird {
         if (versaoStr.startsWith("2.1"))   return 2;
         if (versaoStr.startsWith("3."))    return 3;
         if (versaoStr.startsWith("4."))    return 4;
-        if (versaoStr.startsWith("5.0.3")) return 5; // 5.0.3: patch estável — tenta antes dos demais 5.x
-        if (versaoStr.startsWith("5.0."))  return 6; // Outros patches 5.0.y (ex: 5.0.1, 5.0.2)
+        if (versaoStr.startsWith("5.0."))  return 5; // Qualquer patch 5.0.y (bundle atual: 5.0.4)
         if (versaoStr.startsWith("5."))    return 7; // Demais 5.x sem subpatch (ex: "5.0" sem terceiro dígito)
         if (versaoStr.startsWith("2.0"))   return 8;
         return 99;
