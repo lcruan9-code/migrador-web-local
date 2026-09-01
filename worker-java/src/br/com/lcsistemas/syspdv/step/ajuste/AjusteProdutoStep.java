@@ -222,6 +222,7 @@ public class AjusteProdutoStep extends AjusteBase {
             if (isNull(p.get("pode_comissao")))             p.put("pode_comissao", "S");
             if (isNull(p.get("pode_lerpeso")))              p.put("pode_lerpeso", "N");
             if (isNull(p.get("pode_atualizarncm")))         p.put("pode_atualizarncm", "S");
+            if (isNull(p.get("pode_saneamento_fiscal"))) p.put("pode_saneamento_fiscal", "S");
             if (isNull(p.get("pode_producao_propria")))     p.put("pode_producao_propria", "n");
             if (isNull(p.get("med_podeatualizar")))         p.put("med_podeatualizar", "S");
 
@@ -466,6 +467,7 @@ public class AjusteProdutoStep extends AjusteBase {
         execIgnore(c, "UPDATE "+t+" SET pode_comissao       = 'S'   WHERE pode_comissao       IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_lerpeso        = 'N'   WHERE pode_lerpeso        IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_atualizarncm  = 'S'   WHERE pode_atualizarncm   IS NULL", t);
+        execIgnore(c, "UPDATE "+t+" SET pode_saneamento_fiscal = 'S' WHERE pode_saneamento_fiscal IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_producao_propria = 'n' WHERE pode_producao_propria IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_balanca    = IF(SUBSTRING_INDEX(estoque,'.',-1)>0,'S','N') WHERE pode_balanca    = 'N'", t);
         execIgnore(c, "UPDATE "+t+" SET pode_fracionado = IF(SUBSTRING_INDEX(estoque,'.',-1)>0,'S','N') WHERE pode_fracionado = 'N'", t);
