@@ -19,6 +19,7 @@ import {
   SISTEMAS, SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
   SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, aceitaMultiplos, accitaExtensoes,
   autoMapearColunas, tabelasDosGrupos, ESTADOS_DEFAULT,
+  SISTEMAS_POR_PAGINA, sistemasDoGrupo, paginasDoGrupo, nomesResumidos,
   type AbaExcel,
 } from "@/lib/catalogoSistemas";
 import {
@@ -50,6 +51,8 @@ export default function AssistenteMigracao() {
 
   /* ── Origem + empresa ── */
   const [sistema, setSistema] = useState<string>("");
+  /** Página atual do carrossel de cada categoria de sistema (chave = grupo). */
+  const [paginaGrupo, setPaginaGrupo] = useState<Record<string, number>>({});
   const [uf, setUf] = useState("");
   const [cidade, setCidade] = useState("");
   const [regime, setRegime] = useState("SIMPLES");
@@ -92,6 +95,7 @@ export default function AssistenteMigracao() {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const inputArquivoRef = useRef<HTMLInputElement | null>(null);
+  const carrosseisRef = useRef<HTMLDivElement | null>(null);
 
   const isExcel = sistema === "excel";
   const etapas = isExcel ? ETAPAS_EXCEL : ETAPAS_BANCO;
@@ -127,6 +131,24 @@ export default function AssistenteMigracao() {
     })();
     return () => { vivo = false; };
   }, [uf]);
+
+  /* ── Moldura do carrossel acompanha a altura da página ativa ──
+     Sem isso a última página (que pode ter 2 cartões) deixaria o vazio de uma
+     grade de 3 linhas. Só mexe em style.height via ref — nenhum estado. */
+  useEffect(() => {
+    const raiz = carrosseisRef.current;
+    if (!raiz) return;
+    const ajustar = () => {
+      raiz.querySelectorAll<HTMLElement>(".carousel").forEach((car) => {
+        const vp = car.querySelector<HTMLElement>(".cviewport");
+        const ativa = car.querySelectorAll<HTMLElement>(".cpage")[Number(car.dataset.pg ?? 0)];
+        if (vp && ativa) vp.style.height = `${ativa.offsetHeight}px`;
+      });
+    };
+    ajustar();
+    window.addEventListener("resize", ajustar);
+    return () => window.removeEventListener("resize", ajustar);
+  }, [etapa, paginaGrupo]);
 
   /* ── Polling do status do job (mesmo intervalo do portal atual: 2s) ── */
   useEffect(() => {
@@ -196,6 +218,11 @@ export default function AssistenteMigracao() {
       setArquivo(null); setArquivoLdf(null);
       setPlanilhas({ produto: null, cliente: null, receber: null });
     }
+  };
+
+  /** Navega o carrossel de uma categoria (a transição do CSS faz o slide). */
+  const irParaPaginaGrupo = (grupo: string, destino: number, total: number) => {
+    setPaginaGrupo((atual) => ({ ...atual, [grupo]: Math.max(0, Math.min(total - 1, destino)) }));
   };
 
   /* ── Arquivo de backup ── */
@@ -466,24 +493,80 @@ export default function AssistenteMigracao() {
                   <div className="num">1</div>
                   <div><h2>Sistema de origem</h2><p>De qual sistema os dados serão migrados?</p></div>
                 </div>
-                {SISTEMAS_GRUPOS.map((g) => (
-                  <div key={g.key}>
-                    <div className="group-title">
-                      <span className="grp-dot" style={{ background: g.cor }} />{g.titulo}
-                    </div>
-                    <div className="sys-grid">
-                      {SISTEMAS.filter((s) => s.grupo === g.key).map((s) => (
-                        <button key={s.value} type="button"
-                          className={`sys ${sistema === s.value ? "sel" : ""}`}
-                          onClick={() => selecionarSistema(s.value)}>
-                          <span className="badge" style={{ background: GRUPO_INFO[s.grupo]?.cor }}>{s.sigla}</span>
-                          <span className="info"><b>{s.label}</b><span>{s.arquivo}</span></span>
-                          <span className="check">✓</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                <div ref={carrosseisRef}>
+                  {SISTEMAS_GRUPOS.map((g) => {
+                    const lista = sistemasDoGrupo(g.key);
+                    const total = paginasDoGrupo(lista.length);
+                    const pg = Math.min(paginaGrupo[g.key] ?? 0, total - 1);
+                    const varias = total > 1;
+                    const proxima = lista.slice((pg + 1) * SISTEMAS_POR_PAGINA, (pg + 2) * SISTEMAS_POR_PAGINA);
+                    const anterior = lista.slice((pg - 1) * SISTEMAS_POR_PAGINA, pg * SISTEMAS_POR_PAGINA);
+                    return (
+                      <div key={g.key}>
+                        <div className="grp-head">
+                          <div className="group-title">
+                            <span className="grp-dot" style={{ background: g.cor }} />{g.titulo}
+                          </div>
+                          <span className="grp-count">
+                            {lista.length} {lista.length === 1 ? "sistema" : "sistemas"}
+                            {varias && ` · página ${pg + 1}/${total}`}
+                          </span>
+                        </div>
+
+                        <div className={`carousel ${pg < total - 1 ? "tem-proxima" : ""}`} data-pg={pg}>
+                          {varias && (
+                            <>
+                              <button type="button" className="cnav prev" disabled={pg === 0}
+                                aria-label="Sistemas anteriores" title="Anteriores"
+                                onClick={() => irParaPaginaGrupo(g.key, pg - 1, total)}>‹</button>
+                              <button type="button" className="cnav next" disabled={pg >= total - 1}
+                                aria-label="Mais sistemas" title="Mais sistemas"
+                                onClick={() => irParaPaginaGrupo(g.key, pg + 1, total)}>›</button>
+                            </>
+                          )}
+                          <div className="cviewport">
+                            <div className="ctrack" style={{ transform: `translateX(-${pg * 100}%)` }}>
+                              {Array.from({ length: total }, (_, i) => (
+                                <div className="cpage" key={i}>
+                                  <div className="sys-grid">
+                                    {lista.slice(i * SISTEMAS_POR_PAGINA, (i + 1) * SISTEMAS_POR_PAGINA).map((s) => (
+                                      <button key={s.value} type="button"
+                                        className={`sys ${sistema === s.value ? "sel" : ""}`}
+                                        onClick={() => selecionarSistema(s.value)}>
+                                        <span className="badge" style={{ background: GRUPO_INFO[s.grupo]?.cor }}>{s.sigla}</span>
+                                        <span className="info"><b>{s.label}</b><span>{s.arquivo}</span></span>
+                                        <span className="check">✓</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {varias && (
+                          <div className="cfoot">
+                            <div className="cdots">
+                              {Array.from({ length: total }, (_, i) => (
+                                <button key={i} type="button" className={`cdot ${i === pg ? "on" : ""}`}
+                                  aria-label={`Página ${i + 1}`} title={`Página ${i + 1}`}
+                                  onClick={() => irParaPaginaGrupo(g.key, i, total)} />
+                              ))}
+                            </div>
+                            {/* Diz em texto QUAIS sistemas estão na outra página. */}
+                            <button type="button" className="cmais"
+                              onClick={() => irParaPaginaGrupo(g.key, pg < total - 1 ? pg + 1 : pg - 1, total)}>
+                              {pg < total - 1
+                                ? <>Mais {proxima.length} nesta categoria: <b>{nomesResumidos(proxima)} →</b></>
+                                : <b>← {nomesResumidos(anterior)}</b>}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
             )}
 

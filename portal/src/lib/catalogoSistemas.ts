@@ -71,6 +71,34 @@ export const SISTEMAS_GRUPOS = [
 export const GRUPO_INFO: Record<string, { titulo: string; emoji: string; cor: string }> =
   Object.fromEntries(SISTEMAS_GRUPOS.map((g) => [g.key, { titulo: g.titulo, emoji: g.emoji, cor: g.cor }]));
 
+/* ─── Carrossel do seletor de sistemas ─────────────────────────────────────
+   Cada categoria mostra no máximo `SISTEMAS_POR_PAGINA` cartões por página; o
+   resto vai para as páginas seguintes, seguindo a ordem alfabética.          */
+
+/** Máximo de sistemas por página do carrossel (grade de 4 × 3 no desktop). */
+export const SISTEMAS_POR_PAGINA = 12;
+
+/** Sistemas de um grupo em ordem alfabética — também define a quebra de páginas. */
+export function sistemasDoGrupo(grupo: string): Sistema[] {
+  return SISTEMAS.filter((s) => s.grupo === grupo)
+    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+}
+
+/** Total de páginas de uma lista de sistemas (nunca menor que 1). */
+export function paginasDoGrupo(total: number): number {
+  return Math.max(1, Math.ceil(total / SISTEMAS_POR_PAGINA));
+}
+
+/**
+ * Nomes resumidos de uma fatia de sistemas — usado para dizer, em texto, QUAIS
+ * sistemas estão na outra página (para o usuário não achar que faltou algum).
+ */
+export function nomesResumidos(itens: Sistema[], limite = 3): string {
+  const nomes = itens.slice(0, limite).map((s) => s.label);
+  const resto = itens.length - nomes.length;
+  return nomes.join(", ") + (resto > 0 ? ` e mais ${resto}` : "");
+}
+
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro"]);
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza"]);

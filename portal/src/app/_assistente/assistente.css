@@ -140,6 +140,44 @@
 .lcw .sys .check { margin-left: auto; color: var(--lc-purple); opacity: 0; font-weight: 800; }
 .lcw .sys.sel .check { opacity: 1; }
 
+/* ─── Carrossel do seletor de sistema ───────────────────────────────────────
+   Cada categoria vira uma moldura com no máximo 12 cartões por página. Quatro
+   sinais avisam que existe página à frente (para o usuário não concluir que o
+   sistema dele não está na lista): o contador no cabeçalho, o destaque na seta
+   da direita, as bolinhas e o texto do rodapé citando os nomes que faltam.   */
+.lcw .grp-head { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 10px; }
+.lcw .grp-head:first-child { margin-top: 0; }
+.lcw .grp-head .group-title { margin: 0; }
+.lcw .grp-count { margin-left: auto; font-size: 11px; font-weight: 700; letter-spacing: .4px; color: var(--faint); }
+
+.lcw .carousel { position: relative; border: 1.5px solid var(--border); border-radius: var(--radius); background: var(--surface-2); padding: 12px 42px; }
+.lcw .cviewport { overflow: hidden; transition: height .34s cubic-bezier(.4, 0, .2, 1); }
+.lcw .ctrack { display: flex; width: 100%; align-items: flex-start; transition: transform .34s cubic-bezier(.4, 0, .2, 1); }
+.lcw .cpage { flex: 0 0 100%; min-width: 100%; }
+/* trava de segurança: em tela estreita o cartão acompanha a largura disponível */
+.lcw .carousel .sys-grid { grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr)); }
+
+.lcw .cnav { position: absolute; top: 50%; transform: translateY(-50%); width: 26px; height: 46px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 15px; line-height: 1; opacity: .7; transition: .15s; }
+.lcw .cnav:hover:not(:disabled) { opacity: 1; background: #fff; color: var(--lc-purple); border-color: var(--lc-purple-200); }
+.lcw .cnav:disabled { opacity: .22; }
+.lcw .cnav.prev { left: 7px; }
+.lcw .cnav.next { right: 7px; }
+/* existe página à frente → a seta da direita ganha destaque */
+.lcw .carousel.tem-proxima .cnav.next { opacity: 1; background: #fff; color: var(--lc-purple); border-color: var(--lc-purple-200); box-shadow: 0 0 0 3px var(--lc-purple-100); }
+
+.lcw .cfoot { display: flex; align-items: center; gap: 12px; margin: 9px 3px 0; }
+.lcw .cdots { display: flex; gap: 6px; align-items: center; }
+.lcw .cdot { width: 7px; height: 7px; padding: 0; border: none; border-radius: 50%; background: var(--border-strong); transition: .18s; }
+.lcw .cdot.on { width: 18px; border-radius: 4px; background: var(--lc-purple); }
+.lcw .cdot:hover:not(.on) { background: var(--faint); }
+.lcw .cmais { margin-left: auto; padding: 0; border: none; background: none; font: inherit; font-size: 11.5px; color: var(--muted); text-align: right; }
+.lcw .cmais b { font-weight: 600; color: var(--lc-purple); }
+.lcw .cmais:hover { color: var(--text); }
+
+@media (max-width: 620px) {
+  .lcw .carousel { padding: 10px 32px; }
+}
+
 /* ─── Regime ─── */
 .lcw .radio-row { display: flex; gap: 12px; flex-wrap: wrap; }
 .lcw .radio { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 11px; padding: 14px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); transition: .15s; text-align: left; }

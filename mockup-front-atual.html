@@ -1,0 +1,1375 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Migrador Web — Front atual (mockup)</title>
+<!--
+  ─────────────────────────────────────────────────────────────────────────────
+  MOCKUP do front ATUAL do Migrador Web (LC Sistemas) — snapshot de 01/09/2026.
+
+  O que é: retrato funcional da tela que hoje roda em `/` no portal
+  (portal/src/app/_assistente/AssistenteMigracao.tsx). O CSS abaixo é uma CÓPIA
+  VERBATIM de `assistente.css`, então a aparência é a real; a lógica das etapas
+  foi reescrita em JS puro para o arquivo abrir com dois cliques.
+
+  O que NÃO faz: não sobe arquivo, não fala com o worker, não migra nada. Os
+  estados vêm da lista de fallback do próprio portal, as cidades e o conteúdo
+  das planilhas são de demonstração, e a execução da etapa 6 é simulada com o
+  mesmo formato de log que o worker imprime de verdade.
+  ─────────────────────────────────────────────────────────────────────────────
+-->
+<style>
+/* ───────────────────────────────────────────────────────────────────────────
+   Estilos da NOVA interface em etapas (rota /assistente) — tema claro LC.
+
+   ATENÇÃO: no App Router todo CSS importado é GLOBAL. Por isso TODAS as regras
+   abaixo estão escopadas em `.lcw` (e as variáveis declaradas em `.lcw`, não em
+   :root), garantindo que as telas atuais (/ e /excel, tema escuro) continuem
+   exatamente como estão. Não editar globals.css.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+.lcw {
+  --lc-purple: #6e3fa6;
+  --lc-purple-600: #5c2f92;
+  --lc-purple-100: #f1eafa;
+  --lc-purple-200: #e2d3f5;
+  --lc-orange: #f6a21e;
+  --lc-orange-100: #fdefd3;
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --surface-2: #fafafc;
+  --text: #20242e;
+  --muted: #6b7180;
+  --faint: #9aa0ad;
+  --border: #e7e8ee;
+  --border-strong: #d6d8e0;
+  --green: #1fa971;
+  --green-100: #e4f6ee;
+  --red: #e0574c;
+  --shadow: 0 1px 2px rgba(20, 24, 40, 0.05), 0 8px 24px rgba(20, 24, 40, 0.06);
+  --radius: 14px;
+  --radius-sm: 10px;
+
+  flex: 1;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.lcw *, .lcw *::before, .lcw *::after { box-sizing: border-box; }
+.lcw button { font-family: inherit; cursor: pointer; }
+.lcw input, .lcw select { font-family: inherit; font-size: 14px; }
+.lcw code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; }
+
+/* ─── Top bar ─── */
+.lcw .topbar {
+  height: 60px; background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 14px; padding: 0 22px;
+  position: sticky; top: 0; z-index: 20;
+}
+.lcw .brand { display: flex; align-items: center; gap: 10px; }
+.lcw .brand .logo { width: 38px; height: 38px; border-radius: 10px; flex: none; box-shadow: 0 2px 6px rgba(246,162,30,.35); }
+.lcw .brand .name { font-weight: 700; font-size: 16px; letter-spacing: -.2px; }
+.lcw .brand .name b { color: var(--lc-purple); }
+.lcw .brand .sub { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: .5px; text-transform: uppercase; }
+.lcw .vdiv { width: 1px; height: 26px; background: var(--border); margin: 0 4px; }
+.lcw .spacer { flex: 1; }
+.lcw .pill {
+  display: inline-flex; align-items: center; gap: 7px; background: var(--lc-orange-100);
+  color: #9a6b12; border: 1px solid #f3d9a6; border-radius: 999px; padding: 5px 12px;
+  font-size: 12px; font-weight: 600;
+}
+.lcw .pill.off { background: #fdecea; border-color: #f3b5ae; color: #a3352a; }
+.lcw .pill.on { background: var(--green-100); border-color: #bee8d4; color: #116b47; }
+.lcw .linkold {
+  font-size: 12.5px; font-weight: 600; color: var(--muted); text-decoration: none;
+  border: 1px solid var(--border); border-radius: 999px; padding: 6px 13px; background: var(--surface);
+}
+.lcw .linkold:hover { background: var(--surface-2); color: var(--text); }
+
+/* ─── Layout ─── */
+.lcw .wrap { max-width: 1120px; margin: 0 auto; padding: 26px 22px 60px; }
+.lcw .page-head { margin: 6px 2px 20px; }
+.lcw .page-head h1 { margin: 0; font-size: 22px; letter-spacing: -.4px; }
+.lcw .page-head p { margin: 5px 0 0; color: var(--muted); }
+
+/* ─── Stepper ─── */
+.lcw .stepper {
+  display: flex; align-items: center; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px 18px; box-shadow: var(--shadow);
+  margin-bottom: 22px; gap: 4px; overflow-x: auto;
+}
+.lcw .step { display: flex; align-items: center; gap: 10px; flex: none; background: none; border: none; padding: 0; }
+.lcw .step .dot {
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; font-size: 13px; background: var(--surface-2); color: var(--faint);
+  border: 2px solid var(--border); transition: .25s;
+}
+.lcw .step .lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.lcw .step.active .dot { background: var(--lc-purple); border-color: var(--lc-purple); color: #fff; box-shadow: 0 0 0 4px var(--lc-purple-100); }
+.lcw .step.active .lbl { color: var(--lc-purple); }
+.lcw .step.done .dot { background: var(--green); border-color: var(--green); color: #fff; }
+.lcw .step.done .lbl { color: var(--text); }
+.lcw .step.clickable { cursor: pointer; border-radius: 999px; padding: 4px 8px; margin: -4px -2px; transition: .15s; }
+.lcw .step.clickable:hover { background: var(--lc-purple-100); }
+.lcw .step.clickable:hover .lbl { color: var(--lc-purple); }
+.lcw .step.clickable:hover .dot { border-color: var(--lc-purple); box-shadow: 0 0 0 3px var(--lc-purple-200); }
+.lcw .step.locked { opacity: .55; cursor: default; }
+.lcw .step-line { flex: 1 1 24px; min-width: 16px; height: 2px; background: var(--border); border-radius: 2px; }
+.lcw .step-line.done { background: var(--green); }
+.lcw .stepper-hint { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--faint); margin: -12px 4px 18px; }
+
+/* ─── Card ─── */
+.lcw .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.lcw .card-body { padding: 26px 28px; }
+.lcw .card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.lcw .card-head .num { width: 30px; height: 30px; border-radius: 9px; background: var(--lc-purple-100); color: var(--lc-purple); display: grid; place-items: center; font-weight: 700; flex: none; }
+.lcw .card-head h2 { margin: 0; font-size: 17px; letter-spacing: -.3px; }
+.lcw .card-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+
+.lcw .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 680px) { .lcw .grid2 { grid-template-columns: 1fr; } }
+.lcw .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.lcw .field .req { color: var(--red); }
+.lcw .control {
+  width: 100%; height: 44px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); padding: 0 13px; transition: .15s; outline: none;
+}
+.lcw .control:focus { border-color: var(--lc-purple); box-shadow: 0 0 0 3px var(--lc-purple-100); }
+.lcw .control:disabled { background: var(--surface-2); color: var(--faint); cursor: not-allowed; }
+.lcw select.control { appearance: none; padding-right: 36px; background-repeat: no-repeat; background-position: right 13px center;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7180' stroke-width='2.5'><path d='M6 9l6 6 6-6'/></svg>"); }
+.lcw .hint { font-size: 11.5px; color: var(--faint); margin-top: 6px; }
+.lcw .erro { margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-sm); background: #fdecea; border: 1px solid #f3b5ae; color: #a3352a; font-size: 13px; font-weight: 600; }
+
+/* ─── Seletor de sistema ─── */
+.lcw .group-title { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin: 18px 0 10px; }
+.lcw .group-title:first-child { margin-top: 0; }
+.lcw .grp-dot { width: 9px; height: 9px; border-radius: 50%; }
+.lcw .sys-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
+.lcw .sys { display: flex; align-items: center; gap: 11px; padding: 11px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); transition: .15s; text-align: left; }
+.lcw .sys:hover { border-color: var(--lc-purple-200); background: var(--surface-2); }
+.lcw .sys.sel { border-color: var(--lc-purple); background: var(--lc-purple-100); box-shadow: 0 0 0 3px var(--lc-purple-100); }
+.lcw .sys .badge { width: 36px; height: 36px; border-radius: 9px; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12.5px; flex: none; }
+.lcw .sys .info { min-width: 0; }
+.lcw .sys .info b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lcw .sys .info span { font-size: 11px; color: var(--muted); }
+.lcw .sys .check { margin-left: auto; color: var(--lc-purple); opacity: 0; font-weight: 800; }
+.lcw .sys.sel .check { opacity: 1; }
+
+/* ─── Regime ─── */
+.lcw .radio-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.lcw .radio { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 11px; padding: 14px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); transition: .15s; text-align: left; }
+.lcw .radio:hover { border-color: var(--lc-purple-200); }
+.lcw .radio.sel { border-color: var(--lc-purple); background: var(--lc-purple-100); }
+.lcw .radio .ring { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-strong); flex: none; display: grid; place-items: center; }
+.lcw .radio.sel .ring::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--lc-purple); }
+.lcw .radio.sel .ring { border-color: var(--lc-purple); }
+.lcw .radio b { font-size: 14px; }
+.lcw .radio span.d { display: block; font-size: 11.5px; color: var(--muted); }
+
+/* ─── Upload ─── */
+.lcw .drop { border: 2px dashed var(--border-strong); border-radius: var(--radius); background: var(--surface-2); padding: 34px; text-align: center; transition: .15s; cursor: pointer; width: 100%; }
+.lcw .drop:hover, .lcw .drop.over { border-color: var(--lc-purple); background: var(--lc-purple-100); }
+.lcw .drop .up-ic { width: 56px; height: 56px; border-radius: 14px; background: var(--lc-purple-100); color: var(--lc-purple); display: grid; place-items: center; margin: 0 auto 12px; font-size: 24px; }
+.lcw .drop b { font-size: 15px; }
+.lcw .drop p { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+.lcw .file-chip { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.lcw .file-chip .fic { width: 40px; height: 40px; border-radius: 9px; background: var(--green-100); color: var(--green); display: grid; place-items: center; font-size: 18px; flex: none; }
+.lcw .file-chip b { font-size: 13.5px; }
+.lcw .file-chip span { font-size: 11.5px; color: var(--muted); }
+.lcw .file-chip .rm { margin-left: auto; color: var(--faint); border: none; background: none; font-size: 18px; }
+
+/* ─── Grupos de tabelas ─── */
+.lcw .tbl-group { margin-bottom: 16px; }
+.lcw .tbl-group h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+.lcw .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lcw .chip { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--muted); transition: .15s; }
+.lcw .chip:hover { border-color: var(--lc-purple-200); }
+.lcw .chip.sel { border-color: var(--lc-purple); background: var(--lc-purple-100); color: var(--lc-purple); }
+.lcw .chip.disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
+.lcw .chip .box { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--border-strong); display: grid; place-items: center; font-size: 10px; color: #fff; }
+.lcw .chip.sel .box { background: var(--lc-purple); border-color: var(--lc-purple); }
+.lcw .chip small { font-weight: 500; color: var(--faint); }
+
+.lcw .switch-row { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; padding: 16px; border: 1.5px solid var(--lc-orange); border-radius: var(--radius); background: linear-gradient(0deg, var(--lc-orange-100), var(--surface)); }
+.lcw .switch-head { display: flex; align-items: center; gap: 14px; }
+/* Campo revelado ao ligar o pacote LC WEB (ex.: CNPJ). */
+.lcw .switch-extra { padding: 14px 0 2px 62px; border-top: 1px dashed #f3d9a6; animation: lcwFade .2s; }
+@media (max-width: 560px) { .lcw .switch-extra { padding-left: 0; } }
+.lcw .switch { width: 48px; height: 28px; border-radius: 999px; background: var(--border-strong); position: relative; flex: none; transition: .2s; border: none; }
+.lcw .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.lcw .switch.on { background: var(--lc-orange); }
+.lcw .switch.on::after { left: 23px; }
+.lcw .switch-row b { font-size: 14px; }
+.lcw .switch-row span { display: block; font-size: 12px; color: var(--muted); }
+
+/* ─── Excel: slots + mapeamento + prévia ─── */
+.lcw .excel-slots { display: grid; gap: 12px; }
+.lcw .eslot { display: flex; align-items: center; gap: 13px; padding: 15px 16px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius); background: var(--surface-2); text-align: left; transition: .15s; width: 100%; }
+.lcw .eslot:hover { border-color: var(--green); background: var(--green-100); }
+.lcw .eslot.loaded { border-style: solid; border-color: var(--green); background: var(--surface); }
+.lcw .eslot .eic { width: 42px; height: 42px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); display: grid; place-items: center; font-size: 20px; flex: none; }
+.lcw .eslot.loaded .eic { background: var(--green-100); border-color: var(--green); }
+.lcw .eslot .etx b { font-size: 14px; }
+.lcw .eslot .etx span { display: block; font-size: 12px; color: var(--muted); }
+.lcw .eslot .etag { margin-left: auto; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+.lcw .eslot .etag.req { color: #9a6b12; background: var(--lc-orange-100); border-color: #f3d9a6; }
+.lcw .eslot .etag.ok { color: var(--green); background: var(--green-100); border-color: var(--green); }
+
+.lcw .map-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.lcw .map-tab { padding: 8px 15px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface); font-weight: 600; font-size: 13px; color: var(--muted); }
+.lcw .map-tab.sel { border-color: var(--green); background: var(--green-100); color: var(--green); }
+.lcw .map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+@media (max-width: 680px) { .lcw .map-grid { grid-template-columns: 1fr; } }
+.lcw .map-row { display: grid; grid-template-columns: 1fr 1.1fr; align-items: center; gap: 10px; }
+.lcw .map-row .fld { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lcw .map-row .fld .dt { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--border-strong); }
+.lcw .map-row .fld .dt.on { background: var(--green); }
+.lcw .map-row select { height: 38px; }
+.lcw .map-note { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--green-100); border: 1px solid #bee8d4; font-size: 12.5px; color: #116b47; }
+
+.lcw .preview-wrap { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 18px; }
+.lcw .preview-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.lcw .preview-head .tag { margin-left: auto; font-weight: 600; color: var(--faint); font-size: 11.5px; }
+.lcw .preview-scroll { overflow-x: auto; }
+.lcw table.preview { border-collapse: collapse; width: 100%; font-size: 12px; white-space: nowrap; }
+.lcw table.preview th { background: var(--surface-2); color: var(--muted); font-weight: 700; text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.lcw table.preview td { padding: 7px 12px; border-bottom: 1px solid var(--border); }
+.lcw table.preview tr:last-child td { border-bottom: none; }
+.lcw table.preview tbody tr:nth-child(even) { background: var(--surface-2); }
+
+/* ─── Revisão ─── */
+.lcw .review { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 680px) { .lcw .review { grid-template-columns: 1fr; } }
+.lcw .rev-item { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.lcw .rev-item small { display: block; font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--faint); margin-bottom: 4px; }
+.lcw .rev-item b { font-size: 14.5px; }
+
+/* ─── Progresso ─── */
+.lcw .prog-top { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.lcw .prog-ring { width: 60px; height: 60px; flex: none; }
+.lcw .prog-pct { font-size: 26px; font-weight: 800; letter-spacing: -.5px; }
+.lcw .bar { height: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; margin: 10px 0 20px; }
+.lcw .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--lc-purple), var(--lc-orange)); border-radius: 999px; transition: width .4s; }
+.lcw .logbox { background: #14161d; color: #d7dae3; border-radius: var(--radius-sm); padding: 14px 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.6; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.lcw .logbox .l-err { color: #ff9d92; }
+.lcw .logbox .l-ok { color: #7ee2b0; }
+.lcw .logbox .l-step { color: #cbb2f0; }
+.lcw .done-ic { width: 72px; height: 72px; border-radius: 50%; background: var(--green-100); color: var(--green); display: grid; place-items: center; font-size: 34px; margin: 0 auto 14px; }
+.lcw .done-ic.err { background: #fdecea; color: var(--red); }
+.lcw .done-card { text-align: center; padding: 8px 10px 6px; }
+.lcw .dl-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+.lcw .fila { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--lc-purple-100); border: 1px solid var(--lc-purple-200); color: var(--lc-purple-600); font-size: 12.5px; font-weight: 600; margin-bottom: 16px; }
+
+/* ─── Botões / navegação ─── */
+.lcw .foot { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+.lcw .btn { height: 46px; padding: 0 22px; border-radius: var(--radius-sm); font-weight: 700; font-size: 14px; border: 1px solid transparent; display: inline-flex; align-items: center; gap: 9px; transition: .15s; text-decoration: none; }
+.lcw .btn-primary { background: var(--lc-purple); color: #fff; box-shadow: 0 6px 18px rgba(110,63,166,.28); }
+.lcw .btn-primary:hover { background: var(--lc-purple-600); }
+.lcw .btn:disabled { background: var(--border-strong); color: var(--surface); box-shadow: none; cursor: not-allowed; opacity: .8; }
+.lcw .btn-ghost { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+.lcw .btn-ghost:hover { background: var(--surface-2); }
+.lcw .btn-orange { background: var(--lc-orange); color: #3a2a06; box-shadow: 0 6px 18px rgba(246,162,30,.3); }
+.lcw .btn-orange:hover { filter: brightness(1.04); }
+.lcw .btn-danger { background: var(--surface); color: var(--red); border-color: #f3b5ae; }
+.lcw .btn-lg { height: 52px; font-size: 15px; padding: 0 30px; }
+
+.lcw .spin { width: 15px; height: 15px; border: 2px solid var(--lc-purple-200); border-top-color: var(--lc-purple); border-radius: 50%; animation: lcwSpin .7s linear infinite; }
+@keyframes lcwSpin { to { transform: rotate(360deg); } }
+.lcw .fade { animation: lcwFade .25s; }
+@keyframes lcwFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+/* === NOVO: carrossel do seletor de sistemas ================================
+   Bloco a portar para assistente.css quando aprovado. Só acrescenta classes,
+   nao altera nenhuma regra existente.                                      */
+.lcw .grp-head { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 10px; }
+.lcw .grp-head:first-child { margin-top: 0; }
+.lcw .grp-head .group-title { margin: 0; }
+.lcw .grp-count { margin-left: auto; font-size: 11px; font-weight: 700; letter-spacing: .4px; color: var(--faint); }
+
+.lcw .carousel { position: relative; border: 1.5px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-2); padding: 12px 42px; }
+.lcw .cviewport { overflow: hidden; transition: height .34s cubic-bezier(.4, 0, .2, 1); }
+.lcw .ctrack { display: flex; width: 100%; align-items: flex-start; transition: transform .34s cubic-bezier(.4, 0, .2, 1); }
+.lcw .cpage { flex: 0 0 100%; min-width: 100%; }
+/* trava de seguranca: em tela estreita o cartao acompanha a largura disponivel */
+.lcw .carousel .sys-grid { grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr)); }
+@media (max-width: 620px) { .lcw .carousel { padding: 10px 32px; } }
+
+.lcw .cnav { position: absolute; top: 50%; transform: translateY(-50%); width: 26px; height: 46px;
+  display: grid; place-items: center; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--muted); font-size: 15px; line-height: 1; opacity: .7; transition: .15s; }
+.lcw .cnav:hover:not(:disabled) { opacity: 1; background: #fff; color: var(--lc-purple); border-color: var(--lc-purple-200); }
+.lcw .cnav:disabled { opacity: .22; }
+.lcw .cnav.prev { left: 7px; }
+.lcw .cnav.next { right: 7px; }
+
+/* Quando existe pagina a frente, a seta da direita ganha destaque (sinal de que tem mais) */
+.lcw .carousel.tem-proxima .cnav.next { opacity: 1; background: #fff; color: var(--lc-purple);
+  border-color: var(--lc-purple-200); box-shadow: 0 0 0 3px var(--lc-purple-100); }
+
+.lcw .cfoot { display: flex; align-items: center; gap: 12px; margin: 9px 3px 0; }
+.lcw .cdots { display: flex; gap: 6px; align-items: center; }
+.lcw .cdot { width: 7px; height: 7px; padding: 0; border: none; border-radius: 50%; background: var(--border-strong); transition: .18s; }
+.lcw .cdot.on { width: 18px; border-radius: 4px; background: var(--lc-purple); }
+.lcw .cdot:hover:not(.on) { background: var(--faint); }
+.lcw .cmais { margin-left: auto; padding: 0; border: none; background: none; font: inherit;
+  font-size: 11.5px; color: var(--muted); text-align: right; }
+.lcw .cmais b { font-weight: 600; color: var(--lc-purple); }
+.lcw .cmais:hover { color: var(--text); }
+
+/* Ajustes exclusivos do mockup (o arquivo roda fora do Next, sem globals.css) */
+html, body { margin: 0; padding: 0; }
+body { display: flex; min-height: 100vh; background: #f4f5f8; }
+.mock-note {
+  position: fixed; right: 14px; bottom: 14px; z-index: 50;
+  background: #20242e; color: #fff; font: 600 11.5px/1 "Segoe UI", sans-serif;
+  padding: 8px 12px; border-radius: 999px; opacity: .82;
+  font-family: "Segoe UI", -apple-system, Roboto, Helvetica, Arial, sans-serif;
+}
+</style>
+</head>
+<body>
+<div class="lcw" id="app"></div>
+<div class="mock-note">mockup visual · sem servidor</div>
+
+<script>
+/* ════════════════════════════════════════════════════════════════════════════
+   1. CATÁLOGO — espelho de portal/src/lib/catalogoSistemas.ts
+   ════════════════════════════════════════════════════════════════════════════ */
+const SISTEMAS = [
+  { value:"syspdv",     grupo:"firebird",  label:"Syspdv",                   arquivo:".FDB",              sigla:"SY" },
+  { value:"gdoor",      grupo:"firebird",  label:"GDoor",                    arquivo:".FDB",              sigla:"GD" },
+  { value:"clipp",      grupo:"firebird",  label:"Clipp",                    arquivo:".FBK / .FDB",       sigla:"CL" },
+  { value:"clippro",    grupo:"firebird",  label:"Clipp Store / Clip Pro",   arquivo:".FDB",              sigla:"CS" },
+  { value:"prodo",      grupo:"firebird",  label:"Prodo",                    arquivo:".FDB",              sigla:"PD" },
+  { value:"salepro",    grupo:"firebird",  label:"SalePro",                  arquivo:".FDB",              sigla:"SP" },
+  { value:"sgbr",       grupo:"firebird",  label:"SGBR",                     arquivo:".FDB",              sigla:"SG" },
+  { value:"conectpdv",  grupo:"firebird",  label:"Conect PDV",               arquivo:".FDB",              sigla:"CN" },
+  { value:"gfil",       grupo:"firebird",  label:"GFIL",                     arquivo:".FDB liberado",     sigla:"GF" },
+  { value:"sief",       grupo:"firebird",  label:"SIEF",                     arquivo:".FDB / .FBK",       sigla:"SI" },
+  { value:"athenas",    grupo:"firebird",  label:"Athenas — Whitelabel",     arquivo:".FDB",              sigla:"AT" },
+  { value:"hotline",    grupo:"firebird",  label:"Host — Hotline",           arquivo:".FDB",              sigla:"HL" },
+  { value:"acmil",      grupo:"firebird",  label:"ACMIL",                    arquivo:".FDB / .FBK",       sigla:"AC" },
+  { value:"resulth",    grupo:"firebird",  label:"Result Business",          arquivo:".FB / .FDB",        sigla:"RB" },
+  { value:"arpa",       grupo:"postgres",  label:"ARPA",                     arquivo:".backup",           sigla:"AR" },
+  { value:"gestores",   grupo:"postgres",  label:"Gestores / Brajan",        arquivo:".backup",           sigla:"GB" },
+  { value:"trido",      grupo:"postgres",  label:"Trido",                    arquivo:".backup",           sigla:"TR" },
+  { value:"lcweb",      grupo:"postgres",  label:"LC Web",                   arquivo:".backup (PG 17)",   sigla:"LW" },
+  { value:"yzidro",     grupo:"postgres",  label:"Yzidro",                   arquivo:".backup",           sigla:"YZ" },
+  { value:"linkpro",    grupo:"postgres",  label:"Link Pro",                 arquivo:".backup",           sigla:"LP" },
+  { value:"vrsystem",   grupo:"sqlserver", label:"E-Trade / VR System",      arquivo:".MDF+.LDF ou .BAK", sigla:"VR" },
+  { value:"sicnet",     grupo:"sqlserver", label:"Sicnet",                   arquivo:".BAK",              sigla:"SC" },
+  { value:"better",     grupo:"sqlserver", label:"Better Desktop",           arquivo:".BAK",              sigla:"BT" },
+  { value:"hiper",      grupo:"sqlserver", label:"Hiper",                    arquivo:".BAK",              sigla:"HP" },
+  { value:"esystem",    grupo:"sqlserver", label:"ESystem / Amazon System",  arquivo:".MDF+.LDF",         sigla:"ES" },
+  { value:"rm",         grupo:"sqlserver", label:"RM Sistemas",              arquivo:".MDF+.LDF",         sigla:"RM" },
+  { value:"moderniza",  grupo:"sqlserver", label:"Moderniza / Lojamix",      arquivo:".BAK",              sigla:"MZ" },
+  { value:"digisat",    grupo:"mysql",     label:"Digisat",                  arquivo:".zip",              sigla:"DG" },
+  { value:"sti3",       grupo:"mysql",     label:"STI3 Power Stock",         arquivo:".sql",              sigla:"S3" },
+  { value:"supermarket",grupo:"mysql",     label:"Supermarket / Sam System", arquivo:".sql",              sigla:"SM" },
+  { value:"excel",      grupo:"excel",     label:"Excel / Planilha",         arquivo:".xlsx · .xls · .csv", sigla:"XL" },
+];
+
+const SISTEMAS_GRUPOS = [
+  { key:"firebird",  titulo:"Firebird",   emoji:"🔥", cor:"#f0803c" },
+  { key:"postgres",  titulo:"PostgreSQL", emoji:"🐘", cor:"#4a90d9" },
+  { key:"sqlserver", titulo:"SQL Server", emoji:"🟥", cor:"#e0574c" },
+  { key:"mysql",     titulo:"MySQL",      emoji:"🐬", cor:"#12a5b8" },
+  { key:"excel",     titulo:"Planilha (sem banco de origem)", emoji:"📄", cor:"#1fa971" },
+];
+const GRUPO_INFO = Object.fromEntries(SISTEMAS_GRUPOS.map(g => [g.key, g]));
+
+const SISTEMAS_POSTGRES  = new Set(["arpa","gestores","trido","lcweb","yzidro","linkpro"]);
+const SISTEMAS_SQLSERVER = new Set(["vrsystem","sicnet","better","hiper","esystem","rm","moderniza"]);
+const SISTEMAS_MYSQL     = new Set(["digisat"]);
+const SISTEMAS_MYSQLDUMP = new Set(["sti3","supermarket"]);
+
+function accitaExtensoes(s) {
+  if (SISTEMAS_SQLSERVER.has(s)) return ".bak,.mdf,.ldf";
+  if (SISTEMAS_POSTGRES.has(s))  return ".backup,.dump,.sql";
+  if (SISTEMAS_MYSQLDUMP.has(s)) return ".sql";
+  if (SISTEMAS_MYSQL.has(s))     return ".zip";
+  return ".fdb,.fbk";
+}
+const aceitaMultiplos = s => SISTEMAS_SQLSERVER.has(s);
+
+const SISTEMA_GRUPOS_INDISPONIVEIS = {
+  gestores: ["pagar"],
+  sief: ["receber","pagar"],
+  supermarket: ["receber","pagar"],
+};
+
+const GRUPOS_TABELAS = {
+  produto:      { id:"produto",      label:"Produtos",          hint:"Cadastros principais + tributação",
+                  tables:["PRODUTO","UNIDADE","CATEGORIA","SUBCATEGORIA","FABRICANTE","CST","NCM","CEST","GRUPO_TRIBUTACAO"], requires:[] },
+  fornecedores: { id:"fornecedores", label:"Fornecedores",      hint:"Cadastro de fornecedor",
+                  tables:["FORNECEDORES"], requires:[] },
+  cliente:      { id:"cliente",      label:"Clientes",          hint:"Base de cadastro",
+                  tables:["CLIENTE"], requires:[] },
+  estoque:      { id:"estoque",      label:"Estoque",           hint:"Saldos e movimentos",
+                  tables:["AJUSTE_ESTOQUE","ESTOQUE_SALDO","ESTOQUE"], requires:["produto"] },
+  receber:      { id:"receber",      label:"Contas a receber",  hint:"Títulos em aberto",
+                  tables:["RECEBER"], requires:["cliente"] },
+  pagar:        { id:"pagar",        label:"Contas a pagar",    hint:"Títulos em aberto",
+                  tables:["PAGAR"], requires:["fornecedores"] },
+};
+
+const SECOES_TABELAS = [
+  { titulo:"Cadastros",  grupos:["produto","fornecedores","cliente"] },
+  { titulo:"Estoque",    grupos:["estoque"] },
+  { titulo:"Financeiro", grupos:["receber","pagar"] },
+];
+
+function tabelasDosGrupos(grupos) {
+  const out = new Set();
+  for (const g of grupos) {
+    const def = GRUPOS_TABELAS[g];
+    if (def) def.tables.forEach(t => out.add(t));
+  }
+  return Array.from(out);
+}
+
+const CAMPOS_PRODUTO = [
+  { key:"nome", label:"Nome do produto", req:true },
+  { key:"codigo", label:"Código (interno do sistema)" },
+  { key:"referencia", label:"Referência" },
+  { key:"codigo_barras", label:"Código de barras (EAN)" },
+  { key:"descricao", label:"Descrição complementar" },
+  { key:"ncm", label:"NCM" },
+  { key:"cest", label:"CEST" },
+  { key:"cst", label:"CST / CSOSN" },
+  { key:"pis", label:"PIS (CST)" },
+  { key:"pis_aliquota", label:"Alíquota PIS (%)" },
+  { key:"cofins", label:"COFINS (CST)" },
+  { key:"cofins_aliquota", label:"Alíquota COFINS (%)" },
+  { key:"preco_custo", label:"Preço de custo" },
+  { key:"preco_venda", label:"Preço de venda" },
+  { key:"preco_venda2", label:"Preço de venda 2 (atacado)" },
+  { key:"estoque", label:"Estoque (quantidade)" },
+  { key:"balanca", label:"Balança (S/N → pesável + fracionado)" },
+  { key:"unidade", label:"Unidade (UN, KG…)" },
+  { key:"categoria", label:"Categoria" },
+  { key:"fabricante", label:"Fabricante / marca" },
+];
+const CAMPOS_CLIENTE = [
+  { key:"codigo", label:"Código (→ nº cartão)" },
+  { key:"nome", label:"Nome / Razão social", req:true },
+  { key:"apelido", label:"Apelido / Nome fantasia" },
+  { key:"cpf_cnpj", label:"CPF / CNPJ" },
+  { key:"tipo", label:"Tipo pessoa (F/J)" },
+  { key:"logradouro", label:"Logradouro" },
+  { key:"numero", label:"Número" },
+  { key:"complemento", label:"Complemento" },
+  { key:"referencia", label:"Referência" },
+  { key:"bairro", label:"Bairro" },
+  { key:"cidade", label:"Cidade" },
+  { key:"estado", label:"Estado (UF)" },
+  { key:"cep", label:"CEP" },
+  { key:"telefone", label:"Telefone" },
+  { key:"email", label:"E-mail" },
+  { key:"ativo", label:"Ativo" },
+];
+const CAMPOS_RECEBER = [
+  { key:"cliente_codigo", label:"Código do cliente (liga por nº cartão)" },
+  { key:"cliente_nome", label:"Nome do cliente (liga por nome)" },
+  { key:"documento", label:"Documento / nº doc" },
+  { key:"parcela", label:"Parcela" },
+  { key:"emissao", label:"Emissão / lançamento" },
+  { key:"vencimento", label:"Vencimento" },
+  { key:"valor", label:"Valor", req:true },
+  { key:"obs", label:"Observação" },
+];
+const ABAS_EXCEL = [
+  { key:"produto", label:"Produtos",         emoji:"🧴", campos:CAMPOS_PRODUTO, obrigatoria:true  },
+  { key:"cliente", label:"Clientes",         emoji:"👤", campos:CAMPOS_CLIENTE, obrigatoria:false },
+  { key:"receber", label:"Contas a receber", emoji:"💰", campos:CAMPOS_RECEBER, obrigatoria:false },
+];
+
+const SINONIMOS_EXCEL = {
+  produto: {
+    nome:["nome","descricao","produto","descricao do produto"],
+    codigo:["codigo","cod","cod interno","codigo interno"],
+    referencia:["referencia","ref"],
+    codigo_barras:["codigo de barras","cod barras","barras","ean","gtin"],
+    descricao:["descricao complementar","complemento"],
+    ncm:["ncm","nbm"], cest:["cest"], cst:["cst","csosn","situacao tributaria"],
+    pis:["pis"], pis_aliquota:["aliquota pis","aliq pis"],
+    cofins:["cofins"], cofins_aliquota:["aliquota cofins","aliq cofins"],
+    preco_custo:["preco custo","custo"], preco_venda:["preco venda","preco","venda"],
+    preco_venda2:["preco venda 2","atacado","preco atacado"],
+    estoque:["estoque","quantidade","qtde","saldo"],
+    balanca:["balanca","pesavel"], unidade:["unidade","unid","un"],
+    categoria:["categoria","grupo","setor"], fabricante:["fabricante","marca"],
+  },
+  cliente: {
+    codigo:["codigo","cod","cartao"], nome:["nome","razao social","cliente","razao"],
+    apelido:["apelido","fantasia","nome fantasia"], cpf_cnpj:["cpf","cnpj","cpf/cnpj","documento"],
+    tipo:["tipo","pessoa","f/j"], logradouro:["logradouro","endereco","rua"],
+    numero:["numero","num","nro"], complemento:["complemento"],
+    referencia:["referencia","ponto de referencia"], bairro:["bairro"],
+    cidade:["cidade","municipio"], estado:["estado","uf"], cep:["cep"],
+    telefone:["telefone","fone","celular","tel"], email:["email","e-mail"],
+    ativo:["ativo","situacao"],
+  },
+  receber: {
+    cliente_codigo:["codigo cliente","cod cliente","cartao"],
+    cliente_nome:["cliente","nome cliente","nome"],
+    documento:["documento","doc","nf","titulo"], parcela:["parcela"],
+    emissao:["emissao","lancamento","data emissao"],
+    vencimento:["vencimento","data vencimento","venc"],
+    valor:["valor","vlr","total"], obs:["obs","observacao","historico"],
+  },
+};
+
+function normalizarCabecalho(s) {
+  return String(s).normalize("NFD").replace(new RegExp("[\u0300-\u036f]", "g"),"")
+    .toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+}
+function autoMapearColunas(cabecalhos, aba) {
+  const campos = ABAS_EXCEL.find(a => a.key === aba).campos;
+  const syn = SINONIMOS_EXCEL[aba];
+  const heads = cabecalhos.map(h => ({ raw:h, norm:normalizarCabecalho(h) }));
+  const usados = new Set(); const mapa = {};
+  for (const passo of ["exato","contem"]) {
+    for (const campo of campos) {
+      if (mapa[campo.key]) continue;
+      const alvos = (syn[campo.key] || [campo.key]).map(normalizarCabecalho);
+      const achado = heads.find(h => !usados.has(h.raw) &&
+        (passo === "exato" ? alvos.includes(h.norm) : alvos.some(a => h.norm.includes(a))));
+      if (achado) { mapa[campo.key] = achado.raw; usados.add(achado.raw); }
+    }
+  }
+  return mapa;
+}
+
+const ESTADOS_DEFAULT = [
+  {id:1,uf:"AM",nome:"AMAZONAS"},{id:2,uf:"AP",nome:"AMAPA"},{id:3,uf:"AC",nome:"ACRE"},
+  {id:4,uf:"AL",nome:"ALAGOAS"},{id:5,uf:"BA",nome:"BAHIA"},{id:6,uf:"CE",nome:"CEARA"},
+  {id:7,uf:"DF",nome:"DISTRITO FEDERAL"},{id:8,uf:"ES",nome:"ESPIRITO SANTO"},{id:9,uf:"GO",nome:"GOIAS"},
+  {id:10,uf:"MA",nome:"MARANHAO"},{id:11,uf:"MG",nome:"MINAS GERAIS"},{id:12,uf:"MS",nome:"MATO GROSSO DO SUL"},
+  {id:13,uf:"MT",nome:"MATO GROSSO"},{id:14,uf:"PA",nome:"PARA"},{id:15,uf:"PB",nome:"PARAIBA"},
+  {id:16,uf:"PE",nome:"PERNAMBUCO"},{id:17,uf:"PR",nome:"PARANA"},{id:18,uf:"PI",nome:"PIAUI"},
+  {id:19,uf:"RJ",nome:"RIO DE JANEIRO"},{id:20,uf:"RN",nome:"RIO GRANDE DO NORTE"},{id:21,uf:"RS",nome:"RIO GRANDE DO SUL"},
+  {id:22,uf:"RO",nome:"RONDONIA"},{id:23,uf:"RR",nome:"RORAIMA"},{id:24,uf:"SP",nome:"SAO PAULO"},
+  {id:25,uf:"SE",nome:"SERGIPE"},{id:26,uf:"SC",nome:"SANTA CATARINA"},{id:27,uf:"TO",nome:"TOCANTINS"},
+  {id:28,uf:"EX",nome:"EXTERIOR"},
+];
+
+/* Cidades de demonstração (no portal real vêm de /api/cidades?uf=) */
+const CIDADES_DEMO = {
+  MA:["ACAILANDIA","BACABAL","CAXIAS","IMPERATRIZ","SAO LUIS","SAO PEDRO DA AGUA BRANCA","TIMON"],
+  PA:["ANANINDEUA","BELEM","CASTANHAL","MARABA","PARAUAPEBAS","SANTAREM"],
+  SP:["CAMPINAS","GUARULHOS","OSASCO","RIBEIRAO PRETO","SANTOS","SAO PAULO","SOROCABA"],
+  MG:["BELO HORIZONTE","CONTAGEM","JUIZ DE FORA","MONTES CLAROS","UBERLANDIA"],
+  CE:["CAUCAIA","FORTALEZA","JUAZEIRO DO NORTE","SOBRAL"],
+  BA:["CAMACARI","FEIRA DE SANTANA","ITABUNA","SALVADOR","VITORIA DA CONQUISTA"],
+  GO:["ANAPOLIS","APARECIDA DE GOIANIA","GOIANIA","RIO VERDE"],
+  PR:["CASCAVEL","CURITIBA","LONDRINA","MARINGA","PONTA GROSSA"],
+};
+
+/* Planilhas de demonstração para o fluxo Excel */
+const PLANILHA_DEMO = {
+  produto: {
+    headers:["CODIGO","DESCRICAO","COD BARRAS","NCM","CEST","UNIDADE","ESTOQUE","PRECO CUSTO","PRECO VENDA","CATEGORIA","MARCA"],
+    rows:[
+      ["1001","ARROZ BRANCO TIPO 1 5KG","7891234567895","10063021","1700100","UN","240,000","18,90","24,90","MERCEARIA","TIO JOAO"],
+      ["1002","FEIJAO CARIOCA 1KG","7891234567901","07133319","1700100","UN","180,000","6,40","8,99","MERCEARIA","CAMIL"],
+      ["1003","ACUCAR REFINADO 1KG","7891234567918","17019900","1700100","UN","320,000","3,10","4,49","MERCEARIA","UNIAO"],
+      ["1004","CAFE TORRADO MOIDO 500G","7891234567925","09012100","1700100","UN","96,000","12,80","16,90","MERCEARIA","PILAO"],
+      ["1005","OLEO DE SOJA 900ML","7891234567932","15071000","1700100","UN","144,000","5,90","7,79","MERCEARIA","LIZA"],
+      ["1006","LEITE INTEGRAL 1L","7891234567949","04012010","1700100","UN","210,000","4,20","5,49","LATICINIOS","ITAMBE"],
+      ["1007","BANANA PRATA","","08039010","","KG","38,500","3,20","5,99","HORTIFRUTI",""],
+      ["1008","DETERGENTE NEUTRO 500ML","7891234567956","34022000","2800100","UN","120,000","1,89","2,79","LIMPEZA","YPE"],
+    ],
+  },
+  cliente: {
+    headers:["CODIGO","NOME","CPF/CNPJ","ENDERECO","NUMERO","BAIRRO","CIDADE","UF","CEP","TELEFONE","EMAIL"],
+    rows:[
+      ["1","MARIA DA SILVA SOUZA","123.456.789-01","RUA DAS FLORES","120","CENTRO","IMPERATRIZ","MA","65900000","(99) 98888-1010","maria@email.com"],
+      ["2","JOSE CARLOS PEREIRA","987.654.321-09","AV BRASIL","1450","NOVA IMPERATRIZ","IMPERATRIZ","MA","65903100","(99) 99777-2020","jose@email.com"],
+      ["3","MERCADINHO BOM PRECO LTDA","12.345.678/0001-90","RUA SAO PEDRO","77","BACURI","IMPERATRIZ","MA","65901500","(99) 3524-3030","contato@bompreco.com"],
+      ["4","ANA PAULA LIMA","456.789.123-45","TRAVESSA GOIAS","31","JUCARA","IMPERATRIZ","MA","65900500","(99) 98111-4040",""],
+      ["5","PEDRO HENRIQUE ALVES","321.654.987-00","RUA CEARA","908","MARANHAO NOVO","IMPERATRIZ","MA","65903800","(99) 99222-5050","pedro@email.com"],
+      ["6","DISTRIBUIDORA NORTE SA","98.765.432/0001-10","ROD BR-010 KM 5","S/N","DISTRITO INDUSTRIAL","ACAILANDIA","MA","65930000","(99) 3538-6060","fiscal@dnorte.com"],
+    ],
+  },
+  receber: {
+    headers:["CLIENTE","DOCUMENTO","PARCELA","EMISSAO","VENCIMENTO","VALOR","OBS"],
+    rows:[
+      ["MARIA DA SILVA SOUZA","000145","1/2","10/07/2026","10/08/2026","189,90","VENDA BALCAO"],
+      ["MARIA DA SILVA SOUZA","000145","2/2","10/07/2026","10/09/2026","189,90","VENDA BALCAO"],
+      ["JOSE CARLOS PEREIRA","000151","1/1","15/07/2026","15/08/2026","320,00",""],
+      ["MERCADINHO BOM PRECO LTDA","000162","1/3","20/07/2026","20/08/2026","1.250,00","PEDIDO 88"],
+      ["MERCADINHO BOM PRECO LTDA","000162","2/3","20/07/2026","20/09/2026","1.250,00","PEDIDO 88"],
+      ["ANA PAULA LIMA","000170","1/1","28/07/2026","28/08/2026","74,50","CREDIARIO"],
+    ],
+  },
+};
+
+/* Steps que o worker executa, por grupo — usados no log simulado */
+const STEPS_POR_GRUPO = {
+  produto:      ["NcmStep","CestStep","UnidadeStep","FabricanteStep","CategoriaStep","SubcategoriaStep","CstStep","ProdutoStep","GrupoTributacaoStep"],
+  fornecedores: ["FornecedorStep"],
+  cliente:      ["ClienteStep"],
+  estoque:      ["AjusteEstoqueStep","EstoqueSaldoStep"],
+  receber:      ["ReceberStep"],
+  pagar:        ["PagarStep"],
+};
+
+/* ════════════════════════════════════════════════════════════════════════════
+   2. ESTADO — espelho dos useState de AssistenteMigracao.tsx
+   ════════════════════════════════════════════════════════════════════════════ */
+const ETAPAS_BANCO = ["Sistema","Empresa","Arquivo","Tabelas","Revisão","Migração"];
+const ETAPAS_EXCEL = ["Sistema","Empresa","Planilhas","Mapeamento","Revisão","Importação"];
+const ETAPA_FINAL = 5;
+const STATUS_FINAIS = ["CONCLUIDO","ERRO","CANCELADO"];
+
+const S = {
+  etapa:0, maxEtapa:0, pagina:{},
+  sistema:"", uf:"", cidade:"", regime:"SIMPLES", cnpj:"",
+  arquivo:null, arquivoLdf:null, arrastando:false,
+  grupos:new Set(["produto","fornecedores","cliente","estoque","receber","pagar"]),
+  gerarLcWeb:false,
+  planilhas:{ produto:null, cliente:null, receber:null }, abaMapa:"produto",
+  jobId:null, status:"idle", logs:[], progresso:0, totalSteps:15,
+  uploadPct:0, uploadInfo:"", enviando:false, erro:null, lcWebNoJob:false,
+  fila:{ posicao:-1, rodando:0, aguardando:0 },
+  hintDownload:false, timer:null,
+};
+
+const mb = n => (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
+
+const isExcel   = () => S.sistema === "excel";
+const etapas    = () => (isExcel() ? ETAPAS_EXCEL : ETAPAS_BANCO);
+const rodando   = () => ["PENDENTE","FILA","PROCESSANDO"].includes(S.status) || S.enviando;
+const sistemaSel = () => SISTEMAS.find(s => s.value === S.sistema);
+const carregadas = () => ABAS_EXCEL.filter(a => S.planilhas[a.key]).map(a => a.key);
+const indisponiveis = () => SISTEMA_GRUPOS_INDISPONIVEIS[S.sistema] || [];
+const gruposEfetivos = () => Array.from(S.grupos).filter(g => !indisponiveis().includes(g));
+const tabelasEfetivas = () => tabelasDosGrupos(gruposEfetivos());
+const cidadesDaUf = () => CIDADES_DEMO[S.uf] || [];
+
+function stepOk(i) {
+  if (i === 0) return !!S.sistema;
+  if (i === 1) return !!S.uf && !!S.cidade.trim();
+  if (i === 2) return isExcel() ? carregadas().length > 0 : !!S.arquivo;
+  if (i === 3) return isExcel() ? carregadas().length > 0 : S.grupos.size > 0;
+  return true;
+}
+function irPara(destino) {
+  let alvo = destino;
+  if (destino > S.etapa) {
+    for (let j = S.etapa; j < destino; j++) if (!stepOk(j)) { alvo = j; break; }
+  }
+  S.etapa = alvo;
+  S.maxEtapa = Math.max(S.maxEtapa, alvo);
+  render();
+  window.scrollTo({ top:0, behavior:"smooth" });
+}
+function selecionarSistema(valor) {
+  const eraExcel = isExcel();
+  S.sistema = valor; S.erro = null;
+  if ((valor === "excel") !== eraExcel) {
+    S.maxEtapa = Math.min(S.maxEtapa, 1);
+    S.arquivo = null; S.arquivoLdf = null;
+    S.planilhas = { produto:null, cliente:null, receber:null };
+  }
+  render();
+}
+function alternarGrupo(id) {
+  if (indisponiveis().includes(id)) return;
+  if (S.grupos.has(id)) {
+    S.grupos.delete(id);
+    for (const [gid, def] of Object.entries(GRUPOS_TABELAS))
+      if (def.requires.includes(id)) S.grupos.delete(gid);
+  } else {
+    S.grupos.add(id);
+    (GRUPOS_TABELAS[id].requires || []).forEach(r => { if (!indisponiveis().includes(r)) S.grupos.add(r); });
+  }
+  render();
+}
+function alternarLcWeb() {
+  if (S.gerarLcWeb) S.cnpj = "";
+  S.gerarLcWeb = !S.gerarLcWeb;
+  render();
+}
+function mascaraCnpj(v) {
+  return v.replace(/\D/g,"").slice(0,14)
+    .replace(/^(\d{2})(\d)/,"$1.$2")
+    .replace(/^(\d{2})\.(\d{3})(\d)/,"$1.$2.$3")
+    .replace(/\.(\d{3})(\d)/,".$1/$2")
+    .replace(/(\d{4})(\d)/,"$1-$2");
+}
+function aplicarArquivos(lista) {
+  const fs = Array.from(lista || []);
+  if (!fs.length) return;
+  if (aceitaMultiplos(S.sistema)) {
+    const mdf = fs.find(f => /\.mdf$/i.test(f.name));
+    const ldf = fs.find(f => /\.ldf$/i.test(f.name));
+    S.arquivo = mdf || fs.find(f => /\.bak$/i.test(f.name)) || fs[0];
+    S.arquivoLdf = ldf || null;
+  } else {
+    S.arquivo = fs[0]; S.arquivoLdf = null;
+  }
+  render();
+}
+function carregarPlanilha(aba, file) {
+  const demo = PLANILHA_DEMO[aba];
+  S.planilhas[aba] = {
+    fileName: file ? file.name : ("planilha_" + aba + ".xlsx"),
+    headers: demo.headers.slice(),
+    rows: demo.rows.map(r => r.slice()),
+    mapping: autoMapearColunas(demo.headers, aba),
+  };
+  S.abaMapa = aba;
+  render();
+}
+/** Aplica o mapeamento e devolve as linhas no formato que o worker espera. */
+function construirLinhas(aba) {
+  const d = S.planilhas[aba];
+  if (!d) return [];
+  const campos = ABAS_EXCEL.find(a => a.key === aba).campos;
+  const chave = aba === "receber" ? "valor" : "nome";
+  const out = [];
+  for (const row of d.rows) {
+    const reg = {};
+    for (const c of campos) {
+      const col = d.mapping[c.key];
+      if (!col) continue;
+      const idx = d.headers.indexOf(col);
+      if (idx < 0) continue;
+      reg[c.key] = row[idx] || "";
+    }
+    if ((reg[chave] || "").length > 0) out.push(reg);
+  }
+  return out;
+}
+
+function reiniciar() {
+  if (S.timer) { clearInterval(S.timer); S.timer = null; }
+  Object.assign(S, {
+    etapa:0, maxEtapa:0, pagina:{}, sistema:"", uf:"", cidade:"", regime:"SIMPLES", cnpj:"",
+    arquivo:null, arquivoLdf:null,
+    grupos:new Set(["produto","fornecedores","cliente","estoque","receber","pagar"]),
+    gerarLcWeb:false, planilhas:{produto:null,cliente:null,receber:null}, abaMapa:"produto",
+    jobId:null, status:"idle", logs:[], progresso:0, totalSteps:15,
+    uploadPct:0, uploadInfo:"", enviando:false, erro:null, lcWebNoJob:false,
+    fila:{posicao:-1,rodando:0,aguardando:0}, hintDownload:false,
+  });
+  render();
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   3. EXECUÇÃO SIMULADA — mesmo formato de log do worker
+   ════════════════════════════════════════════════════════════════════════════ */
+function uuid() {
+  return "xxxxxxxx".replace(/x/g, () => Math.floor(Math.random()*16).toString(16));
+}
+function iniciar() {
+  S.erro = null;
+  if (!stepOk(0) || !stepOk(1)) { S.erro = "Complete os dados do sistema e da empresa."; render(); return; }
+  S.enviando = true; S.status = "PENDENTE"; S.logs = []; S.uploadPct = 0;
+  S.lcWebNoJob = S.gerarLcWeb && !isExcel();
+  S.uploadInfo = isExcel() ? "Enviando planilhas…" : "Enviando arquivo…";
+  irPara(ETAPA_FINAL);
+
+  const nomeArq = isExcel() ? "planilha.json" : (S.arquivo ? S.arquivo.name : "backup");
+  const tam = isExcel() ? 0 : (S.arquivo ? Number(mb(S.arquivo.size)) : 0);
+
+  /* Upload */
+  const t0 = setInterval(() => {
+    S.uploadPct = Math.min(100, S.uploadPct + 7);
+    S.uploadInfo = "Enviando " + nomeArq + " — " + S.uploadPct + "%";
+    if (S.uploadPct >= 100) {
+      clearInterval(t0);
+      S.enviando = false; S.jobId = uuid();
+      S.logs.push("[Upload] Arquivo recebido (envio " + (tam > 80 ? "em partes" : "único") + "): " + nomeArq
+        + (tam ? (" — " + tam + " MB em 6s.") : "."));
+      S.logs.push("[Worker] Job " + S.jobId + " — sistema=" + S.sistema);
+      S.status = "FILA"; S.fila = { posicao:1, rodando:0, aguardando:0 };
+      S.logs.push("[Fila] Enfileirada (posição 1 · 0 em andamento). Aguardando vaga...");
+      render();
+      setTimeout(processar, 700);
+    }
+    render();
+  }, 90);
+}
+function processar() {
+  const est = ESTADOS_DEFAULT.find(e => e.uf === S.uf);
+  S.status = "PROCESSANDO"; S.fila = { posicao:-1, rodando:1, aguardando:0 };
+  S.logs.push("[Config] UF=" + S.uf + " | Cidade=" + S.cidade + " | Regime=" + S.regime
+    + " | id_estado=" + (est ? est.id : "?") + " | id_cidade=" + (1 + (cidadesDaUf().indexOf(S.cidade) + 1) * 37));
+  if (!isExcel()) S.logs.push("[Config] Tabelas selecionadas=" + tabelasEfetivas().join(","));
+  if (S.cnpj) S.logs.push("[Config] CNPJ destino=" + S.cnpj);
+  S.logs.push("[1/5] Modo SQL Output: Inicializando H2 Embutido (MySQL Mode)...");
+  S.logs.push("[Bootstrap] Concluido: 536 executados, 0 erros | tabelas em lc_sistemas: 235");
+
+  const lista = isExcel()
+    ? carregadas().map(k => ({ produto:"ExcelProdutoStep", cliente:"ExcelClienteStep", receber:"ExcelReceberStep" })[k])
+    : gruposEfetivos().flatMap(g => STEPS_POR_GRUPO[g] || []);
+  const steps = Array.from(new Set(lista)).concat("AjustePosMigracaoStep");
+  S.totalSteps = steps.length; S.progresso = 0;
+  render();
+
+  let i = 0;
+  S.timer = setInterval(() => {
+    if (i >= steps.length) {
+      clearInterval(S.timer); S.timer = null;
+      S.logs.push("[SQL] Gerando arquivo dump final no padrão MySQL 5.5.38...");
+      S.logs.push("[SQL] Dump gerado com sucesso em: TabelasParaImportacao.sql");
+      if (S.lcWebNoJob) {
+        S.logs.push("[LC WEB] 12 XML(s) gerados em MIGRACAO_20260901_lcweb.zip");
+        S.logs.push("[RAR] Pacote final: MIGRACAO_" + S.sistema.toUpperCase() + ".rar");
+      }
+      S.logs.push("[Worker] Migração concluída com sucesso! " + steps.length + " steps.");
+      S.status = "CONCLUIDO";
+      render();
+      return;
+    }
+    const nome = steps[i]; i++;
+    S.progresso = i;
+    const ins = nome === "AjustePosMigracaoStep" ? 0 : (37 * i * 3) % 900 + 12;
+    S.logs.push("[Step " + i + "/" + steps.length + "] " + nome + " — executando...");
+    S.logs.push("[" + nome + "] ✓ ins=" + ins + " ign=0 err=0");
+    render();
+  }, 420);
+}
+function cancelar() {
+  if (S.timer) { clearInterval(S.timer); S.timer = null; }
+  S.status = "CANCELADO";
+  S.logs.push("[Cancel] Migração cancelada — recursos liberados.");
+  render();
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   4. RENDER — espelho do JSX
+   ════════════════════════════════════════════════════════════════════════════ */
+function render() {
+  const app = document.getElementById("app");
+  app.innerHTML = topbar() + '<div class="wrap">' + pageHead() + stepper() +
+    '<div class="card"><div class="card-body">' + secao() + navegacao() + '</div></div></div>';
+  wire();
+}
+
+function topbar() {
+  return '' +
+  '<header class="topbar">' +
+    '<div class="brand">' +
+      '<svg class="logo" viewBox="0 0 40 40" aria-hidden="true">' +
+        '<rect width="40" height="40" rx="10" fill="#F6A21E" />' +
+        '<path d="M12 25.5c-2.4 0-4.3-1.9-4.3-4.2 0-2.1 1.5-3.8 3.5-4.1.5-2.7 2.9-4.7 5.7-4.7 2.3 0 4.3 1.3 5.2 3.3.4-.1.8-.2 1.2-.2 2.6 0 4.7 2.1 4.7 4.7s-2.1 4.7-4.7 4.7H12z" fill="#fff" />' +
+        '<path d="M27 13.5c1.8-.6 3.4.9 3 2.8-.3 1.6-2 2.9-3.9 2.6.3-2 .5-4 .9-5.4z" fill="#7E4FBC" />' +
+      '</svg>' +
+      '<div><div class="name">LC<b>sistemas</b></div><div class="sub">Migrador Web</div></div>' +
+    '</div>' +
+    '<div class="vdiv"></div>' +
+    '<span class="pill on">● Servidor online</span>' +
+    '<div class="spacer"></div>' +
+    '<a class="linkold" href="#" data-act="classico">Versao anterior</a>' +
+  '</header>';
+}
+function pageHead() {
+  return '<div class="page-head"><h1>Nova migração</h1>' +
+    '<p>Siga as etapas — o assistente te guia até a finalização.</p></div>';
+}
+function stepper() {
+  const es = etapas();
+  let out = '<div class="stepper">';
+  es.forEach((nome, i) => {
+    const visitada = i <= S.maxEtapa && i !== S.etapa;
+    const cls = "step " + (i < S.etapa ? "done" : i === S.etapa ? "active" : "") +
+      (visitada ? " clickable" : "") + (i > S.maxEtapa ? " locked" : "");
+    const flex = i < es.length - 1 ? "1 1 auto" : "none";
+    out += '<div style="display:flex;align-items:center;flex:' + flex + '">' +
+      '<button type="button" class="' + cls + '"' + (visitada ? ' data-act="ir" data-i="' + i + '" title="Ir para: ' + esc(nome) + '"' : " disabled") + '>' +
+        '<span class="dot">' + (i < S.etapa ? "✓" : i + 1) + '</span>' +
+        '<span class="lbl">' + esc(nome) + '</span>' +
+      '</button>' +
+      (i < es.length - 1 ? '<span class="step-line ' + (i < S.etapa ? "done" : "") + '"></span>' : "") +
+    '</div>';
+  });
+  out += '</div>';
+  if (S.maxEtapa > 0) out += '<div class="stepper-hint">↩️ Clique em uma etapa concluída para voltar e ajustar — seu progresso é mantido.</div>';
+  return out;
+}
+function cardHead(n, titulo, sub) {
+  return '<div class="card-head"><div class="num">' + n + '</div>' +
+    '<div><h2>' + esc(titulo) + '</h2><p>' + sub + '</p></div></div>';
+}
+
+/* -- Etapa 1 -- Sistema (carrossel de 12 por pagina, ordem alfabetica) -- */
+const POR_PAGINA = 12;
+
+/** Sistemas do grupo em ordem alfabetica — define tambem a quebra de paginas. */
+function sistemasDoGrupo(key) {
+  return SISTEMAS.filter(s => s.grupo === key)
+    .slice()
+    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+}
+function totalPaginas(lista) { return Math.max(1, Math.ceil(lista.length / POR_PAGINA)); }
+
+/** Nomes resumidos de uma fatia — deixa claro QUAIS sistemas estao na outra pagina. */
+function nomesResumidos(itens) {
+  const nomes = itens.slice(0, 3).map(s => s.label);
+  const resto = itens.length - nomes.length;
+  return nomes.join(", ") + (resto > 0 ? " e mais " + resto : "");
+}
+/** Rodape do carrossel: o que existe adiante (ou atras, quando na ultima pagina). */
+function textoMais(lista, pg, paginas) {
+  if (pg < paginas - 1) {
+    const prox = lista.slice((pg + 1) * POR_PAGINA, (pg + 2) * POR_PAGINA);
+    return "Mais " + prox.length + " nesta categoria: <b>" + esc(nomesResumidos(prox)) + " \u2192</b>";
+  }
+  const ant = lista.slice((pg - 1) * POR_PAGINA, pg * POR_PAGINA);
+  return "<b>\u2190 " + esc(nomesResumidos(ant)) + "</b>";
+}
+function cartaoSistema(s) {
+  return '<button type="button" class="sys ' + (S.sistema === s.value ? "sel" : "") + '" data-act="sys" data-v="' + s.value + '">' +
+    '<span class="badge" style="background:' + GRUPO_INFO[s.grupo].cor + '">' + esc(s.sigla) + '</span>' +
+    '<span class="info"><b>' + esc(s.label) + '</b><span>' + esc(s.arquivo) + '</span></span>' +
+    '<span class="check">\u2713</span></button>';
+}
+
+function etapaSistema() {
+  let out = cardHead(1, "Sistema de origem", "De qual sistema os dados ser\u00e3o migrados?");
+  SISTEMAS_GRUPOS.forEach(g => {
+    const lista = sistemasDoGrupo(g.key);
+    const paginas = totalPaginas(lista);
+    const pg = Math.min(S.pagina[g.key] || 0, paginas - 1);
+    S.pagina[g.key] = pg;
+    const varias = paginas > 1;
+
+    out += '<div class="grp-head">' +
+      '<div class="group-title"><span class="grp-dot" style="background:' + g.cor + '"></span>' + esc(g.titulo) + '</div>' +
+      '<span class="grp-count">' + lista.length + (lista.length === 1 ? " sistema" : " sistemas") +
+        (varias ? " \u00b7 p\u00e1gina " + (pg + 1) + "/" + paginas : "") + '</span>' +
+      '</div>';
+
+    out += '<div class="carousel' + (pg < paginas - 1 ? " tem-proxima" : "") + '" data-g="' + g.key + '">';
+    if (varias) {
+      out += '<button type="button" class="cnav prev" data-act="pg" data-g="' + g.key + '" data-d="-1"' +
+        (pg === 0 ? " disabled" : "") + ' aria-label="Sistemas anteriores" title="Anteriores">\u2039</button>' +
+        '<button type="button" class="cnav next" data-act="pg" data-g="' + g.key + '" data-d="1"' +
+        (pg >= paginas - 1 ? " disabled" : "") + ' aria-label="Mais sistemas" title="Mais sistemas">\u203a</button>';
+    }
+    out += '<div class="cviewport"><div class="ctrack" style="transform:translateX(-' + (pg * 100) + '%)">';
+    for (let i = 0; i < paginas; i++) {
+      out += '<div class="cpage"><div class="sys-grid">' +
+        lista.slice(i * POR_PAGINA, (i + 1) * POR_PAGINA).map(cartaoSistema).join("") +
+        '</div></div>';
+    }
+    out += '</div></div>';
+    out += '</div>';
+
+    if (varias) {
+      out += '<div class="cfoot"><div class="cdots">' +
+        Array.from({ length: paginas }, (_, i) =>
+          '<button type="button" class="cdot ' + (i === pg ? "on" : "") + '" data-act="pgi" data-g="' + g.key +
+          '" data-i="' + i + '" aria-label="P\u00e1gina ' + (i + 1) + '" title="P\u00e1gina ' + (i + 1) + '"></button>').join("") +
+        '</div>' +
+        '<button type="button" class="cmais" data-act="pg" data-g="' + g.key + '" data-d="' + (pg < paginas - 1 ? "1" : "-1") + '">' +
+          textoMais(lista, pg, paginas) + '</button>' +
+        '</div>';
+    }
+  });
+  return out;
+}
+
+/** A moldura acompanha a altura da pagina ativa (evita area vazia na ultima pagina). */
+function ajustarAltura(car) {
+  const vp = car.querySelector(".cviewport");
+  const pg = S.pagina[car.getAttribute("data-g")] || 0;
+  const ativa = car.querySelectorAll(".cpage")[pg];
+  if (vp && ativa) vp.style.height = ativa.offsetHeight + "px";
+}
+function ajustarAlturas() { document.querySelectorAll(".carousel").forEach(ajustarAltura); }
+window.addEventListener("resize", ajustarAlturas);
+
+/** Troca de pagina SEM re-render, para o slide animar. */
+function irParaPagina(gkey, idx) {
+  const lista = sistemasDoGrupo(gkey);
+  const paginas = totalPaginas(lista);
+  const novo = Math.max(0, Math.min(paginas - 1, idx));
+  S.pagina[gkey] = novo;
+
+  const car = document.querySelector('.carousel[data-g="' + gkey + '"]');
+  if (!car) return;
+  car.querySelector(".ctrack").style.transform = "translateX(-" + (novo * 100) + "%)";
+  ajustarAltura(car);
+  car.classList.toggle("tem-proxima", novo < paginas - 1);
+  const prev = car.querySelector(".cnav.prev"), next = car.querySelector(".cnav.next");
+  if (prev) prev.disabled = novo === 0;
+  if (next) next.disabled = novo >= paginas - 1;
+
+  const cabeca = car.previousElementSibling;
+  if (cabeca) {
+    const c = cabeca.querySelector(".grp-count");
+    if (c) c.textContent = lista.length + " sistemas \u00b7 p\u00e1gina " + (novo + 1) + "/" + paginas;
+  }
+  const foot = car.nextElementSibling;
+  if (foot && foot.classList.contains("cfoot")) {
+    foot.querySelectorAll(".cdot").forEach((d, i) => d.classList.toggle("on", i === novo));
+    const t = foot.querySelector(".cmais");
+    if (t) {
+      t.innerHTML = textoMais(lista, novo, paginas);
+      t.setAttribute("data-d", novo < paginas - 1 ? "1" : "-1");
+    }
+  }
+}
+
+/* ── Etapa 2 — Empresa ── */
+function etapaEmpresa() {
+  const cid = cidadesDaUf();
+  let out = cardHead(2, "Dados da empresa de destino", "Estado, cidade, regime e CNPJ que serão gravados no LC.");
+  out += '<div class="grid2">' +
+    '<div class="field"><label for="uf">Estado (UF) <span class="req">*</span></label>' +
+      '<select id="uf" class="control">' +
+        '<option value="">Selecione…</option>' +
+        ESTADOS_DEFAULT.map(e => '<option value="' + e.uf + '"' + (S.uf === e.uf ? " selected" : "") + '>' + e.uf + ' — ' + esc(e.nome) + '</option>').join("") +
+      '</select></div>' +
+    '<div class="field"><label for="cidade">Cidade <span class="req">*</span></label>';
+  if (cid.length > 0) {
+    out += '<select id="cidade" class="control"' + (S.uf ? "" : " disabled") + '>' +
+      '<option value="">' + (S.uf ? "Selecione…" : "Escolha a UF primeiro") + '</option>' +
+      cid.map(c => '<option value="' + esc(c) + '"' + (S.cidade === c ? " selected" : "") + '>' + esc(c) + '</option>').join("") +
+      '</select>';
+  } else {
+    out += '<input id="cidade" class="control" value="' + esc(S.cidade) + '"' + (S.uf ? "" : " disabled") +
+      ' placeholder="' + (S.uf ? "Digite a cidade" : "Escolha a UF primeiro") + '" />';
+    if (S.uf) out += '<div class="hint">Lista de cidades indisponível (servidor offline) — digite o nome da cidade.</div>';
+  }
+  out += '</div></div>';
+
+  const regimes = [
+    { k:"SIMPLES", n:"Simples Nacional", d:"CST tabela B / CSOSN" },
+    { k:"NORMAL",  n:"Regime Normal",    d:"Lucro presumido / real — CST tabela A" },
+  ];
+  out += '<div class="field" style="margin-top:16px"><label>Regime tributário <span class="req">*</span></label><div class="radio-row">' +
+    regimes.map(o => '<button type="button" class="radio ' + (S.regime === o.k ? "sel" : "") + '" data-act="regime" data-v="' + o.k + '">' +
+      '<span class="ring"></span><span><b>' + o.n + '</b><span class="d">' + esc(o.d) + '</span></span></button>').join("") +
+    '</div></div>';
+  return out;
+}
+
+/* ── Etapa 3 — Arquivo / Planilhas ── */
+function etapaArquivo() {
+  const sel = sistemaSel();
+  let out = cardHead(3, isExcel() ? "Planilhas" : "Arquivo de backup",
+    isExcel() ? "Suba uma planilha por tipo de dado — as colunas são mapeadas na próxima etapa."
+              : "Backup do sistema " + esc(sel ? sel.label : "") + " (" + esc(sel ? sel.arquivo : "") + ").");
+
+  if (!isExcel()) {
+    out += '<input id="fileArq" type="file" style="display:none" accept="' + accitaExtensoes(S.sistema) + '"' +
+      (aceitaMultiplos(S.sistema) ? " multiple" : "") + ' />' +
+      '<div class="drop ' + (S.arrastando ? "over" : "") + '" id="drop">' +
+        '<div class="up-ic">⬆️</div><b>Arraste o arquivo aqui ou clique para selecionar</b>' +
+        '<p>' + (aceitaMultiplos(S.sistema)
+          ? "Selecione o .MDF e o .LDF juntos (ou um .BAK)"
+          : "Formato esperado: " + esc(sel ? sel.arquivo : "—")) + '</p></div>';
+    if (S.arquivo) {
+      out += '<div class="file-chip"><div class="fic">📦</div><div><b>' + esc(S.arquivo.name) + '</b>' +
+        '<span>' + mb(S.arquivo.size) + ' MB</span></div>' +
+        '<button type="button" class="rm" title="Remover" data-act="rmArq">✕</button></div>';
+    }
+    if (S.arquivoLdf) {
+      out += '<div class="file-chip"><div class="fic">🧾</div><div><b>' + esc(S.arquivoLdf.name) + '</b>' +
+        '<span>' + mb(S.arquivoLdf.size) + ' MB · log do SQL Server</span></div>' +
+        '<button type="button" class="rm" title="Remover" data-act="rmLdf">✕</button></div>';
+    }
+    return out;
+  }
+
+  out += '<div class="map-note">📄 Envie ao menos uma planilha. Cada arquivo deve ter <b>cabeçalho na 1ª linha</b>. Aceita .xlsx, .xls e .csv.</div>' +
+    '<div class="excel-slots">';
+  ABAS_EXCEL.forEach(a => {
+    const p = S.planilhas[a.key];
+    out += '<label class="eslot ' + (p ? "loaded" : "") + '">' +
+      '<input type="file" accept=".xlsx,.xls,.csv" style="display:none" data-aba="' + a.key + '" class="inPlan" />' +
+      '<span class="eic">' + (p ? "✓" : a.emoji) + '</span>' +
+      '<span class="etx"><b>' + a.label + '</b><span>' +
+        (p ? esc(p.fileName) + ' · ' + p.rows.length + ' linha(s)' : "Clique para selecionar a planilha") +
+      '</span></span>' +
+      (p ? '<span class="etag ok" data-act="rmPlan" data-aba="' + a.key + '">Remover</span>'
+         : '<span class="etag ' + (a.obrigatoria ? "req" : "") + '">' + (a.obrigatoria ? "Principal" : "Opcional") + '</span>') +
+      '</label>';
+  });
+  return out + '</div>';
+}
+
+/* ── Etapa 4 — Tabelas / Mapeamento ── */
+function etapaTabelas() {
+  let out = cardHead(4, isExcel() ? "Mapeamento de colunas" : "O que migrar",
+    isExcel() ? "Ligue cada campo do LC a uma coluna da planilha." : "Escolha os grupos de dados e as opções de saída.");
+
+  if (!isExcel()) {
+    SECOES_TABELAS.forEach(sec => {
+      out += '<div class="tbl-group"><h4>' + sec.titulo + '</h4><div class="chips">';
+      sec.grupos.forEach(gid => {
+        const def = GRUPOS_TABELAS[gid];
+        const bloqueado = indisponiveis().includes(gid);
+        const on = S.grupos.has(gid) && !bloqueado;
+        out += '<button type="button" class="chip ' + (on ? "sel " : "") + (bloqueado ? "disabled" : "") + '"' +
+          (bloqueado ? " disabled" : ' data-act="grupo" data-v="' + gid + '"') +
+          ' title="' + esc(bloqueado ? "A origem deste sistema não possui estes dados" : def.hint) + '">' +
+          '<span class="box">' + (on ? "✓" : "") + '</span>' + def.label +
+          (def.requires.length ? '<small>· requer ' + def.requires.join(", ") + '</small>' : "") +
+          '</button>';
+      });
+      out += '</div></div>';
+    });
+    const t = tabelasEfetivas();
+    out += '<div class="hint">Serão enviadas ' + t.length + ' tabela(s): ' + (t.join(", ") || "—") + '</div>';
+    out += '<div class="switch-row ' + (S.gerarLcWeb ? "aberto" : "") + '">' +
+      '<div class="switch-head">' +
+        '<button type="button" class="switch ' + (S.gerarLcWeb ? "on" : "") + '" aria-pressed="' + S.gerarLcWeb + '" data-act="lcweb"></button>' +
+        '<div><b>Gerar também o pacote LC WEB (.rar)</b>' +
+        '<span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span></div>' +
+      '</div>';
+    if (S.gerarLcWeb) {
+      out += '<div class="switch-extra"><div class="field" style="max-width:340px">' +
+        '<label for="cnpj">CNPJ da empresa de destino</label>' +
+        '<input id="cnpj" class="control" value="' + esc(S.cnpj) + '" placeholder="00.000.000/0000-00" inputmode="numeric" autofocus />' +
+        '<div class="hint">Vai no <code>exportacaoTabelas.xml</code> (tag <code>cnpj</code> da Empresa). Se vazio, mantém o CNPJ padrão da base.</div>' +
+        '</div></div>';
+    }
+    return out + '</div>';
+  }
+
+  const cs = carregadas();
+  if (!cs.length) return out;
+  const aba = cs.includes(S.abaMapa) ? S.abaMapa : cs[0];
+  const p = S.planilhas[aba];
+  const meta = ABAS_EXCEL.find(a => a.key === aba);
+  const amostra = p.rows.slice(0, 5);
+
+  out += '<div class="map-note">🔗 As colunas foram <b>mapeadas automaticamente</b> — ajuste o que precisar. ' +
+    'Campos com <span style="color:var(--red)">*</span> são obrigatórios.</div>' +
+    '<div class="field" style="max-width:340px;margin-bottom:18px">' +
+      '<label for="cnpj">CNPJ da empresa de destino</label>' +
+      '<input id="cnpj" class="control" value="' + esc(S.cnpj) + '" placeholder="00.000.000/0000-00" inputmode="numeric" />' +
+      '<div class="hint">Opcional — se vazio, mantém o CNPJ padrão da base.</div>' +
+    '</div>' +
+    '<div class="map-tabs">' +
+      cs.map(k => '<button type="button" class="map-tab ' + (aba === k ? "sel" : "") + '" data-act="aba" data-v="' + k + '">' +
+        ABAS_EXCEL.find(a => a.key === k).label + '</button>').join("") +
+    '</div>' +
+    '<div class="preview-wrap"><div class="preview-head">👁️ Prévia — ' + meta.label +
+      '<span class="tag">' + amostra.length + ' de ' + p.rows.length + ' linhas · ' + esc(p.fileName) + '</span></div>' +
+      '<div class="preview-scroll"><table class="preview"><thead><tr>' +
+        p.headers.map(h => '<th>' + esc(h || "—") + '</th>').join("") +
+      '</tr></thead><tbody>' +
+        amostra.map(r => '<tr>' + p.headers.map((_, ci) => '<td>' + esc(r[ci] || "—") + '</td>').join("") + '</tr>').join("") +
+      '</tbody></table></div></div>' +
+    '<div class="map-grid">' +
+      meta.campos.map(c => {
+        const val = p.mapping[c.key] || "";
+        return '<div class="map-row"><div class="fld"><span class="dt ' + (val ? "on" : "") + '"></span>' +
+          '<span>' + esc(c.label) + (c.req ? '<span class="req"> *</span>' : "") + '</span></div>' +
+          '<select class="control mapSel" data-aba="' + aba + '" data-campo="' + c.key + '">' +
+            '<option value="">— não mapear —</option>' +
+            p.headers.map(h => '<option value="' + esc(h) + '"' + (val === h ? " selected" : "") + '>' + esc(h) + '</option>').join("") +
+          '</select></div>';
+      }).join("") +
+    '</div>';
+  return out;
+}
+
+/* ── Etapa 5 — Revisão ── */
+function etapaRevisao() {
+  const sel = sistemaSel();
+  let itens = '<div class="rev-item"><small>Origem</small><b>' + esc(sel ? sel.label : "—") + '</b></div>';
+  if (isExcel()) {
+    itens += '<div class="rev-item"><small>Planilhas</small><b>' +
+      (carregadas().map(k => ABAS_EXCEL.find(a => a.key === k).label + " (" + construirLinhas(k).length + ")").join(", ") || "—") + '</b></div>';
+  } else {
+    itens += '<div class="rev-item"><small>Arquivo</small><b>' +
+      (S.arquivo ? esc(S.arquivo.name) + " · " + mb(S.arquivo.size) + " MB" : "—") +
+      (S.arquivoLdf ? " + .LDF" : "") + '</b></div>';
+  }
+  itens += '<div class="rev-item"><small>Estado / Cidade</small><b>' + (S.uf || "—") + ' · ' + esc(S.cidade || "—") + '</b></div>';
+  itens += '<div class="rev-item"><small>Regime</small><b>' + (S.regime === "SIMPLES" ? "Simples Nacional" : "Regime Normal") + '</b></div>';
+  if (isExcel() || S.gerarLcWeb) itens += '<div class="rev-item"><small>CNPJ destino</small><b>' + esc(S.cnpj || "padrão da base") + '</b></div>';
+  if (!isExcel()) itens += '<div class="rev-item"><small>Tabelas</small><b>' + tabelasEfetivas().length + ' selecionada(s)</b></div>';
+  if (!isExcel()) itens += '<div class="rev-item"><small>Saída LC WEB (.rar)</small><b>' + (S.gerarLcWeb ? "Sim" : "Não") + '</b></div>';
+
+  return cardHead(5, "Revisão", "Confira antes de iniciar. Você ainda pode voltar e ajustar.") +
+    '<div class="review">' + itens + '</div>' +
+    (S.erro ? '<div class="erro">' + esc(S.erro) + '</div>' : "");
+}
+
+/* ── Etapa 6 — Execução ── */
+function etapaExecucao() {
+  const fim = STATUS_FINAIS.includes(S.status);
+  const pct = S.jobId ? Math.round((S.progresso / Math.max(1, S.totalSteps)) * 100) : S.uploadPct;
+  let out = cardHead(6, isExcel() ? "Importação" : "Migração",
+    S.status === "CONCLUIDO" ? "Finalizado."
+      : S.status === "ERRO" ? "A execução falhou."
+      : S.status === "CANCELADO" ? "Cancelado pelo usuário."
+      : S.jobId ? "Processando os dados no servidor…" : esc(S.uploadInfo || "Enviando…"));
+
+  if (S.fila.posicao > 0 && !fim) {
+    out += '<div class="fila">⏳ Na fila — posição ' + S.fila.posicao + ' · ' + S.fila.rodando +
+      ' em andamento, ' + S.fila.aguardando + ' aguardando</div>';
+  }
+  if (!fim) {
+    out += '<div class="prog-top"><div><div class="prog-pct">' + pct + '%</div>' +
+      '<div style="color:var(--muted);font-size:12.5px">' +
+      (S.jobId ? "Etapa " + S.progresso + " de " + S.totalSteps : esc(S.uploadInfo || "Preparando…")) +
+      '</div></div></div><div class="bar"><i style="width:' + pct + '%"></i></div>';
+  } else {
+    out += '<div class="done-card">' +
+      '<div class="done-ic ' + (S.status === "CONCLUIDO" ? "" : "err") + '">' +
+        (S.status === "CONCLUIDO" ? "✓" : S.status === "CANCELADO" ? "■" : "!") + '</div>' +
+      '<h2 style="margin:0 0 6px">' +
+        (S.status === "CONCLUIDO" ? (isExcel() ? "Importação concluída!" : "Migração concluída!")
+          : S.status === "CANCELADO" ? "Execução cancelada" : "A execução falhou") + '</h2>' +
+      '<p style="color:var(--muted);margin:0">' +
+        (S.status === "CONCLUIDO"
+          ? (S.lcWebNoJob ? "Gerados o .sql padrão e o pacote LC WEB (.rar)." : "Arquivo TabelasParaImportacao.sql gerado.")
+          : "Confira o log abaixo para entender o motivo.") + '</p>' +
+      '<div class="dl-row">' +
+        (S.status === "CONCLUIDO" ? '<a class="btn btn-primary btn-lg" href="#" data-act="dl">⬇️ Baixar resultado</a>' : "") +
+        '<button type="button" class="btn btn-ghost" data-act="novo">↺ Nova migração</button>' +
+      '</div>' +
+      (S.hintDownload ? '<div class="hint" style="margin-top:10px">Mockup visual — não existe arquivo para baixar aqui.</div>' : "") +
+      '</div>';
+  }
+  if (S.erro) out += '<div class="erro" style="margin-bottom:14px">' + esc(S.erro) + '</div>';
+
+  out += '<div style="margin-top:18px">' +
+    '<div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px">Log da execução</div>' +
+    '<div class="logbox" id="logbox">' +
+      (S.logs.length === 0 ? "Aguardando…" : S.logs.map(l => {
+        const cls = /ERRO|FALHOU|Erro/.test(l) ? "l-err"
+          : /OK|concluíd|concluid|✓/.test(l) ? "l-ok"
+          : /^\[Step|^\[Config|^\[Worker/.test(l) ? "l-step" : "";
+        return '<div' + (cls ? ' class="' + cls + '"' : "") + '>' + esc(l) + '</div>';
+      }).join("")) +
+    '</div></div>';
+
+  if (!fim) {
+    out += '<div class="foot"><div class="spacer"></div>' +
+      '<button type="button" class="btn btn-danger" data-act="cancelar">Cancelar execução</button></div>';
+  }
+  return out;
+}
+
+function secao() {
+  const fns = [etapaSistema, etapaEmpresa, etapaArquivo, etapaTabelas, etapaRevisao, etapaExecucao];
+  return '<section class="fade">' + fns[S.etapa]() + '</section>';
+}
+function navegacao() {
+  if (S.etapa >= ETAPA_FINAL) return "";
+  let out = '<div class="foot">';
+  if (S.etapa > 0) out += '<button type="button" class="btn btn-ghost" data-act="voltar">← Voltar</button>';
+  out += '<div class="spacer"></div>' +
+    '<span style="color:var(--muted);font-size:12.5px">Etapa ' + (S.etapa + 1) + ' de ' + etapas().length + '</span>';
+  out += S.etapa === 4
+    ? '<button type="button" class="btn btn-orange" data-act="iniciar"' + (rodando() ? " disabled" : "") + '>' +
+        (rodando() ? '<span class="spin"></span> Enviando…' : '🚀 ' + (isExcel() ? "Iniciar importação" : "Iniciar migração")) + '</button>'
+    : '<button type="button" class="btn btn-primary" data-act="avancar"' + (stepOk(S.etapa) ? "" : " disabled") + '>Continuar →</button>';
+  return out + '</div>';
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   5. EVENTOS
+   ════════════════════════════════════════════════════════════════════════════ */
+function wire() {
+  const app = document.getElementById("app");
+
+  app.querySelectorAll("[data-act]").forEach(el => {
+    el.addEventListener("click", ev => {
+      const act = el.getAttribute("data-act");
+      const v = el.getAttribute("data-v");
+      if (act === "classico" || act === "dl") ev.preventDefault();
+      if (act === "ir")       return irPara(Number(el.getAttribute("data-i")));
+      if (act === "pg")       return irParaPagina(el.getAttribute("data-g"),
+                                (S.pagina[el.getAttribute("data-g")] || 0) + Number(el.getAttribute("data-d")));
+      if (act === "pgi")      return irParaPagina(el.getAttribute("data-g"), Number(el.getAttribute("data-i")));
+      if (act === "sys")      return selecionarSistema(v);
+      if (act === "regime")   { S.regime = v; return render(); }
+      if (act === "grupo")    return alternarGrupo(v);
+      if (act === "lcweb")    return alternarLcWeb();
+      if (act === "aba")      { S.abaMapa = v; return render(); }
+      if (act === "rmArq")    { S.arquivo = null; S.arquivoLdf = null; return render(); }
+      if (act === "rmLdf")    { S.arquivoLdf = null; return render(); }
+      if (act === "rmPlan")   { ev.preventDefault(); S.planilhas[el.getAttribute("data-aba")] = null; return render(); }
+      if (act === "avancar")  { if (stepOk(S.etapa) && S.etapa < ETAPA_FINAL) irPara(S.etapa + 1); return; }
+      if (act === "voltar")   { if (S.etapa > 0) irPara(S.etapa - 1); return; }
+      if (act === "iniciar")  return iniciar();
+      if (act === "cancelar") return cancelar();
+      if (act === "novo")     return reiniciar();
+      if (act === "dl")       { S.hintDownload = true; return render(); }
+      if (act === "classico") { alert("No portal real este link abre /classico (tela anterior)."); return; }
+    });
+  });
+
+  const uf = app.querySelector("#uf");
+  if (uf) uf.addEventListener("change", e => { S.uf = e.target.value; S.cidade = ""; render(); });
+
+  const cidade = app.querySelector("#cidade");
+  if (cidade) {
+    const ev = cidade.tagName === "SELECT" ? "change" : "input";
+    cidade.addEventListener(ev, e => {
+      S.cidade = e.target.value;
+      if (ev === "change") render();
+      else {
+        const b = app.querySelector('[data-act="avancar"]');
+        if (b) b.disabled = !stepOk(S.etapa);
+      }
+    });
+  }
+
+  const cnpj = app.querySelector("#cnpj");
+  if (cnpj) cnpj.addEventListener("input", e => {
+    const pos = e.target.selectionStart;
+    e.target.value = mascaraCnpj(e.target.value);
+    S.cnpj = e.target.value;
+    try { e.target.setSelectionRange(pos + 1 > e.target.value.length ? e.target.value.length : pos, pos + 1 > e.target.value.length ? e.target.value.length : pos); } catch (_) {}
+  });
+
+  const drop = app.querySelector("#drop");
+  const inArq = app.querySelector("#fileArq");
+  if (drop && inArq) {
+    drop.addEventListener("click", () => inArq.click());
+    drop.addEventListener("dragover", e => { e.preventDefault(); S.arrastando = true; drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => { S.arrastando = false; drop.classList.remove("over"); });
+    drop.addEventListener("drop", e => {
+      e.preventDefault(); S.arrastando = false;
+      aplicarArquivos(e.dataTransfer.files);
+    });
+    inArq.addEventListener("change", e => aplicarArquivos(e.target.files));
+  }
+
+  app.querySelectorAll(".inPlan").forEach(inp => {
+    inp.addEventListener("change", e => carregarPlanilha(inp.getAttribute("data-aba"), e.target.files[0]));
+  });
+  app.querySelectorAll(".mapSel").forEach(sel => {
+    sel.addEventListener("change", e => {
+      const p = S.planilhas[sel.getAttribute("data-aba")];
+      if (!p) return;
+      const campo = sel.getAttribute("data-campo");
+      if (e.target.value) p.mapping[campo] = e.target.value; else delete p.mapping[campo];
+      render();
+    });
+  });
+
+  const log = app.querySelector("#logbox");
+  if (log) log.scrollTop = log.scrollHeight;
+
+  ajustarAlturas();
+}
+
+render();
+</script>
+</body>
+</html>
