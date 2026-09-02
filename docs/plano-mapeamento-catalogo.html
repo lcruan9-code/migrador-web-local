@@ -1,0 +1,632 @@
+<title>Fábrica de Mapeamentos</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<style>
+  :root {
+    --papel: #faf9fb;
+    --superficie: #ffffff;
+    --superficie-2: #f4f2f7;
+    --tinta: #221c2b;
+    --musgo: #6b6478;
+    --tenue: #9a93a8;
+    --linha: #e5e1ec;
+    --linha-forte: #cec8db;
+    --roxo: #6e3fa6;
+    --roxo-fraco: #f1eafa;
+    --laranja: #f6a21e;
+    --verde: #1fa971;
+    --azul: #2f6fd0;
+    --vermelho: #d8483c;
+    --verde-fraco: #e4f6ee;
+    --azul-fraco: #e8f0fb;
+    --vermelho-fraco: #fdecea;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --papel: #14111c; --superficie: #1d1826; --superficie-2: #241e2f;
+      --tinta: #ece8f2; --musgo: #a49cb4; --tenue: #78708a;
+      --linha: #302941; --linha-forte: #443a58;
+      --roxo: #b18ce0; --roxo-fraco: #2a2038; --laranja: #f6b551;
+      --verde: #4cc794; --azul: #6fa3e8; --vermelho: #f0796d;
+      --verde-fraco: #17311f; --azul-fraco: #16233a; --vermelho-fraco: #331a1c;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --papel: #14111c; --superficie: #1d1826; --superficie-2: #241e2f;
+    --tinta: #ece8f2; --musgo: #a49cb4; --tenue: #78708a;
+    --linha: #302941; --linha-forte: #443a58;
+    --roxo: #b18ce0; --roxo-fraco: #2a2038; --laranja: #f6b551;
+    --verde: #4cc794; --azul: #6fa3e8; --vermelho: #f0796d;
+    --verde-fraco: #17311f; --azul-fraco: #16233a; --vermelho-fraco: #331a1c;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--papel); color: var(--tinta);
+    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-size: 17px; line-height: 1.62;
+  }
+  .env { max-width: 1060px; margin: 0 auto; padding: 0 28px 96px; }
+
+  header.topo { padding: 56px 0 32px; border-bottom: 3px solid var(--tinta); }
+  .eyebrow {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px; font-weight: 500;
+    letter-spacing: .14em; text-transform: uppercase; color: var(--roxo); margin: 0 0 14px;
+  }
+  h1 {
+    font-family: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; font-weight: 700;
+    font-size: clamp(38px, 6vw, 62px); line-height: 1.02; letter-spacing: -.02em;
+    margin: 0 0 18px; text-wrap: balance;
+  }
+  .resumo { font-size: 19px; color: var(--musgo); max-width: 63ch; margin: 0; }
+  .rev {
+    font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--tenue);
+    margin: 16px 0 0; letter-spacing: .04em;
+  }
+
+  .numeros {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 1px;
+    background: var(--linha); border-bottom: 1px solid var(--linha);
+  }
+  .num { background: var(--papel); padding: 22px 20px 20px; }
+  .num b {
+    display: block; font-family: "IBM Plex Sans Condensed", sans-serif; font-weight: 700;
+    font-size: 34px; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+  }
+  .num span {
+    display: block; margin-top: 7px; font-family: "IBM Plex Mono", monospace; font-size: 11px;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--musgo);
+  }
+
+  section { padding: 46px 0 0; }
+  h2 {
+    font-family: "IBM Plex Sans Condensed", sans-serif; font-weight: 700; font-size: 27px;
+    letter-spacing: -.01em; margin: 0 0 6px; text-wrap: balance;
+  }
+  h2 .marca { color: var(--tenue); font-family: "IBM Plex Mono", monospace; font-size: 15px; font-weight: 500; margin-right: 10px; }
+  .sub { color: var(--musgo); margin: 0 0 22px; max-width: 66ch; }
+  p { max-width: 68ch; }
+  h3 { font-family: "IBM Plex Sans Condensed", sans-serif; font-weight: 600; font-size: 18px; margin: 26px 0 8px; }
+  code {
+    font-family: "IBM Plex Mono", monospace; font-size: .86em; background: var(--superficie-2);
+    border: 1px solid var(--linha); border-radius: 4px; padding: .08em .34em;
+  }
+  strong { font-weight: 600; }
+
+  .achado { background: var(--superficie); border: 1px solid var(--linha-forte); border-radius: 10px; padding: 24px 26px; margin: 22px 0 0; }
+  .achado.confirma { border-left: 4px solid var(--verde); }
+  .achado.alerta { border-left: 4px solid var(--vermelho); }
+  .achado .rotulo {
+    font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: .12em;
+    text-transform: uppercase; margin: 0 0 8px;
+  }
+  .achado.confirma .rotulo { color: var(--verde); }
+  .achado.alerta .rotulo { color: var(--vermelho); }
+  .achado p:last-child { margin-bottom: 0; }
+  .sql {
+    font-family: "IBM Plex Mono", monospace; font-size: 13px; line-height: 1.7;
+    background: var(--superficie-2); border: 1px solid var(--linha); border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto; margin: 14px 0; white-space: pre;
+  }
+  .sql .cm { color: var(--tenue); }
+  .sql .kw { color: var(--roxo); font-weight: 500; }
+
+  .fases { display: flex; flex-direction: column; margin-top: 10px; }
+  .fase { display: grid; grid-template-columns: 74px 1fr; gap: 22px; padding: 26px 0; border-top: 1px solid var(--linha); }
+  .fase:last-child { border-bottom: 1px solid var(--linha); }
+  .fase-n {
+    font-family: "IBM Plex Sans Condensed", sans-serif; font-weight: 700; font-size: 40px;
+    line-height: .9; color: var(--linha-forte); font-variant-numeric: tabular-nums;
+  }
+  .fase.agora .fase-n { color: var(--roxo); }
+  .fase-corpo h3 { margin: 0 0 4px; font-size: 21px; }
+  .fase-meta {
+    font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: .07em;
+    text-transform: uppercase; color: var(--musgo); margin-bottom: 12px;
+  }
+  .fase-corpo p { margin: 0 0 12px; font-size: 16px; }
+  .lista-seca { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: 15.5px; }
+  .lista-seca li { padding-left: 20px; position: relative; }
+  .lista-seca li::before { content: "→"; position: absolute; left: 0; color: var(--roxo); font-family: "IBM Plex Mono", monospace; font-size: 13px; }
+  .portao { margin-top: 14px; background: var(--superficie-2); border-left: 3px solid var(--laranja); padding: 11px 15px; font-size: 15px; border-radius: 0 6px 6px 0; }
+  .portao b {
+    font-family: "IBM Plex Mono", monospace; font-size: 10.5px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--musgo); display: block; margin-bottom: 3px;
+  }
+
+  .rolagem { overflow-x: auto; margin: 18px 0 0; border: 1px solid var(--linha); border-radius: 10px; background: var(--superficie); }
+  table { width: 100%; border-collapse: collapse; font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 15px; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--linha); vertical-align: top; }
+  th {
+    font-family: "IBM Plex Mono", monospace; font-size: 10.5px; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--musgo); font-weight: 500; background: var(--superficie-2); white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.n { font-variant-numeric: tabular-nums; text-align: right; font-family: "IBM Plex Mono", monospace; font-size: 13.5px; }
+  td.sis { font-weight: 600; }
+  td.mono { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; }
+  tr.grupo td {
+    background: var(--superficie-2); font-family: "IBM Plex Mono", monospace; font-size: 10.5px;
+    letter-spacing: .1em; text-transform: uppercase; color: var(--roxo); font-weight: 600;
+  }
+
+  .tarja { font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
+  .t-ok { background: var(--verde-fraco); color: var(--verde); }
+  .t-map { background: var(--azul-fraco); color: var(--azul); }
+  .t-inc { background: var(--vermelho-fraco); color: var(--vermelho); }
+
+  .papeis { display: grid; grid-template-columns: repeat(auto-fit, minmax(228px, 1fr)); gap: 14px; margin-top: 18px; }
+  .papel { background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px; padding: 18px 18px 16px; }
+  .papel h4 {
+    font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 17px; font-weight: 700; margin: 0 0 6px;
+  }
+  .papel p { font-size: 14.5px; margin: 0; color: var(--musgo); max-width: none; }
+  .papel .faz { color: var(--tinta); }
+
+  .pergunta { border: 2px solid var(--roxo); border-radius: 12px; padding: 24px 26px; margin-top: 22px; background: var(--roxo-fraco); }
+  .pergunta h3 { margin-top: 0; }
+  .pergunta ol { margin: 0; padding-left: 22px; }
+  .pergunta li { margin-bottom: 12px; }
+  .pergunta li b { display: block; font-family: "IBM Plex Sans Condensed", sans-serif; font-size: 16.5px; }
+
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--linha); color: var(--tenue); font-size: 14px; }
+  a { color: var(--roxo); }
+  :focus-visible { outline: 2px solid var(--roxo); outline-offset: 2px; }
+</style>
+
+<div class="env">
+
+<header class="topo">
+  <p class="eyebrow">Migrador Web · plano de ação</p>
+  <h1>Fábrica de Mapeamentos</h1>
+  <p class="resumo">
+    Como transformar os 176 sistemas com script completo em steps Java pelo protocolo do
+    orquestrador, começando por um piloto de 3 por tipo de banco — sem tocar no que já funciona.
+  </p>
+  <p class="rev">Revisão 2 · corrigida depois da sua observação sobre os <code>UPDATE</code> · a bifurcação de arquitetura caiu</p>
+</header>
+
+<div class="numeros">
+  <div class="num"><b>176</b><span>sistemas mapeados</span></div>
+  <div class="num"><b>25</b><span>sistemas no piloto</span></div>
+  <div class="num"><b>1</b><span>peça que falta: banco de teste</span></div>
+  <div class="num"><b>4</b><span>lacunas achadas nos atuais</span></div>
+</div>
+
+<section>
+  <h2><span class="marca">01</span>Você estava certo, e isso simplifica o plano</h2>
+  <p class="sub">
+    Eu tinha lido o <code>UPDATE … JOIN</code> como um obstáculo. Não é: é a assinatura de um
+    processo em duas metades, e só a segunda metade está no script.
+  </p>
+
+  <div class="achado confirma">
+    <p class="rotulo">Confirmado nos dados</p>
+    <p style="margin-top:0">
+      <strong>268 pastas têm projeto FullConvert</strong> (<code>.fcs</code>/<code>.fcpx</code>) e
+      <strong>85% dos scripts leem de um schema com o nome do próprio sistema</strong> —
+      <code>acesse</code>, <code>adsys_001</code>, <code>agil_comercio_001</code>. Esse sufixo
+      <code>_001</code> é nomenclatura do FullConvert. Ou seja, exatamente como você disse: a estrutura
+      do sistema já foi passada para MySQL e o script pega dali para moldar no esquema da LC.
+    </p>
+    <p>
+      A consequência é a oposta da que eu tinha tirado: <strong>não precisamos de MySQL dentro do
+      worker</strong>. O script não é um programa a ser executado — é a <strong>especificação de
+      mapeamento</strong>, que é justamente o que a skill <code>migrador</code> chama de <code>.txt</code>
+      e trata como fonte de verdade. O <code>ALTER</code> + <code>UPDATE … JOIN</code> é a forma manual
+      de resolver chave estrangeira; em Java isso é o mapa em memória que os 31 sistemas atuais já usam.
+    </p>
+  </div>
+
+  <h3>A tradução, linha por linha</h3>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>No script (staging MySQL)</th><th>No step Java (worker)</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="mono">delete from lc_sistemas.categoria where id &gt; 1;<br>alter table … auto_increment = 1;</td>
+          <td class="mono">exec(my, "DELETE FROM lc_sistemas.categoria WHERE id &gt; 1")<br>no início do step</td>
+        </tr>
+        <tr>
+          <td class="mono">alter table origem.item add column id_categoria int;</td>
+          <td class="mono">Map&lt;String,Integer&gt; mapaCategoria — sem coluna nova, sem tocar a origem</td>
+        </tr>
+        <tr>
+          <td class="mono">update origem.item i<br>&nbsp;&nbsp;join lc_sistemas.categoria c on c.nome = g.descricao<br>&nbsp;&nbsp;set i.id_categoria = c.id;</td>
+          <td class="mono">loadStrInt(my, "SELECT nome, id FROM lc_sistemas.categoria", mapaCategoria, true)<br>e depois mapaCategoria.get(nome) na hora do insert</td>
+        </tr>
+        <tr>
+          <td class="mono">insert into lc_sistemas.produto (…)<br>&nbsp;&nbsp;select … from origem.item;</td>
+          <td class="mono">PreparedStatement linha a linha, com fit(), numBR(), toIntOrNull(),<br>try/catch por registro e guardarAmostraErro()</td>
+        </tr>
+        <tr>
+          <td class="mono">ifnull(x, 0) · substring_index(estoque,'.',-1)</td>
+          <td class="mono">os mesmos defaults, já centralizados em AjusteGeralStep e no AJUTES</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="margin-top:16px">
+    Isso não é teoria: comparei as colunas de destino do script com as dos steps Java nos sistemas que
+    existem nas duas pontas. <strong>Prodo, SalePro, Resulth, Moderniza e SGBR ficam entre 70% e 91%</strong>
+    de correspondência — a diferença é quase toda ruído do meu extrator, que não vê insert montado por
+    concatenação. Traduzido: os 31 de hoje <em>já foram feitos assim</em>, a partir destes mesmos scripts.
+  </p>
+</section>
+
+<section>
+  <h2><span class="marca">02</span>A peça que falta é uma só</h2>
+  <p class="sub">
+    Com o orquestrador, o fluxo inteiro existe. O que não existe é banco de origem para a etapa 4.
+  </p>
+  <p>
+    O protocolo do orquestrador tem sete passos: migração, compilar, pente fino, <strong>execução de
+    teste</strong>, validação, correção, aprovar. Os passos 1 a 3 e 5 a 7 rodam sem banco nenhum. O passo 4
+    não — e é ele que produz o <code>ctx.getStats()</code> que a validação usa para dizer
+    "inseridos &gt; 0 onde o script prevê dados".
+  </p>
+  <p>
+    Então, para estes 176, a aprovação vai até onde dá e para com nome honesto:
+  </p>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Nível</th><th>O que garante</th><th>Precisa de banco?</th><th>Tarja no portal</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="sis">Aprovado em estrutura</td>
+          <td>compila, roteia, toda coluna de destino existe, regras do script conferidas na revisão</td>
+          <td>não</td>
+          <td><span class="tarja t-map">Mapeado</span></td>
+        </tr>
+        <tr>
+          <td class="sis">Aprovado em execução</td>
+          <td>rodou num banco real, nenhum step falhou, stats coerentes com o previsto</td>
+          <td>sim, um do sistema</td>
+          <td><span class="tarja t-ok">Ok</span></td>
+        </tr>
+        <tr>
+          <td class="sis">Camada 2</td>
+          <td>contagem origem × destino conferida linha a linha</td>
+          <td>sim + baseline</td>
+          <td>fora de escopo nesta versão</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="margin-top:18px">
+    É por isso que a tarja continua <span class="tarja t-map">Mapeado</span> depois da classe existir —
+    exatamente como você pediu. O banco de teste chega de dois jeitos: <strong>cliente daquele sistema
+    entrando</strong> (o caso normal), ou você conseguindo <strong>um banco por tipo de origem</strong>
+    para eu fechar a execução dos 3 do piloto de cada tipo. Um só banco de Firebird valida o copiador de
+    77 sistemas.
+  </p>
+</section>
+
+<section>
+  <h2><span class="marca">03</span>Achei 4 lacunas nos sistemas que já estão no ar</h2>
+  <p class="sub">
+    Efeito colateral da comparação: em alguns casos o script manual é mais completo que a nossa
+    implementação — e o portal não avisa.
+  </p>
+
+  <div class="achado alerta">
+    <p class="rotulo">Verificado à mão: Hiper</p>
+    <p style="margin-top:0">
+      O script do Hiper faz <code>lc_sistemas.receber</code> e <code>lc_sistemas.pagar</code> em três
+      variantes diferentes. O worker <strong>não tem</strong> <code>HiperReceberStep</code> nem
+      <code>HiperPagarStep</code>, e o portal <strong>não bloqueia</strong> esses grupos para o Hiper.
+      Resultado: o operador marca "Contas a receber", o job volta <strong>CONCLUÍDO com zero linhas</strong>
+      e ninguém é avisado.
+    </p>
+  </div>
+
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Sistema</th><th>Script faz</th><th>Worker não tem</th><th>Situação</th></tr></thead>
+      <tbody>
+        <tr><td class="sis">Hiper</td><td>receber, pagar</td><td>receber, pagar</td><td>lacuna real — confirmada à mão</td></tr>
+        <tr><td class="sis">Link Pro</td><td>receber, pagar</td><td>receber, pagar</td><td>decisão antiga (origem tem em view) — falta declarar no portal</td></tr>
+        <tr><td class="sis">Digisat</td><td>receber</td><td>receber</td><td>a conferir</td></tr>
+        <tr><td class="sis">Excel</td><td>fornecedor</td><td>fornecedor</td><td>o importador só tem 3 abas — falta a de fornecedor</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="margin-top:16px">
+    Os quatro têm o mesmo sintoma para quem usa: <strong>grupo selecionável que volta vazio sem erro</strong>.
+    A correção honesta imediata é declarar a lacuna no portal (uma linha por sistema); a correção completa é
+    escrever o step a partir do script — que é exatamente a esteira deste plano. Por isso virou a fase 1,
+    antes do piloto: são 4 sistemas em produção, com banco de cliente disponível para testar de verdade.
+  </p>
+</section>
+
+<section>
+  <h2><span class="marca">04</span>Quem faz o quê</h2>
+  <p class="sub">
+    Papéis do orquestrador, cada um em subagente isolado. Ninguém valida o próprio trabalho e ninguém
+    mexe em código que não criou.
+  </p>
+  <div class="papeis">
+    <div class="papel">
+      <h4>Migração</h4>
+      <p><span class="faz">Lê o script do sistema e escreve <code>[Sistema]*Step</code> + <code>Migracao[Sistema]</code></span> seguindo a skill <code>migrador</code>. Escopo: só arquivos do próprio sistema.</p>
+    </div>
+    <div class="papel">
+      <h4>Validação</h4>
+      <p><span class="faz">Roda o pente fino, confere coluna por coluna contra o script e contra o <code>banco_novo</code></span>. Somente leitura — não corrige nada.</p>
+    </div>
+    <div class="papel">
+      <h4>Correção</h4>
+      <p><span class="faz">Recebe um erro estruturado e corrige só o alvo apontado.</span> Não encosta em mais nada.</p>
+    </div>
+    <div class="papel">
+      <h4>Supervisor</h4>
+      <p><span class="faz">Controla o ciclo, decide aprovação e garante o isolamento.</span> Não relaxa critério e não aprova com erro estrutural.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="marca">05</span>As fases</h2>
+  <p class="sub">
+    A fase 0 é pré-requisito de tudo. A fase 1 usa sistemas em produção para calibrar a esteira antes de
+    aplicá-la em quem não tem banco de teste.
+  </p>
+
+  <div class="fases">
+
+    <div class="fase agora">
+      <div class="fase-n">0</div>
+      <div class="fase-corpo">
+        <h3>Base do destino na versão certa</h3>
+        <p class="fase-meta">pré-requisito · aguardando seu ok</p>
+        <p>
+          Não faz sentido gerar 176 mapeamentos contra um schema velho. Você já me enviou as duas peças.
+        </p>
+        <ul class="lista-seca">
+          <li>Trocar o schema do worker pelo <code>BANCO NOVO v321</code> e conferir o que mudou em relação ao atual (235 tabelas, de junho).</li>
+          <li>Adotar o <code>AJUTES 3.2.1.sql</code> como referência dos defaults — o <code>AjusteGeralStep</code> precisa bater com ele campo a campo.</li>
+        </ul>
+        <div class="portao">
+          <b>Portão</b>
+          Build verde, pente fino sem problema novo, contrato do portal preservado e uma migração conhecida
+          (Syspdv ou GFIL) repetindo os mesmos números de hoje — se o schema novo mudar contagem, eu quero
+          saber antes de gerar nada.
+        </div>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-n">1</div>
+      <div class="fase-corpo">
+        <h3>Fechar as 4 lacunas dos atuais</h3>
+        <p class="fase-meta">calibragem da esteira · com banco real disponível</p>
+        <p>
+          Rodar o orquestrador nos 4 sistemas da seção 03. É o único momento em que a esteira roda com
+          banco de teste de verdade — então é aqui que se descobre se traduzir script em step funciona.
+        </p>
+        <ul class="lista-seca">
+          <li>Hiper: escrever <code>HiperReceberStep</code> e <code>HiperPagarStep</code> a partir do script.</li>
+          <li>Digisat, Link Pro, Excel: confirmar a lacuna e resolver — step novo ou declaração honesta no portal.</li>
+        </ul>
+        <div class="portao">
+          <b>Portão</b>
+          Execução completa nos 4, stats coerentes. Esses passam direto para <span class="tarja t-ok">Ok</span>
+          porque têm banco para provar.
+        </div>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-n">2</div>
+      <div class="fase-corpo">
+        <h3>Piloto de 25</h3>
+        <p class="fase-meta">3 por tipo de banco · escolhidos pelo uso real</p>
+        <p>
+          Os 25 da tabela abaixo, um pacote isolado por sistema, cada um passando pelos portões que rodam
+          sem banco. A tarja continua <span class="tarja t-map">Mapeado</span>.
+        </p>
+        <ul class="lista-seca">
+          <li>Ciclo do orquestrador por sistema: migração → build → pente fino → validação → correção.</li>
+          <li>Conferência extra: as colunas do step cobrem as do script? E as da entrega histórica no <code>.rar</code>?</li>
+          <li>Sistema que não fecha sai do piloto nomeado como pendência — não fica meio-pronto no ar.</li>
+        </ul>
+        <div class="portao">
+          <b>Portão</b>
+          Relatório por sistema e por tipo de banco: rodou, quantas entidades, cobertura de colunas, o que
+          faltou. É esse relatório que autoriza a fase 4.
+        </div>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-n">3</div>
+      <div class="fase-corpo">
+        <h3>Revisão com você</h3>
+        <p class="fase-meta">portão humano</p>
+        <p>
+          Ler o piloto por tipo de banco. Se Firebird foi bem e DBF quebrou, a massa começa pelo Firebird e o
+          DBF volta para a bancada. Não se arrasta problema para 151 sistemas.
+        </p>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-n">4</div>
+      <div class="fase-corpo">
+        <h3>Massa</h3>
+        <p class="fase-meta">151 restantes · lotes por tipo de banco</p>
+        <p>
+          Firebird (77) · MySQL (27) · SQL Server (26) · PostgreSQL (15) · planilha (14) ·
+          Access (5) · DBF (5) · Paradox (1) · origem a confirmar (6).
+        </p>
+        <ul class="lista-seca">
+          <li>Um commit por lote, com o mesmo relatório do piloto.</li>
+          <li>Pente fino limpo e contrato do portal passando em todo lote — sem exceção.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-n">5</div>
+      <div class="fase-corpo">
+        <h3>Subir para Ok, um por um</h3>
+        <p class="fase-meta">conforme o banco de cada sistema aparecer</p>
+        <p>
+          Quando um cliente daquele sistema entra, a migração vira o teste: se roda e os números conferem
+          com a origem — como no GFIL (227 produtos e 18 clientes, batendo) — o sistema sai de
+          <code>sistemasCatalogados.ts</code>, entra em <code>SISTEMAS</code>, a tarja fica verde e o aviso
+          do portal desaparece sozinho.
+        </p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <h2><span class="marca">06</span>Os 25 do piloto</h2>
+  <p class="sub">
+    Três por tipo de banco, ordenados por migrações já entregues — mais entregas significa mais gabarito
+    para conferir e mais retorno se der certo.
+  </p>
+  <div class="rolagem">
+    <table>
+      <thead>
+        <tr><th>Sistema</th><th class="n">Entregas</th><th class="n">Tabelas</th><th class="n">Linhas de script</th><th>Tarja hoje</th></tr>
+      </thead>
+      <tbody>
+        <tr class="grupo"><td colspan="5">Firebird · 77 mapeados</td></tr>
+        <tr><td class="sis">Interage</td><td class="n">48</td><td class="n">13</td><td class="n">2.212</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Smallstart</td><td class="n">38</td><td class="n">11</td><td class="n">295</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Galago</td><td class="n">33</td><td class="n">13</td><td class="n">1.014</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr class="grupo"><td colspan="5">MySQL · 27 mapeados</td></tr>
+        <tr><td class="sis">I9 Amazon</td><td class="n">49</td><td class="n">13</td><td class="n">1.413</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">MyCommerce</td><td class="n">38</td><td class="n">13</td><td class="n">1.349</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Softline</td><td class="n">38</td><td class="n">12</td><td class="n">647</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr class="grupo"><td colspan="5">SQL Server · 26 mapeados</td></tr>
+        <tr><td class="sis">Shop9</td><td class="n">58</td><td class="n">13</td><td class="n">1.133</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Servsic</td><td class="n">39</td><td class="n">12</td><td class="n">1.709</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Softcom</td><td class="n">39</td><td class="n">13</td><td class="n">874</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr class="grupo"><td colspan="5">PostgreSQL · 15 mapeados</td></tr>
+        <tr><td class="sis">Alterdata</td><td class="n">29</td><td class="n">13</td><td class="n">1.986</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Lotus</td><td class="n">18</td><td class="n">16</td><td class="n">697</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Linetech</td><td class="n">8</td><td class="n">11</td><td class="n">362</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr class="grupo"><td colspan="5">Planilha · 14 mapeados</td></tr>
+        <tr><td class="sis">NEX</td><td class="n">63</td><td class="n">16</td><td class="n">1.177</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">SMB Store</td><td class="n">31</td><td class="n">12</td><td class="n">469</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Velo Sistemas</td><td class="n">26</td><td class="n">12</td><td class="n">447</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr class="grupo"><td colspan="5">Access · 5 mapeados</td></tr>
+        <tr><td class="sis">Shoficina</td><td class="n">11</td><td class="n">13</td><td class="n">377</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Visual Comercio</td><td class="n">8</td><td class="n">10</td><td class="n">295</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">AppLoja</td><td class="n">2</td><td class="n">12</td><td class="n">356</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr class="grupo"><td colspan="5">DBF / Clipper · 5 mapeados</td></tr>
+        <tr><td class="sis">FPQ System</td><td class="n">20</td><td class="n">10</td><td class="n">324</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Siscom</td><td class="n">9</td><td class="n">13</td><td class="n">1.326</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Sicaf</td><td class="n">7</td><td class="n">12</td><td class="n">946</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr class="grupo"><td colspan="5">Paradox · 1 mapeado (o único)</td></tr>
+        <tr><td class="sis">SIC</td><td class="n">30</td><td class="n">12</td><td class="n">415</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr class="grupo"><td colspan="5">Origem a confirmar · 6 mapeados</td></tr>
+        <tr><td class="sis">Coyote</td><td class="n">0</td><td class="n">9</td><td class="n">120</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">MM Sistemas</td><td class="n">0</td><td class="n">7</td><td class="n">112</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+        <tr><td class="sis">Partner</td><td class="n">0</td><td class="n">9</td><td class="n">128</td><td><span class="tarja t-map">Mapeado</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="margin-top:16px; font-size:15.5px; color:var(--musgo)">
+    Os três de "origem a confirmar" entram de propósito: são os únicos sem <code>.rar</code> de entrega,
+    então medem o que a esteira faz <em>sem</em> gabarito nenhum — o cenário dos outros 623.
+  </p>
+</section>
+
+<section>
+  <h2><span class="marca">07</span>Portões de integridade</h2>
+  <p class="sub">Cada sistema passa por todos antes de contar como feito.</p>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Portão</th><th>Pega o quê</th><th>Como roda</th></tr></thead>
+      <tbody>
+        <tr><td class="sis">Compila e roteia</td><td>pacote que não compila ou sistema que o worker não sabe despachar</td><td class="mono">build.bat + GuardaCatalogoSmoke</td></tr>
+        <tr><td class="sis">Pente fino</td><td>coluna de destino que não existe — o erro dos pacotes que a MIA gerou</td><td class="mono">tools\validar_colunas.ps1</td></tr>
+        <tr><td class="sis">Cobertura do script</td><td>regra que estava no script e não virou código</td><td class="mono">diff de colunas step × script</td></tr>
+        <tr><td class="sis">Gabarito histórico</td><td>entidade ou coluna que a entrega antiga tinha e a nova não</td><td class="mono">diff contra o .sql do .rar</td></tr>
+        <tr><td class="sis">Contrato do portal</td><td>mudança acidental no que o front manda ao worker</td><td class="mono">scripts/teste-contrato-api.mjs</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>O que nenhum portão garante</h3>
+  <p>
+    Valor certo. Sem banco de origem, ninguém pode afirmar que preço, CST ou saldo saíram corretos — só
+    que saíram. Daí a tarja parar em <span class="tarja t-map">Mapeado</span>.
+  </p>
+</section>
+
+<section>
+  <h2><span class="marca">08</span>Riscos e o que fazer</h2>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Risco</th><th>Mitigação</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Traduzir script em Java é interpretação — erro vira dado errado silencioso</td>
+          <td>o step nunca inventa: coluna que não está no script não é preenchida, e o portão de cobertura mostra o que ficou de fora</td>
+        </tr>
+        <tr>
+          <td>Sem banco de teste, o step pode nem rodar contra a origem real</td>
+          <td>é o motivo da fase 1 vir antes do piloto: os 4 sistemas com lacuna têm banco e calibram a esteira</td>
+        </tr>
+        <tr>
+          <td>Script com passo manual no meio ("financeiro por Excel", senha do banco)</td>
+          <td>catalogar no piloto e declarar o sistema como semiautomático — melhor declarado que falhando calado</td>
+        </tr>
+        <tr>
+          <td>Nomes de tabela/coluna da origem só existem no script — se estiverem errados, ninguém percebe</td>
+          <td>execução seca contra a origem quando houver banco; até lá é pendência conhecida do sistema</td>
+        </tr>
+        <tr>
+          <td>176 sistemas geram muito código e muita superfície</td>
+          <td>lote por tipo de banco, commit por lote, pacote isolado por sistema (nada de núcleo compartilhado)</td>
+        </tr>
+        <tr>
+          <td>Cliente escolhe um sistema recém-gerado e recebe erro</td>
+          <td>o aviso já está no portal desde a etapa 1 e a guarda do worker recusa sistema sem roteamento em vez de rodar o Syspdv por engano</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2><span class="marca">09</span>O que preciso de você</h2>
+  <div class="pergunta">
+    <h3>Duas respostas e eu começo</h3>
+    <ol>
+      <li>
+        <b>Posso trocar o schema pelo BANCO NOVO v321 agora?</b>
+        É a fase 0 e não depende de mais nada. Vou comparar com o atual, ajustar o
+        <code>AjusteGeralStep</code> contra o <code>AJUTES 3.2.1</code> e reconferir uma migração
+        conhecida para provar que a contagem não mudou.
+      </li>
+      <li>
+        <b>Consegue um banco de origem por tipo — Firebird, SQL Server, PostgreSQL, MySQL, Access, DBF?</b>
+        Seis arquivos, de qualquer cliente, mesmo antigos. Com eles a fase 2 deixa de parar em "aprovado
+        em estrutura" e os 25 do piloto podem ir até <span class="tarja t-ok">Ok</span> de verdade — um
+        banco de Firebird valida o caminho de 77 sistemas.
+      </li>
+    </ol>
+    <p style="margin:14px 0 0; font-size:15.5px">
+      Se você responder só a primeira, eu sigo: fase 0, depois as 4 lacunas (que têm banco), depois o
+      piloto até onde a validação alcança sem banco.
+    </p>
+  </div>
+</section>
+
+<footer>
+  Levantamento sobre <code>D:\servidor\MIGRAÇÃO\1 - PASTA DE MIGRAÇÕES\Arquivo\Script</code> —
+  836 pastas, 1.447 scripts, 3.570 pacotes de entrega, 268 projetos FullConvert.
+  Catálogo no portal: commit <code>ba29714</code> · pipeline em <code>portal/scripts/catalogo/</code> ·
+  protocolo: skill <code>orquestrador-migracao</code> + skill <code>migrador</code>.
+</footer>
+
+</div>

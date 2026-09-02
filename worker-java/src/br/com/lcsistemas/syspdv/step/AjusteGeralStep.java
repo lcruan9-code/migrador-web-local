@@ -104,6 +104,8 @@ public class AjusteGeralStep extends StepBase {
             if (tudo || sel.contains("FABRICANTE"))    ajustarCategoriaMem(store, "fabricante");
             if (tudo || sel.contains("UNIDADE"))       ajustarUnidadeMem(store);
             if (tudo || sel.contains("CLIENTE"))       ajustarClienteMem(store, cidadeDefault, estadoDefault);
+            if (tudo || sel.contains("RECEBER"))       ajustarParcelaMem(store, "receber");
+            if (tudo || sel.contains("PAGAR"))         ajustarParcelaMem(store, "pagar");
             if (temEstoque)                            popularEstoqueMem(store);
         } else {
             // SQL mode (real MySQL / H2).
@@ -124,6 +126,8 @@ public class AjusteGeralStep extends StepBase {
                 if (tudo || sel.contains("FABRICANTE"))    ajustarFabricante(c);
                 if (tudo || sel.contains("UNIDADE"))       ajustarUnidade(c);
                 if (tudo || sel.contains("CLIENTE"))       ajustarCliente(c, cidadeDefault, estadoDefault);
+                if (tudo || sel.contains("RECEBER"))       ajustarParcela(c, "receber");
+                if (tudo || sel.contains("PAGAR"))         ajustarParcela(c, "pagar");
                 if (temEstoque)                            popularEstoque(c);
             } finally {
                 // Restaura autoCommit=false para o commit() do executor externo
@@ -641,6 +645,35 @@ public class AjusteGeralStep extends StepBase {
     // =========================================================================
     //  UNIDADE — in-memory
     // =========================================================================
+    /**
+     * PARCELA de receber/pagar — espelha o AJUTES 3.2.1 do setor:
+     * {@code UPDATE lc_sistemas.receber SET parcela = "1/1"
+     *        WHERE parcela IS NULL OR parcela = '' OR parcela LIKE '001%'}.
+     *
+     * <p>Título sem parcela (ou com o "001" que vários sistemas gravam como texto fixo)
+     * entra no LC como "1/1" — que é o que o financeiro espera de um título único.
+     */
+    private void ajustarParcelaMem(SqlMemoryStore store, String tabela) {
+        List<Map<String,Object>> rows = store.selectAll(tabela);
+        for (Map<String,Object> r : rows) {
+            if (parcelaVazia(safeStr(r.get("parcela")))) r.put("parcela", "1/1");
+        }
+    }
+
+    /** Mesma regra do {@link #ajustarParcelaMem}, no caminho SQL. */
+    private void ajustarParcela(Connection c, String tabela) {
+        String t = "lc_sistemas." + tabela;
+        execIgnore(c, "UPDATE " + t + " SET parcela = '1/1' "
+            + "WHERE parcela IS NULL OR parcela = '' OR parcela LIKE '001%'", t);
+    }
+
+    /** Parcela ausente: nula, vazia, só espaços, ou o "001…" literal de origem. */
+    private static boolean parcelaVazia(String p) {
+        if (p == null) return true;
+        String v = p.trim();
+        return v.isEmpty() || v.startsWith("001");
+    }
+
     private void ajustarUnidadeMem(SqlMemoryStore store) {
         List<Map<String,Object>> rows = store.selectAll("unidade");
         for (Map<String,Object> r : rows) {
