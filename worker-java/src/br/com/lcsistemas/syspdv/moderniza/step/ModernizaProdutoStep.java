@@ -94,7 +94,7 @@ public class ModernizaProdutoStep extends StepBase {
                 "id_unidade_medida, id_entidade_fornecedor, id_marca_produto, id_hierarquia_produto " +
                 "FROM dbo.produto WHERE LEN(LTRIM(RTRIM(ISNULL(nome,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "pode_balanca, pode_fracionado, pode_lote, estoque, codigo, nome, datahora_cadastro, " +
                 "referencia, preco_custo, preco_compra, preco_venda, preco_venda2, trib_genero, " +

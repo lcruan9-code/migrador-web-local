@@ -63,7 +63,7 @@ public class ProdoProdutoStep extends StepBase {
                 "PR_CUSTO, PR_VENDA, QTD_ATUAL, QTD_MIN, CSTS, CSOSN, CSTICMS, NCM, CEST, COMISSAO, ATIVO, " +
                 "PRECO_ATACADO, QTD_ATACADO, PRODUTO_PESADO, DT_CADASTRO, DESCRICAO, ORIGEM, PESO_L, PESO_B, " +
                 "GRUPO, UNIDADE, FK_MARCA FROM PRODUTO WHERE CHAR_LENGTH(TRIM(DESCRICAO)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, codigo_barras, referencia, local, trib_icmsaliqsaida, trib_pisaliqsaida, trib_cofinsaliqsaida, " +
                 "preco_custo, preco_venda, estoque, estoque_minimo, trib_pissaida, trib_cofinssaida, trib_genero, " +

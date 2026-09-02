@@ -55,7 +55,7 @@ public class GestoresProdutoStep extends StepBase {
                 "           FROM est_estoque_saldo_mensal ORDER BY id_produto, data DESC) es ON es.id_produto = p.id_produto " +
                 "WHERE length(desc_produto) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, nome, descricao, codigo_barras, preco_custo, preco_venda, preco_compra, " +
                 "estoque, id_subcategoria, id_fabricante, id_categoria, id_unidade, id_ncm, id_cest, id_empresa) " +

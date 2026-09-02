@@ -41,7 +41,7 @@ public class ProdoClienteStep extends StepBase {
                 "SELECT CODIGO, CNPJ, IE, TIPO, FANTASIA, RAZAO, ENDERECO, NUMERO, COMPLEMENTO, BAIRRO, CEP, " +
                 "FONE1, FONE2, CELULAR1, CELULAR2, EMAIL1, EMAIL2, DT_NASC, LIMITE, PAI, MAE, DT_CADASTRO, CODMUN " +
                 "FROM PESSOA WHERE CLI = 'S'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, cpf_cnpj, rg, ie, nome, razao_social, endereco, numero, referencia, bairro, cep, " +
                 "obs, email_adi, nascimento_adi, limite_credito, pai_adi, mae_adi, data_cadastro, " +

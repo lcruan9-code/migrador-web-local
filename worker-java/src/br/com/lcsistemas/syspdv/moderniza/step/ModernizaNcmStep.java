@@ -42,7 +42,7 @@ public class ModernizaNcmStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT DISTINCT CAST(id_ncm AS VARCHAR(20)) AS c FROM dbo.produto WHERE id_ncm IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
                 "aliquota_internacional, aliquota_estadual, aliquota_municipal, " +
                 "vigenciainicio, vigenciafim, chave, versao, ativo) " +

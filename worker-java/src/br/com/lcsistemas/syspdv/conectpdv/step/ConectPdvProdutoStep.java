@@ -41,7 +41,7 @@ public class ConectPdvProdutoStep extends StepBase {
                 "PRECOPROMOCIONAL, VENCIMENTOPROMOCAO, UN, LINKFORNECEDOR, LINKSETOR, LINKFABRICANTE " +
                 "FROM CADASTRODESCRICAO");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "id, nome, preco_venda, codigo_barras, estoque, preco_compra, estoque_minimo, " +
                 "datahora_cadastro, datahora_alteracao, peso_bruto, peso_liquido, `local`, " +

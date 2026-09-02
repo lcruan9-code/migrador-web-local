@@ -52,7 +52,7 @@ public class AcmilUnidadeStep extends StepBase {
         try {
             st = fb.createStatement();
             rs = st.executeQuery("SELECT COD, UNIDADE, SIGLA FROM TB_UNIDADE");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, ?, 1.000, CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

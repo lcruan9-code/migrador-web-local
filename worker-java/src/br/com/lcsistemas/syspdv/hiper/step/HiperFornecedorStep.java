@@ -50,7 +50,7 @@ public class HiperFornecedorStep extends StepBase {
                 "FROM dbo.entidade c " +
                 "LEFT JOIN dbo.pessoa_juridica f ON f.id_entidade = c.id_entidade " +
                 "WHERE c.flag_fornecedor = 1 AND LEN(LTRIM(RTRIM(ISNULL(c.nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "cnpj_cpf, ie, nome, razao_social, endereco, numero, bairro, cep, email_site, " +
                 "fone, fax, obs, id_cidade, id_estado, id_empresa) " +

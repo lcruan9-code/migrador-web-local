@@ -41,7 +41,7 @@ public class ClipProPagarStep extends StepBase {
                 "p.VLR_CTAPAG, p.HISTORICO FROM TB_CONTA_PAGAR p " +
                 "WHERE NOT EXISTS (SELECT 1 FROM TB_CTAPAG_BAIXA b WHERE b.ID_CTAPAG = p.ID_CTAPAG)");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(" +
                 "id_fornecedor, id_usuario, id_empresa, id_pagamento, id_planocontas, id_contamovimento, " +
                 "tipo, status, documento, numero_nf, lancamento, emissao, vencimento, competencia, parcela, " +

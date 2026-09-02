@@ -55,7 +55,7 @@ public class UnidadeStep extends StepBase {
             rs = stFb.executeQuery(
                 "SELECT DISTINCT PROUNID FROM PRODUTO WHERE CHAR_LENGTH(TRIM(PROUNID)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my,
                 "INSERT INTO unidade (descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, ?, '1.000', NOW(), '1')");
 

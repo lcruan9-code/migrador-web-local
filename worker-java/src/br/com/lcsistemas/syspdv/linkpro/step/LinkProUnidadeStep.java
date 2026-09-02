@@ -54,7 +54,7 @@ public class LinkProUnidadeStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT descricao, descricao_completa, numero_casas_decimais " +
                 "FROM prod_unidade WHERE length(trim(descricao)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, " +
                 "datahora_alteracao, ativo) VALUES (?, ?, ?, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

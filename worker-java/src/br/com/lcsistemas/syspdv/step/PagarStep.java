@@ -39,7 +39,7 @@ public class PagarStep extends StepBase {
                 "SELECT CTPNUM, CTPDATEMI, CTPDATVNC, CTPVLRNOM, CTPOBS, FORCOD " +
                 "FROM CONTAPAGAR WHERE CTPTIPPAG = 'A'");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.pagar(" +
                 "id_usuario,id_empresa,id_pagamento,id_planocontas,id_fornecedor," +
                 "id_contamovimento,tipo,status,documento,numero_nf," +

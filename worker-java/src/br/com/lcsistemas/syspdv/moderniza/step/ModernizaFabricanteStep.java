@@ -37,7 +37,7 @@ public class ModernizaFabricanteStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT id_marca_produto, nome FROM dbo.marca_produto");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?, CURRENT_TIMESTAMP, 1)",
                 Statement.RETURN_GENERATED_KEYS);
 

@@ -59,7 +59,7 @@ public class RmUnidadeStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT DISTINCT CAST(unidadeestoque AS VARCHAR(30)) AS u FROM dbo.tab_estoque WHERE unidadeestoque IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '', 1, CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

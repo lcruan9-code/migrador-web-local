@@ -71,7 +71,7 @@ public class AcmilFornecedorStep extends StepBase {
                 "CAST(CONTATO AS VARCHAR(120) CHARACTER SET OCTETS) AS CONTATO, " +
                 "CAST(OBS AS VARCHAR(500) CHARACTER SET OCTETS) AS OBS " +
                 "FROM TB_FORNECEDOR WHERE COALESCE(EXCLUIDO,'') <> '*'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "cnpj_cpf, ie, tipo, nome, razao_social, endereco, numero, bairro, cep, email_site, " +
                 "fone, fax, obs, id_cidade, id_estado, id_empresa) " +

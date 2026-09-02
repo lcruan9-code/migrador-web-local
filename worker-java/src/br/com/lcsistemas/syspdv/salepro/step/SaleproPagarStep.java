@@ -36,7 +36,7 @@ public class SaleproPagarStep extends StepBase {
             st = fb.createStatement();
             rs = st.executeQuery(
                 "SELECT FKFORNECE, DOC, DATA, DTVENCIMENTO, VALOR FROM CPAGAR WHERE DATA_PAGAMENTO IS NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(" +
                 "id_usuario, id_empresa, id_pagamento, id_planocontas, id_fornecedor, id_contamovimento, " +
                 "tipo, status, documento, numero_nf, lancamento, emissao, vencimento, parcela, " +

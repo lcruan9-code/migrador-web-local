@@ -37,7 +37,7 @@ public class VrSystemClienteStep extends StepBase {
                 "SELECT Codigo, Nome, Fantasia, FisicaJuridica, CNPJ, Inscricao, Endereco, Numero, " +
                 "Bairro, CEP, Cidade, UF, Fone1, Fone2, Fax " +
                 "FROM dbo.Cli_For WHERE Tipo = 'C' AND LEN(LTRIM(RTRIM(ISNULL(Nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, id_clientecanal, ie, rg, nome, razao_social, endereco, " +
                 "cpf_cnpj, numero, telefone, cep, bairro, obs, " +

@@ -55,7 +55,7 @@ public class RmReceberStep extends StepBase {
                 "valordividareceber, valorreceber, totalpagoreceber, jurosreceber, valorapagarreceber " +
                 "FROM dbo.tab_receber WHERE statusreceber LIKE 'N%PAGO'");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_operador, id_empresa, id_usuario, id_cobrador, id_vendedor, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

@@ -54,7 +54,7 @@ public class AcmilFabricanteStep extends StepBase {
         try {
             st = fb.createStatement();
             rs = st.executeQuery("SELECT DISTINCT " + cNome + " AS nome FROM TB_FABRICANTE WHERE " + cNome + " IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?, CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();
             while (rs.next()) {

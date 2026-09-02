@@ -62,7 +62,7 @@ public class ExcelReceberStep extends StepBase {
         PreparedStatement pst = null;
         String stamp = new Timestamp(System.currentTimeMillis()).toString();
         try {
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

@@ -39,7 +39,7 @@ public class ProdoPagarStep extends StepBase {
                 "p.FANTASIA, p.RAZAO FROM CPAGAR c " +
                 "LEFT JOIN PESSOA p ON p.CODIGO = c.FKFORNECE " +
                 "WHERE c.DATA_PAGAMENTO IS NULL AND c.SITUACAO IN ('A','P')");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(" +
                 "id_fornecedor, id_usuario, id_empresa, id_pagamento, id_planocontas, id_contamovimento, " +
                 "tipo, status, documento, numero_nf, lancamento, emissao, vencimento, competencia, parcela, " +

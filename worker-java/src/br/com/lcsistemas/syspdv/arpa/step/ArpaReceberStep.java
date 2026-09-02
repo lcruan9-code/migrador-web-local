@@ -42,7 +42,7 @@ public class ArpaReceberStep extends StepBase {
                 "LEFT JOIN parcelas_quitadas q ON q.parcela = p.codigo " +
                 "WHERE q.parcela IS NULL");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

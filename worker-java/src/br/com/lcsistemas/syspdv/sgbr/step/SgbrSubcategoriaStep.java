@@ -37,7 +37,7 @@ public class SgbrSubcategoriaStep extends StepBase {
                 "WHERE subgrupo IS NOT NULL AND CHAR_LENGTH(TRIM(subgrupo)) >= 1 " +
                 "AND subgrupo NOT IN ('Diversos','Padrao','Geral')");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.subcategoria(id_categoria, nome, datahora_alteracao, ativo) VALUES (?,?,?,?)",
                 Statement.RETURN_GENERATED_KEYS);
 

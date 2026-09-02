@@ -38,7 +38,7 @@ public class GdoorCestStep extends StepBase {
                 contarInseridos(ctx, 0);
                 return;
             }
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
             while (rs.next()) {
                 String cest = rs.getString(1);

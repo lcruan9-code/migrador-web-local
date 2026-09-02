@@ -33,7 +33,7 @@ public class ConectPdvCategoriaStep extends StepBase {
         try {
             st = fb.createStatement();
             rs = st.executeQuery("SELECT DISTINCT SETOR FROM CADASTROSETORES");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, datahora_alteracao, ativo) " +
                 "VALUES (?, 0, CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

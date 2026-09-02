@@ -78,7 +78,7 @@ public class YzidroProdutoStep extends StepBase {
                 "WHERE char_length(trim(p.pro_descricao)) >= 1 " +
                 "ORDER BY p.pro_codigo, cf.no_codigo NULLS LAST");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, codigo_barras, referencia, nome, preco_custo, preco_venda, `local`, preco_venda2, " +
                 "peso_liquido, estoque_max, peso_bruto, desconto_max, comissao, descricao, pode_lote, estoque_minimo, " +

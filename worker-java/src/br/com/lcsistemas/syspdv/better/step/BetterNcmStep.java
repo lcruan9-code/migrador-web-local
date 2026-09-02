@@ -39,7 +39,7 @@ public class BetterNcmStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT CAST(n.codigo AS VARCHAR(30)) AS codigo FROM dbo.ncmbd n " +
                 "INNER JOIN dbo.cadastroprodutosbd c ON c.codigoncm = n.idncm WHERE n.codigo IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
                 "aliquota_internacional, aliquota_estadual, aliquota_municipal, " +
                 "vigenciainicio, vigenciafim, chave, versao, ativo) " +

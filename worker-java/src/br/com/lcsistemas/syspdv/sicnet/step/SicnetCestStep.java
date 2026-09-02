@@ -35,7 +35,7 @@ public class SicnetCestStep extends StepBase {
             st = ms.createStatement();
             rs = st.executeQuery(
                 "SELECT DISTINCT CAST(cest AS VARCHAR(20)) AS cest FROM dbo.tabest1 WHERE cest IS NOT NULL");
-            pst = my.prepareStatement("INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
+            pst = prepararInsert(my, "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
             Set<String> vistos = new HashSet<>();
             while (rs.next()) {
                 String raw = rs.getString(1);

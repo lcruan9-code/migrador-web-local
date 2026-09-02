@@ -34,7 +34,7 @@ public class VrSystemCategoriaStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT DISTINCT Nome FROM dbo.Classes WHERE LEN(LTRIM(RTRIM(ISNULL(Nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) " +
                 "VALUES (?, 0, 'SIM', CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

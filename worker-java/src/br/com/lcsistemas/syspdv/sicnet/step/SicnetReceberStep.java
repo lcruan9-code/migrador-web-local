@@ -44,7 +44,7 @@ public class SicnetReceberStep extends StepBase {
                 "SELECT CAST(lkcliente AS VARCHAR(30)) AS lkcliente, numdoc, data, vencimento, valor, divida " +
                 "FROM dbo.tabcr1 WHERE divida > 0");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

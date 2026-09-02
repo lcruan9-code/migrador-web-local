@@ -81,7 +81,7 @@ public class SicnetProdutoStep extends StepBase {
                 "CAST(cest AS VARCHAR(20)) AS cest, CAST(lksetor AS VARCHAR(30)) AS lksetor " +
                 "FROM dbo.tabest1 WHERE LEN(LTRIM(RTRIM(ISNULL(produto,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, codigo_barras, referencia, nome, preco_custo, custo_medio, preco_venda, " +
                 "estoque, estoque_minimo, trib_genero, comissao_valor, ativo, peso_bruto, peso_liquido, " +

@@ -37,7 +37,7 @@ public class ConectPdvClienteStep extends StepBase {
                 "SELECT CODIGO, NOMECLIENTE, FISICAOUJURIDICA, ENDERECO, PROXIMOA, NUMERO, BAIRRO, CEP, " +
                 "EMAIL, DATANASCI, DATACAD, TELEFONERES, TELEFONECOM, FAX, CELULAR, CPF, CNPJ, RG, " +
                 "PAI, MAE, APELIDO, INSCESTADUAL, INSCMUNICIPAL, CIDADE, ESTADO FROM CADASTROCLIENTE");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "telefone, tel_comercial, numero_cartao, nome, razao_social, endereco, referencia, " +
                 "numero, bairro, cep, email_adi, nascimento_adi, data_cadastro, obs, cpf_cnpj, rg, " +

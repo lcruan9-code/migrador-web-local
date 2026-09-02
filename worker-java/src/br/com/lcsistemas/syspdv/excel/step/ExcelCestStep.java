@@ -36,7 +36,7 @@ public class ExcelCestStep extends StepBase {
         int ins = 0;
         PreparedStatement pst = null;
         try {
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
             Set<String> vistos = new HashSet<>();
             for (Map<String, String> r : regs) {

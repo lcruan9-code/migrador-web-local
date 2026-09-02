@@ -38,7 +38,7 @@ public class GdoorClienteStep extends StepBase {
                 "TELEFONE, CELULAR, FAX, CIDADE, UF, EMAIL, LIMITE_CREDITO, CONTATO " +
                 "FROM CLIENTE WHERE CHAR_LENGTH(TRIM(NOME)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, ativo, id_clientecanal, nome, razao_social, apelido_adi, " +
                 "cpf_cnpj, ie, rg, endereco, numero, referencia, bairro, cep, " +

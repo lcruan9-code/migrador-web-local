@@ -37,7 +37,7 @@ public class ConectPdvReceberStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT CODIGO, CLIENTE, DESCRICAO, NUMEROVENDA, DATACOMPRA, HORACOMPRA, " +
                 "DATAVENCIMENTO, TOTALLINHA FROM CONTA");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

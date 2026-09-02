@@ -50,7 +50,7 @@ public class ModernizaUnidadeStep extends StepBase {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT id_unidade_medida, sigla, nome FROM dbo.unidade_medida");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, ?, 1, CURRENT_TIMESTAMP, 1)");
 

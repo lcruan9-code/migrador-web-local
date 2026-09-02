@@ -77,7 +77,7 @@ public class HiperReceberStep extends StepBase {
                 + "WHERE r.data_quitacao IS NULL AND r.data_hora_estorno IS NULL "
                 + "AND r." + colCliente + " IS NOT NULL");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber("
                 + "id_cliente, id_cobrador, id_vendedor, id_operador, id_usuario, id_empresa, "
                 + "id_pagamento, id_planocontas, id_contamovimento, id_convenio, "

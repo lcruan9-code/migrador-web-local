@@ -36,7 +36,7 @@ public class CestStep extends StepBase {
                 "SELECT DISTINCT PROCEST FROM PRODUTO " +
                 "WHERE CHAR_LENGTH(PROCEST) = 7 AND PROCEST <> 'Escolha'");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
 
             while (rs.next()) {

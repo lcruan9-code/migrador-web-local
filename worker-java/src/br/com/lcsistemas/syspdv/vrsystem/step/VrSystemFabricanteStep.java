@@ -29,7 +29,7 @@ public class VrSystemFabricanteStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT DISTINCT Nome FROM dbo.Marca WHERE LEN(LTRIM(RTRIM(ISNULL(Nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?, CURRENT_TIMESTAMP, '1')");
             java.util.Set<String> vistos = new java.util.HashSet<>();
             while (rs.next()) {

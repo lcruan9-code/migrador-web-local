@@ -66,7 +66,7 @@ public class AcmilClienteStep extends StepBase {
                 "CAST(IND_IE AS VARCHAR(10) CHARACTER SET OCTETS) AS IND_IE " +
                 "FROM TB_CLIENTE WHERE COALESCE(EXCLUIDO,'') <> '*' " +
                 "AND UPPER(CLIENTE) NOT LIKE '%CONSUMIDOR%FINAL%'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, cpf_cnpj, ie, ie_indicador, nome, razao_social, apelido_adi, endereco, numero, " +
                 "referencia, cep, bairro, telefone, tel_comercial, fax, email_adi, nascimento_adi, obs, tipo, " +

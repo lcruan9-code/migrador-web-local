@@ -42,7 +42,7 @@ public class HiperFabricanteStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT LTRIM(RTRIM(nome)) AS nome FROM dbo.marca_produto " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) " +
                 "VALUES (?, CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

@@ -37,7 +37,7 @@ public class Sti3NcmStep extends StepBase {
             st = origem.createStatement();
             rs = st.executeQuery(
                 "SELECT DISTINCT clasFiscal FROM sti3database.produtos WHERE clasFiscal IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
                 "aliquota_internacional, aliquota_estadual, aliquota_municipal, " +
                 "vigenciainicio, vigenciafim, chave, versao, ativo) " +

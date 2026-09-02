@@ -43,7 +43,7 @@ public class GdoorFornecedorStep extends StepBase {
                 "FROM FORNECEDOR " +
                 "WHERE CHAR_LENGTH(TRIM(NOME)) >= 1 OR CHAR_LENGTH(TRIM(FANTASIA)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor" +
                 "(nome, razao_social, cnpj_cpf, ie, endereco, numero, bairro, cep, " +
                 " fone, obs, id_cidade, id_estado, id_empresa) " +

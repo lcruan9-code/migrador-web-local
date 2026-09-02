@@ -50,7 +50,7 @@ public class RmFornecedorStep extends StepBase {
                 "CAST(cgcfor AS VARCHAR(30)) AS cgcfor, enderecofor, bairrofor, cepfor, " +
                 "contatofor, telefonefor, faxfor, inscestadfor, emailfor, numerofor, codmunicipiofor " +
                 "FROM dbo.tab_fornecedor WHERE empresafor IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, razao_social, endereco, bairro, cep, cnpj_cpf, ie, email_site, numero, " +
                 "fone, fax, obs, id_cidade, id_estado, id_empresa) " +

@@ -49,7 +49,7 @@ public class ModernizaReceberStep extends StepBase {
                 "data_emissao, data_vencimento_original, CAST(valor AS VARCHAR(30)) AS valor " +
                 "FROM dbo.documento_receber WHERE data_quitacao IS NULL");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_operador, id_empresa, id_usuario, id_cobrador, id_vendedor, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

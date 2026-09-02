@@ -36,7 +36,7 @@ public class SaleproReceberStep extends StepBase {
             st = fb.createStatement();
             rs = st.executeQuery(
                 "SELECT FKCLIENTE, DOC, DATA, DTVENCIMENTO, VALOR FROM CRECEBER WHERE DATA_RECEBIMENTO IS NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

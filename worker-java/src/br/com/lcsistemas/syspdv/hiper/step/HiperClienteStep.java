@@ -50,7 +50,7 @@ public class HiperClienteStep extends StepBase {
                 "LEFT JOIN dbo.pessoa_juridica pj ON pj.id_entidade = c.id_entidade " +
                 "WHERE c.flag_cliente = 1 AND LEN(LTRIM(RTRIM(ISNULL(c.nome,'')))) >= 1 " +
                 "AND UPPER(c.nome) NOT LIKE '%CONSUMIDOR FINAL%'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, cpf_cnpj, rg, ie, pai_adi, mae_adi, nome, razao_social, endereco, numero, " +
                 "bairro, referencia, cep, limite_credito, obs, email_adi, telefone, tel_comercial, " +

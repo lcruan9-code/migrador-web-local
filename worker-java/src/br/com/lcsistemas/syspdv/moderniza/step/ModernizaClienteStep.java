@@ -64,7 +64,7 @@ public class ModernizaClienteStep extends StepBase {
                 "LEFT JOIN dbo.cidade c ON c.id_cidade = e.id_cidade " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(e.nome,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "telefone, numero_cartao, tipo, razao_social, nome, endereco, numero, bairro, " +
                 "referencia, cep, email_adi, limite_credito, obs, " +

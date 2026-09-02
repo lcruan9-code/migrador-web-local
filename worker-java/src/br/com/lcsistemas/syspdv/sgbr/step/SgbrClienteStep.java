@@ -43,7 +43,7 @@ public class SgbrClienteStep extends StepBase {
                 "telefone, celular, email, datanascimento, limitecredito " +
                 "FROM TCLIENTE WHERE CHAR_LENGTH(TRIM(cliente)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, ativo, id_clientecanal, nome, razao_social, apelido_adi, " +
                 "cpf_cnpj, ie, rg, endereco, numero, referencia, bairro, cep, " +

@@ -49,7 +49,7 @@ public class TridoProdutoStep extends StepBase {
                 "cod_classesimpostossaida " +
                 "FROM public.pecas WHERE length(trim(nome)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, referencia, nome, descricao, codigo_barras, `local`, " +
                 "preco_custo, preco_venda, estoque, estoque_minimo, estoque_max, " +

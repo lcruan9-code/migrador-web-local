@@ -34,7 +34,7 @@ public class LcWebPagarStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT id_pessoa, cod_interno, data_lancamento, data_vencimento, parcela, valor_original " +
                 "FROM public.pagar WHERE status = 'CA'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(" +
                 "id_usuario, id_empresa, id_pagamento, id_planocontas, id_fornecedor, id_contamovimento, " +
                 "tipo, status, documento, numero_nf, lancamento, emissao, vencimento, parcela, " +

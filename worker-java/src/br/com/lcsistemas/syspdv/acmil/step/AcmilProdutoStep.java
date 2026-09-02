@@ -73,7 +73,7 @@ public class AcmilProdutoStep extends StepBase {
                 "CAST(CEST AS VARCHAR(20) CHARACTER SET OCTETS) AS CEST, " +
                 "CAST(CODORIGEM AS VARCHAR(10) CHARACTER SET OCTETS) AS CODORIGEM " +
                 "FROM TB_PRODUTO WHERE COALESCE(EXCLUIDO,'') <> '*'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, codigo_barras, nome, descricao, ativo, origem_produto, pode_balanca, pode_fracionado, " +
                 "preco_custo, custo_medio, preco_compra, preco_venda, estoque, " +

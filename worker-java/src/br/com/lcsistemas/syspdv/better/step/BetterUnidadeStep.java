@@ -48,7 +48,7 @@ public class BetterUnidadeStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT LTRIM(RTRIM(unvenda)) AS unvenda FROM dbo.cadastroprodutosbd " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(unvenda,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '', 1.000, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

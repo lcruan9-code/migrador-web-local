@@ -53,7 +53,7 @@ public class RmClienteStep extends StepBase {
                 "inscricaoestadcliente, identidadecliente, nascimentocliente, complementocliente, " +
                 "telefonecliente, celularcliente, fantasiaapelidocliente, datacadastrocliente, codmunicipiocliente " +
                 "FROM dbo.tab_cliente WHERE LEN(LTRIM(RTRIM(ISNULL(nomecliente,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, nome, razao_social, endereco, bairro, cep, email_adi, cpf_cnpj, " +
                 "limite_credito, ie, rg, nascimento_adi, referencia, obs, data_cadastro, " +

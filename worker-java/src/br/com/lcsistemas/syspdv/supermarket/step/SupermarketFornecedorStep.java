@@ -45,7 +45,7 @@ public class SupermarketFornecedorStep extends StepBase {
                 "SELECT codforn, fornecedor, endereco, cidade, estado, fone, contato " +
                 "FROM supermarketdb.fornecedores " +
                 "WHERE fornecedor IS NOT NULL AND TRIM(fornecedor) <> ''");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, endereco, fone, obs, id_cidade, id_estado, tipo, ativo, id_empresa) " +
                 "VALUES (?,?,?,?,?,?,'J','S',1)",

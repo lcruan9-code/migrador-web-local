@@ -65,7 +65,7 @@ public class GdoorProdutoStep extends StepBase {
                 "PIS_CODIGO, COFINS_CODIGO, COD_ANP, FORNECEDOR " +
                 "FROM ESTOQUE WHERE CHAR_LENGTH(TRIM(DESCRICAO)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, codigo_barras, nome, descricao, referencia, " +
                 "estoque, preco_venda, preco_compra, preco_custo, preco_venda2, " +

@@ -35,7 +35,7 @@ public class ClipProSubcategoriaStep extends StepBase {
             stFb = fb.createStatement();
             rs = stFb.executeQuery(
                 "SELECT ID_SUBGRUPO, DESCRICAO, ID_GRUPO FROM TB_EST_SUBGRUPO WHERE CHAR_LENGTH(TRIM(DESCRICAO)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.subcategoria(nome, id_categoria, datahora_alteracao, ativo) VALUES (?,?,NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

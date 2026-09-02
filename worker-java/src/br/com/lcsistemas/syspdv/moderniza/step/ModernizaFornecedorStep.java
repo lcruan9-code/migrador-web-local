@@ -67,7 +67,7 @@ public class ModernizaFornecedorStep extends StepBase {
                 "LEFT JOIN dbo.cidade c ON c.id_cidade = e.id_cidade " +
                 "WHERE e.flag_fornecedor = 1 AND LEN(LTRIM(RTRIM(ISNULL(e.nome,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, razao_social, endereco, numero, bairro, cep, cnpj_cpf, ie, email_site, " +
                 "fone, obs, id_cidade, id_estado, id_empresa) " +

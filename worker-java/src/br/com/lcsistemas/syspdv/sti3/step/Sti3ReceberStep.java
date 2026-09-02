@@ -50,7 +50,7 @@ public class Sti3ReceberStep extends StepBase {
                 "INNER JOIN sti3database.vendas v ON v.codigo = cp.codVenda " +
                 "WHERE cp.dataPagto IS NULL AND cp.codVenda IS NOT NULL AND v.codEmp = 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_empresa, id_cliente, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

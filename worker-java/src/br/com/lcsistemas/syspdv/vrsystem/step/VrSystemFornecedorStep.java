@@ -37,7 +37,7 @@ public class VrSystemFornecedorStep extends StepBase {
                 "SELECT Codigo, Nome, Fantasia, FisicaJuridica, CNPJ, Inscricao, Endereco, Numero, " +
                 "Bairro, CEP, Cidade, UF, Fone1 " +
                 "FROM dbo.Cli_For WHERE Tipo = 'F' AND LEN(LTRIM(RTRIM(ISNULL(Nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, razao_social, endereco, cnpj_cpf, numero, fone, cep, bairro, " +
                 "id_cidade, id_estado, id_empresa) VALUES (?,?,?,?,?,?,?,?,?,?,1)",

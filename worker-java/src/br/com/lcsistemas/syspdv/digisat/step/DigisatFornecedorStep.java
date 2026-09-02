@@ -71,7 +71,7 @@ public class DigisatFornecedorStep extends StepBase {
                 "  AND CHAR_LENGTH(TRIM(p.nome)) >= 1 " +
                 "ORDER BY p.nome");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, razao_social, cnpj_cpf, ie, endereco, numero, bairro, cep, " +
                 "fone, email_site, ativo, tipo, id_cidade, id_estado, id_empresa) " +

@@ -35,7 +35,7 @@ public class GestoresClienteStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery(selectPessoa(false));
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, id_clientecanal, ie, rg, nome, razao_social, endereco, " +
                 "cpf_cnpj, numero, telefone, cep, bairro, obs, " +

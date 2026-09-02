@@ -64,7 +64,7 @@ public class SgbrProdutoStep extends StepBase {
                 "unidade, ncm, csosn, cest, grupo, marca, subgrupo, codfornecedor " +
                 "FROM TESTOQUE WHERE CHAR_LENGTH(TRIM(produto)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, nome, codigo_barras, referencia, descricao, " +
                 "estoque, preco_venda, preco_compra, preco_custo, " +

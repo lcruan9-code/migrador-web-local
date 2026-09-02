@@ -40,7 +40,7 @@ public class LcWebFornecedorStep extends StepBase {
                 "LEFT JOIN public.cidade c ON c.id = p.id_cidade " +
                 "LEFT JOIN public.estado e ON e.id = p.id_estado " +
                 "WHERE p.is_fornecedor::text = 'true' AND char_length(trim(p.nome)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor" +
                 "(nome, razao_social, cnpj_cpf, ie, endereco, numero, bairro, cep, fone, fax, email_site, " +
                 "id_cidade, id_estado, id_empresa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)",

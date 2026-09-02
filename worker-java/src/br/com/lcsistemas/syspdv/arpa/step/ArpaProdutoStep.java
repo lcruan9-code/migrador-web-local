@@ -52,7 +52,7 @@ public class ArpaProdutoStep extends StepBase {
                 "pesado, cod_ncm, cest, unidade, grupo, subgrupo, marca, st_fora " +
                 "FROM produtos WHERE length(descricao) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, referencia, nome, estoque, estoque_minimo, estoque_max, " +
                 "preco_venda, preco_compra, preco_custo, trib_icmsaliqsaida, " +

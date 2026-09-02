@@ -36,7 +36,7 @@ public class SgbrNcmStep extends StepBase {
                 "SELECT DISTINCT ncm FROM TESTOQUE " +
                 "WHERE ncm IS NOT NULL AND CHAR_LENGTH(TRIM(ncm)) = 8");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(" +
                 "codigo, ex, descricao, aliquota_nacional, aliquota_internacional, " +
                 "aliquota_estadual, aliquota_municipal, vigenciainicio, vigenciafim, " +

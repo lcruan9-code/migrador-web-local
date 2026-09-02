@@ -55,7 +55,7 @@ public class VrSystemProdutoStep extends StepBase {
                 "Custo1, Preco1, Preco2, Preco3, Marca, CEST, Classe, Subclasse, ClasseImposto__Ide " +
                 "FROM dbo.Produto WHERE LEN(LTRIM(RTRIM(ISNULL(Nome,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, codigo_barras, referencia, nome, trib_genero, pode_fracionado, ativo, " +
                 "datahora_cadastro, datahora_alteracao, comissao, comissao_valor, pode_balanca, " +

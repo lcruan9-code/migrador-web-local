@@ -50,7 +50,7 @@ public class SicnetFornecedorStep extends StepBase {
                 "SELECT CAST(controle AS VARCHAR(30)) AS controle, empresa, contato, telefone, fax, " +
                 "endereco, bairro, cep, cgc, insc, email, cidade, estado " +
                 "FROM dbo.tabfor WHERE LEN(LTRIM(RTRIM(ISNULL(empresa,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, razao_social, obs, endereco, bairro, cep, cnpj_cpf, ie, email_site, " +
                 "fone, fax, " +

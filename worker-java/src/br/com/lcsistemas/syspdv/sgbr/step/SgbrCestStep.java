@@ -36,7 +36,7 @@ public class SgbrCestStep extends StepBase {
                 "SELECT DISTINCT cest FROM TESTOQUE " +
                 "WHERE cest IS NOT NULL AND CHAR_LENGTH(TRIM(cest)) = 7");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?,?,?)",
                 Statement.RETURN_GENERATED_KEYS);
 

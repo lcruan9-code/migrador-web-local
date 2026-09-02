@@ -36,7 +36,7 @@ public class ConectPdvFornecedorStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT CODIGO, NOMEFORNECEDOR, CNPJ, CPF, ENDERECO, BAIRRO, NUMERO, IE, " +
                 "FONE1, FONE2, FAX, CEP, EMAIL, SITE, CIDADE, ESTADO FROM CADASTROFORNECEDOR");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, razao_social, cnpj_cpf, endereco, bairro, numero, ie, obs, cep, email_site, " +
                 "id_cidade, id_estado, id_empresa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)",

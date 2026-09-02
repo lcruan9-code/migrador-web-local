@@ -55,7 +55,7 @@ public class ModernizaPagarStep extends StepBase {
                 "LEFT JOIN dbo.pessoa_juridica pj ON pj.id_entidade = e.id_entidade " +
                 "WHERE dp.data_quitacao IS NULL AND e.flag_fornecedor = 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(" +
                 "id_fornecedor, id_usuario, id_empresa, id_pagamento, id_planocontas, id_contamovimento, " +
                 "tipo, status, documento, numero_nf, lancamento, emissao, vencimento, competencia, parcela, " +

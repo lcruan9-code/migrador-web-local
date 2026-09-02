@@ -71,7 +71,7 @@ public class DigisatClienteStep extends StepBase {
                 "  AND CHAR_LENGTH(TRIM(p.nome)) >= 1 " +
                 "ORDER BY p.nome");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "nome, razao_social, cpf_cnpj, ie, endereco, numero, bairro, cep, " +
                 "telefone, tel_comercial, email_adi, ativo, tipo, " +

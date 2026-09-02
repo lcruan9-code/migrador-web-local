@@ -36,7 +36,7 @@ public class Sti3CestStep extends StepBase {
             st = origem.createStatement();
             rs = st.executeQuery(
                 "SELECT DISTINCT codigoCEST FROM sti3database.produtos WHERE codigoCEST IS NOT NULL");
-            pst = my.prepareStatement("INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
+            pst = prepararInsert(my, "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
             Set<String> vistos = new HashSet<>();
             while (rs.next()) {
                 String cest = Sti3NcmStep.limpar(rs.getString(1));

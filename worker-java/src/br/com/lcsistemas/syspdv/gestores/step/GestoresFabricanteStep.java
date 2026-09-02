@@ -34,7 +34,7 @@ public class GestoresFabricanteStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery("SELECT DISTINCT desc_marca FROM est_marca WHERE length(trim(desc_marca)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();
             while (rs.next()) {

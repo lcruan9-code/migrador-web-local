@@ -35,7 +35,7 @@ public class YzidroReceberStep extends StepBase {
                 "SELECT cli_codigo, cr_codigo, cr_data_emissao, cr_vencimento, cr_saldo_parcela, " +
                 "cr_complemento, ven_cod_pedido, nf_codigo FROM public.contas_receber " +
                 "WHERE cr_saldo_parcela > 0.0 AND emp_codigo = 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, tipo, status, documento, n_documento, " +
                 "lancamento, emissao, vencimento, parcela, valor_original, valor_rec, data_rec, juros_rec, multa_rec, " +

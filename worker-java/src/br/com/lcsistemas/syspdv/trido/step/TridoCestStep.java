@@ -31,7 +31,7 @@ public class TridoCestStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery("SELECT DISTINCT codcest FROM public.pecas WHERE codcest IS NOT NULL");
-            pst = my.prepareStatement("INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
+            pst = prepararInsert(my, "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
             Set<String> vistos = new HashSet<>();
             while (rs.next()) {
                 String raw = rs.getString(1);

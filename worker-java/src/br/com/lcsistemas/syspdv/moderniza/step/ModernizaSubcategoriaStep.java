@@ -52,7 +52,7 @@ public class ModernizaSubcategoriaStep extends StepBase {
         int ins = 0;
         PreparedStatement pst = null;
         try {
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.subcategoria(id_categoria, nome, datahora_alteracao, ativo) " +
                 "VALUES (1, ?, CURRENT_TIMESTAMP, 1)",
                 Statement.RETURN_GENERATED_KEYS);

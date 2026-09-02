@@ -70,7 +70,7 @@ public class EsystemProdutoStep extends StepBase {
                 "CAST(cest AS VARCHAR(20)) AS cest " +
                 "FROM dbo.produto WHERE LEN(LTRIM(RTRIM(ISNULL(descricao,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, nome, codigo_barras, estoque, preco_venda, desconto_max, comissao, referencia, " +
                 "preco_venda2, pode_lote, estoque_minimo, estoque_max, preco_custo, " +

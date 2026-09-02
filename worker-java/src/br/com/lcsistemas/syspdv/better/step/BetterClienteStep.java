@@ -54,7 +54,7 @@ public class BetterClienteStep extends StepBase {
                 "LEFT JOIN dbo.ufsbd u     ON u.idufs     = c.ufsidufs " +
                 "WHERE p.tipopessoa IN ('cliente','todos') " +
                 "AND LEN(LTRIM(RTRIM(ISNULL(p.nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, cpf_cnpj, nome, razao_social, email_adi, telefone, tel_comercial, " +
                 "numero, obs, ie, endereco, bairro, cep, " +

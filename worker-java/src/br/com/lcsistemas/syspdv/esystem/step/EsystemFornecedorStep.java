@@ -45,7 +45,7 @@ public class EsystemFornecedorStep extends StepBase {
                 "SELECT CAST(cdfor AS VARCHAR(30)) AS cdfor, nome, fantasia, endereco, bairro, cep, " +
                 "CAST(cgc AS VARCHAR(30)) AS cgc, ie, contato, fone, fax, email, cdcidade " +
                 "FROM dbo.fornecedor WHERE LEN(LTRIM(RTRIM(ISNULL(nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "razao_social, nome, endereco, bairro, cep, cnpj_cpf, ie, email_site, " +
                 "fone, fax, obs, id_cidade, id_estado, id_empresa) " +

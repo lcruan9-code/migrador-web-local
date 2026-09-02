@@ -57,7 +57,7 @@ public class ExcelProdutoStep extends StepBase {
         int ins = 0, err = 0, ign = 0;
         PreparedStatement pst = null;
         try {
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "pode_lerpeso, pode_balanca, pode_fracionado, codigo, codigo_barras, referencia, " +
                 "nome, estoque, trib_icmsaliqsaida, preco_custo, preco_venda, descricao, " +

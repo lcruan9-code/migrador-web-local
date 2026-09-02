@@ -70,10 +70,15 @@ public class MigracaoEngine {
     public void executar() {
         cancelado = false;
         workerThread = new Thread(() -> {
+            // Enquanto a migracao roda, os avisos dos steps sobem para o log do
+            // job. Sem isto o portal recebe "err=42" e nenhuma causa.
+            CaptorDeCausas captor = CaptorDeCausas.instalar(this::log);
             try {
                 migrar();
             } catch (Throwable t) {
                 LOG.warning("Falha inesperada na thread da migração: " + t.getMessage());
+            } finally {
+                captor.remover();
             }
         }, "migracao-engine");
         workerThread.setDaemon(true);

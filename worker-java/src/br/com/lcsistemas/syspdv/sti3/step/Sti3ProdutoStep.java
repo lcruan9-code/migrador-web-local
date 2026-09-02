@@ -90,7 +90,7 @@ public class Sti3ProdutoStep extends StepBase {
                 "INNER JOIN sti3database.produtos p ON p.codPro = e.codProd " +
                 "WHERE p.descricao IS NOT NULL AND TRIM(p.descricao) <> ''");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "id_cst, id_cfop, codigo, estoque, preco_venda2, preco_venda, estoque_minimo, " +
                 "preco_venda3, preco_compra, preco_promocao, preco_custo, codigo_barras, nome, " +

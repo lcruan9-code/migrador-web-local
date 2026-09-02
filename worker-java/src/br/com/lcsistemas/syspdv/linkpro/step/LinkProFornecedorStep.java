@@ -65,7 +65,7 @@ public class LinkProFornecedorStep extends StepBase {
                 selFone + " AS fone_src, " + selFax + " AS fax_src " +
                 "FROM fornecedor WHERE length(trim(razao_social)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "razao_social, nome, endereco, bairro, obs, email_site, cnpj_cpf, ie, cep, " +
                 "numero, id_estado, id_cidade, tipo, ativo, id_empresa, fone, fax) " +

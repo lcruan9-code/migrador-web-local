@@ -98,7 +98,7 @@ public class ProdutoStep extends StepBase {
                 "  PRONCM, PROCEST, SECCOD, GRPCOD, PROUNID, TRBID, FORCOD," +
                 "  PROESTMIN, PROESTMAX FROM PRODUTO WHERE CHAR_LENGTH(TRIM(PRODES)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.produto(" +
                 "pode_fracionado,pode_balanca,datahora_cadastro,estoque_minimo,estoque_max," +
                 "codigo,nome,descricao,preco_venda,preco_custo," +
@@ -168,10 +168,15 @@ public class ProdutoStep extends StepBase {
                 boolean simples  = "SIMPLES".equalsIgnoreCase(ctx.getConfig().getRegimeTributario());
                 Integer idCst    = null;
                 int     idCfop   = 289;
-                String  aliqIcms = "";
+                // Aliquota e' coluna DOUBLE no destino. Era String "" aqui, e
+                // quando o produto nao casava na tabela de tributacao o ""
+                // ia cru para setString -> "Data conversion error" e o INSERT
+                // inteiro caia. Todos os outros sistemas usam setDouble nesta
+                // coluna; so' o syspdv base destoava.
+                double  aliqIcms = 0.0;
                 String[] trib = mapaTrib.get(trbid != null ? trbid.trim() : "");
                 if (trib != null) {
-                    aliqIcms = trib[2];
+                    aliqIcms = numBR(trib[2]);
                     String trbtabb  = trib[0];
                     String trbcsosn = trib[1];
                     if (simples) {
@@ -212,7 +217,7 @@ public class ProdutoStep extends StepBase {
                     if (idUnid  != null) pst.setInt(22, idUnid);  else pst.setNull(22, Types.INTEGER);
                     pst.setDouble(23, estoque);   pst.setInt(24, idCfop);
                     if (idCst   != null) pst.setInt(25, idCst);   else pst.setNull(25, Types.INTEGER);
-                    pst.setString(26, aliqIcms);
+                    pst.setDouble(26, aliqIcms);
                     if (idForn  != null) pst.setInt(27, idForn);  else pst.setNull(27, Types.INTEGER);
                     pst.executeUpdate();
                     ins++;

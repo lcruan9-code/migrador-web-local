@@ -38,7 +38,7 @@ public class Sti3FabricanteStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT descricao FROM sti3database.marcas " +
                 "WHERE descricao IS NOT NULL AND TRIM(descricao) <> ''");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) " +
                 "VALUES (?, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

@@ -34,7 +34,7 @@ public class YzidroPagarStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT for_codigo, cp_data_emissao, cp_vencimento, cp_num_parcela, cp_total_parcela, cp_saldo, " +
                 "cp_num_documento, cp_operacao, cp_obs FROM public.contas_pagar WHERE cp_saldo > 0.0");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(id_fornecedor, id_usuario, id_empresa, id_pagamento, id_planocontas, " +
                 "id_contamovimento, tipo, status, documento, numero_nf, lancamento, emissao, vencimento, competencia, " +
                 "parcela, valor_original, valor, valor_desc, valor_pag, data_pag, juros_pag, multa_pag, multa, juros, " +

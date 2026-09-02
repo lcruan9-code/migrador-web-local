@@ -47,7 +47,7 @@ public class Sti3FornecedorStep extends StepBase {
                 "SELECT codigo, razao, fantasia, endereco, numero, bairro, cep, cnpj, insc_est, " +
                 "fone, fax, contato, celular, email, codCidade " +
                 "FROM sti3database.fornecedores");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "razao_social, nome, endereco, numero, bairro, cep, cnpj_cpf, ie, obs, email_site, " +
                 "fone, fax, id_cidade, id_estado, id_empresa) " +

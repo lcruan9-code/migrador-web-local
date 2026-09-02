@@ -45,7 +45,7 @@ public class GdoorUnidadeStep extends StepBase {
             rs = stFb.executeQuery(
                 "SELECT DISTINCT UND FROM ESTOQUE " +
                 "WHERE CHAR_LENGTH(TRIM(UND)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '', '1.000', NOW(), '1')");
             while (rs.next()) {

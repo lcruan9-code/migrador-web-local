@@ -72,7 +72,7 @@ public class HiperPagarStep extends StepBase {
                 + "WHERE r.data_quitacao IS NULL AND r.data_hora_estorno IS NULL "
                 + "AND r.id_entidade IS NOT NULL");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar("
                 + "id_fornecedor, id_usuario, id_empresa, id_pagamento, id_planocontas, "
                 + "id_contamovimento, tipo, status, documento, numero_nf, lancamento, emissao, "

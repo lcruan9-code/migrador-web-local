@@ -48,7 +48,7 @@ public class Sti3PagarStep extends StepBase {
                 "INNER JOIN sti3database.contas_pagar cp ON cp.codigo = cpp.codContasPagar " +
                 "WHERE cpp.dataPagto IS NULL AND cpp.codContasPagar IS NOT NULL AND cp.codEmp = 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(" +
                 "id_fornecedor, id_usuario, id_empresa, id_pagamento, id_planocontas, id_contamovimento, " +
                 "tipo, status, documento, numero_nf, lancamento, emissao, vencimento, competencia, parcela, " +

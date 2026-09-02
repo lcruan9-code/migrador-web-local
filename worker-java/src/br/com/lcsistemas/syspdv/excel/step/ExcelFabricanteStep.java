@@ -37,7 +37,7 @@ public class ExcelFabricanteStep extends StepBase {
         int ins = 0;
         PreparedStatement pst = null;
         try {
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) " +
                 "VALUES (?, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

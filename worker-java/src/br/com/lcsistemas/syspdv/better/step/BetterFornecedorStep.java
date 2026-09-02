@@ -53,7 +53,7 @@ public class BetterFornecedorStep extends StepBase {
                 "LEFT JOIN dbo.ufsbd u     ON u.idufs     = c.ufsidufs " +
                 "WHERE p.tipopessoa IN ('fornecedor','todos') " +
                 "AND LEN(LTRIM(RTRIM(ISNULL(p.nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, razao_social, email_site, cnpj_cpf, numero, endereco, bairro, cep, " +
                 "fone, fax, ie, obs, id_cidade, id_estado, id_empresa) " +

@@ -36,7 +36,7 @@ public class SgbrUnidadeStep extends StepBase {
                 "SELECT DISTINCT unidade FROM TESTOQUE " +
                 "WHERE unidade IS NOT NULL AND CHAR_LENGTH(TRIM(unidade)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?,?,?,?,?)",
                 Statement.RETURN_GENERATED_KEYS);

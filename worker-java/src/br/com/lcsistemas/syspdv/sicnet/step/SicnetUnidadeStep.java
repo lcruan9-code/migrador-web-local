@@ -48,7 +48,7 @@ public class SicnetUnidadeStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT LTRIM(RTRIM(unidade)) AS unidade FROM dbo.tabest1 " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(unidade,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '', 1.000, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

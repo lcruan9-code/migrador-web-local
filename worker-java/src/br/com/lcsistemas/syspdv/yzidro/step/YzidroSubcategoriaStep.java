@@ -33,7 +33,7 @@ public class YzidroSubcategoriaStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT sub_codigo, sub_descricao FROM public.sub_grupo " +
                 "WHERE char_length(trim(sub_descricao)) >= 1 AND upper(trim(sub_descricao)) NOT IN ('DIVERSOS','GERAL')");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.subcategoria(id_categoria, nome, datahora_alteracao, ativo) VALUES (1,?,NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

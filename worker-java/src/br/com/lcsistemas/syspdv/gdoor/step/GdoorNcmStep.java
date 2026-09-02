@@ -35,7 +35,7 @@ public class GdoorNcmStep extends StepBase {
                 "SELECT DISTINCT CAST(COD_NCM AS VARCHAR(20)) AS ncm_str " +
                 "FROM ESTOQUE " +
                 "WHERE COD_NCM IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
                 "aliquota_internacional, aliquota_estadual, aliquota_municipal, " +
                 "vigenciainicio, vigenciafim, chave, versao, ativo) " +

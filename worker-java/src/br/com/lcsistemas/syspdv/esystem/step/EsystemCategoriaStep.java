@@ -40,7 +40,7 @@ public class EsystemCategoriaStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT LTRIM(RTRIM(descricao)) AS descricao FROM dbo.categoria " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(descricao,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) " +
                 "VALUES (?, 0.000, 'SIM', CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

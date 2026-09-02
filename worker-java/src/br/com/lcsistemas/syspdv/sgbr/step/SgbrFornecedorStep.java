@@ -48,7 +48,7 @@ public class SgbrFornecedorStep extends StepBase {
                 "endereco, complemento, bairro, cep, numero, codigocidadeibge, uf " +
                 "FROM TFORNECEDOR WHERE CHAR_LENGTH(TRIM(razaosocial)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor" +
                 "(tipo, razao_social, nome, endereco, bairro, cep, cnpj_cpf, ie, " +
                 " obs, email_site, numero, id_cidade, id_estado, id_empresa, ativo) " +

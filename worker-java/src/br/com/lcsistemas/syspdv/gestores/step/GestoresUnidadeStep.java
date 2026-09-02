@@ -38,7 +38,7 @@ public class GestoresUnidadeStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery("SELECT DISTINCT desc_un FROM cad_unidade WHERE length(trim(desc_un)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '', 1, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

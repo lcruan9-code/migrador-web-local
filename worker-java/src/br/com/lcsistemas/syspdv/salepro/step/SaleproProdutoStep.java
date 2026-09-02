@@ -53,7 +53,7 @@ public class SaleproProdutoStep extends StepBase {
                 "SELECT PREFIXO_BALANCA, CODBARRA, REFERENCIA, ALIQ_ICM, PR_CUSTO, MARGEM, PR_VENDA, " +
                 "QTD_ATUAL, QTD_MIN, CSTIPI, PRECO_ATACADO, DESCRICAO, CSOSN, NCM, CEST, GRUPO, UNIDADE " +
                 "FROM PRODUTO WHERE CHAR_LENGTH(TRIM(DESCRICAO)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, codigo_barras, referencia, trib_icmsaliqsaida, preco_custo, margem_lucro, preco_venda, " +
                 "estoque, estoque_minimo, trib_ipisaida, preco_venda2, nome, descricao, " +

@@ -34,7 +34,7 @@ public class LcWebFabricanteStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT id, nome FROM public.fabricante " +
                 "WHERE char_length(trim(nome)) >= 1 AND upper(trim(nome)) NOT IN ('PADRAO','NAO IDENTIFICADO','GERAL','DIVERSOS')");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?,NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

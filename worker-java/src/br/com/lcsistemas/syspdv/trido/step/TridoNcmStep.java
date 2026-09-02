@@ -29,7 +29,7 @@ public class TridoNcmStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery("SELECT DISTINCT codncm FROM public.pecas WHERE codncm IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
                 "aliquota_internacional, aliquota_estadual, aliquota_municipal, " +
                 "vigenciainicio, vigenciafim, chave, versao, ativo) " +

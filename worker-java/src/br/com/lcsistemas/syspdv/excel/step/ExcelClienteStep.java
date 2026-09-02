@@ -65,7 +65,7 @@ public class ExcelClienteStep extends StepBase {
         int ins = 0, err = 0, ign = 0;
         PreparedStatement pst = null;
         try {
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, nome, razao_social, apelido_adi, cpf_cnpj, tipo, " +
                 "endereco, numero, referencia, bairro, cep, telefone, email_adi, " +

@@ -40,7 +40,7 @@ public class SubcategoriaStep extends StepBase {
             rs = stFb.executeQuery(
                 "SELECT GRPCOD, GRPDES, SECCOD FROM GRUPO WHERE GRPDES <> 'GRUPO PADRAO'");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.subcategoria(id_categoria, nome, datahora_alteracao, ativo) " +
                 "VALUES (1, ?, NOW(), 1)");
 

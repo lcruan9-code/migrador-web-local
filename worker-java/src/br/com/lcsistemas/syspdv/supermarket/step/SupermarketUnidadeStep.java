@@ -51,7 +51,7 @@ public class SupermarketUnidadeStep extends StepBase {
                 "WHERE tipoun IS NOT NULL AND TRIM(tipoun) <> '' " +
                 "UNION SELECT tipocj FROM supermarketdb.mercadorias2 " +
                 "WHERE tipocj IS NOT NULL AND TRIM(tipocj) <> ''");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, ?, 1.000, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

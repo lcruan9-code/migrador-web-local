@@ -41,7 +41,7 @@ public class SicnetFabricanteStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT LTRIM(RTRIM(fabricante)) AS fabricante FROM dbo.tabest1 " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(fabricante,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) " +
                 "VALUES (?, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

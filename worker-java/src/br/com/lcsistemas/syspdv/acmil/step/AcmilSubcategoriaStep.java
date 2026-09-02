@@ -76,7 +76,7 @@ public class AcmilSubcategoriaStep extends StepBase {
         int ins = 0;
         PreparedStatement pst = null;
         try {
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.subcategoria(id_categoria, nome, datahora_alteracao, ativo) " +
                 "VALUES (?, ?, CURRENT_TIMESTAMP, 1)");
             for (SubRow r : rows) {

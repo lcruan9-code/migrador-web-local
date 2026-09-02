@@ -66,7 +66,7 @@ public class HiperProdutoStep extends StepBase {
                 "LEFT JOIN dbo.produto_variacao v ON v.id_produto = p.id_produto AND v.excluido = 0 " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(p.nome,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, referencia, codigo_barras, datahora_cadastro, pode_balanca, pode_fracionado, " +
                 "nome, ativo, preco_custo, preco_compra, preco_venda, preco_venda2, estoque, " +

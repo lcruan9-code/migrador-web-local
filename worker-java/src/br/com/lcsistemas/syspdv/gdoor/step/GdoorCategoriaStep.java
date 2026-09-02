@@ -31,7 +31,7 @@ public class GdoorCategoriaStep extends StepBase {
                 "SELECT DISTINCT GRUPO FROM ESTOQUE " +
                 "WHERE CHAR_LENGTH(TRIM(GRUPO)) >= 1 " +
                 "ORDER BY GRUPO");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) " +
                 "VALUES (?, 0.000, 'SIM', NOW(), 1)");
             while (rs.next()) {

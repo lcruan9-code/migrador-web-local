@@ -33,7 +33,7 @@ public class YzidroCategoriaStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT grp_codigo, grp_descricao FROM public.grupos " +
                 "WHERE char_length(trim(grp_descricao)) >= 1 AND upper(trim(grp_descricao)) NOT IN ('DIVERSOS','GERAL')");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) VALUES (?,0.0000,'SIM',NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

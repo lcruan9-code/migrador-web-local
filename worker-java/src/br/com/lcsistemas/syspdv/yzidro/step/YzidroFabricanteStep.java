@@ -33,7 +33,7 @@ public class YzidroFabricanteStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT ma_codigo, ma_descricao FROM public.marca " +
                 "WHERE char_length(trim(ma_descricao)) >= 1 AND upper(trim(ma_descricao)) NOT IN ('DIVERSOS','GERAL')");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?,NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

@@ -79,7 +79,7 @@ public class LinkProProdutoStep extends StepBase {
                 "sit_trib_icms_simples, inativo, produto_pesado_caixa, produto_balanca " +
                 "FROM produto WHERE length(trim(descricao)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "pode_lerpeso, pode_balanca, pode_fracionado, codigo, codigo_barras, referencia, " +
                 "nome, estoque, trib_icmsaliqsaida, preco_custo, preco_venda, descricao, " +

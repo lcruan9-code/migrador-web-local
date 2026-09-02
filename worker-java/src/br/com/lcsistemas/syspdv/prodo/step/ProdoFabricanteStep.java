@@ -32,7 +32,7 @@ public class ProdoFabricanteStep extends StepBase {
         try {
             stFb = fb.createStatement();
             rs = stFb.executeQuery("SELECT CODIGO, DESCRICAO FROM MARCA WHERE CHAR_LENGTH(TRIM(DESCRICAO)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?,NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

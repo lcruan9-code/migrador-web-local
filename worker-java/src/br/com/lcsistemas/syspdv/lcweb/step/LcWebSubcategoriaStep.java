@@ -34,7 +34,7 @@ public class LcWebSubcategoriaStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT id, nome FROM public.subcategoria " +
                 "WHERE char_length(trim(nome)) >= 1 AND trim(nome) NOT IN ('1','9999','0')");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.subcategoria(id_categoria, nome, datahora_alteracao, ativo) VALUES (1,?,NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

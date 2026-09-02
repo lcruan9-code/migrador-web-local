@@ -40,7 +40,7 @@ public class ArpaFornecedorStep extends StepBase {
                 "fone, fax, contato, email, datacad " +
                 "FROM fornecedores WHERE length(trim(nome)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "cnpj_cpf, ie, razao_social, nome, endereco, bairro, cep, obs, email_site, " +
                 "numero, id_cidade, id_estado, id_empresa) " +

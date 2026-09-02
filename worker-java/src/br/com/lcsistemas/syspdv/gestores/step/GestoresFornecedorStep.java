@@ -30,7 +30,7 @@ public class GestoresFornecedorStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery(GestoresClienteStep.selectPessoa(true));   // tipo='F'
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "nome, razao_social, endereco, cnpj_cpf, numero, fone, cep, bairro, " +
                 "id_cidade, id_estado, id_empresa) VALUES (?,?,?,?,?,?,?,?,?,?,1)");

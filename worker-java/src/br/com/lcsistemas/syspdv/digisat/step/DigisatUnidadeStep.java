@@ -51,7 +51,7 @@ public class DigisatUnidadeStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT unidade_medida_sigla FROM produtos_servicos " +
                 "WHERE CHAR_LENGTH(TRIM(unidade_medida_sigla)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, " +
                 "datahora_alteracao, ativo) VALUES (?, ?, 0, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

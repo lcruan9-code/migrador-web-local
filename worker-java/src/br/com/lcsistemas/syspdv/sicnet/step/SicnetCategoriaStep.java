@@ -42,7 +42,7 @@ public class SicnetCategoriaStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT LTRIM(RTRIM(setor)) AS setor FROM dbo.tabest8 " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(setor,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) " +
                 "VALUES (?, 0.000, 'SIM', CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

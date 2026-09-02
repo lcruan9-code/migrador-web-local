@@ -26,23 +26,20 @@ public class ClienteStep extends StepBase {
 
         exec(my, "DELETE FROM lc_sistemas.cliente WHERE id > 2");
 
-        // Carrega o mapa de cidades de forma 100% segura usando strings
+        // Mapa IBGE -> {id_cidade, id_estado}.
+        //
+        // Consultava "lc_sistemas.cidade", tabela que NAO existe no destino: o
+        // schema tem `cidades` e `estados`, no plural e com outros nomes de
+        // coluna. O SELECT estourava, o catch registrava um WARNING que so'
+        // aparecia no console do worker, e a migracao seguia com o mapa VAZIO —
+        // ou seja, todo cliente entrava com a cidade padrao do portal em vez da
+        // sua. StepBase.carregarMapaCidade le as tabelas certas; e' o mesmo mapa
+        // que o FornecedorStep carrega com sucesso ("Mapa cidades: 5567").
         Map<String, int[]> mapaCidadeSeguro = new HashMap<String, int[]>();
-        Statement stCid = null; ResultSet rsCid = null;
-        try {
-            stCid = my.createStatement();
-            rsCid = stCid.executeQuery("SELECT CAST(codigo_ibge AS VARCHAR(50)), id, id_estado FROM lc_sistemas.cidade");
-            while (rsCid.next()) {
-                String ibge = rsCid.getString(1);
-                int idCid = rsCid.getInt(2);
-                int idEst = rsCid.getInt(3);
-                if (ibge != null) {
-                    mapaCidadeSeguro.put(ibge.trim().replaceAll("^0+", ""), new int[]{idCid, idEst});
-                }
-            }
-        } catch (SQLException e) {
-            LOG.warning("[ClienteStep] Erro carregando cidades do destino: " + e.getMessage());
-        } finally { close(rsCid); close(stCid); }
+        for (Map.Entry<Integer, int[]> entrada : carregarMapaCidade(my, "ClienteStep").entrySet()) {
+            // A busca usa o IBGE sem zeros a esquerda; a chave inteira ja' vem assim.
+            mapaCidadeSeguro.put(String.valueOf(entrada.getKey()), entrada.getValue());
+        }
 
         int ins = 0, err = 0;
         PreparedStatement pst = null;
@@ -57,7 +54,9 @@ public class ClienteStep extends StepBase {
                 "  CLIPAI, CLIMAE, CLIPFPJ, CLIEMAIL, CAST(CLICODIGOIBGE AS VARCHAR(50)) " +
                 "FROM CLIENTE WHERE CLICOD <> 0 AND CHAR_LENGTH(TRIM(CLIDES)) >= 1");
 
-            pst = my.prepareStatement(
+            // prepararInsert: campo grande demais (RG de 19 digitos, e-mail longo...)
+            // e' ajustado para caber em vez de derrubar o cadastro inteiro.
+            pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao,nome,razao_social,endereco,cpf_cnpj,bairro,obs," +
                 "cep,numero,referencia,limite_credito,rg,ie,nascimento_adi," +

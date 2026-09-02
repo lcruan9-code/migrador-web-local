@@ -45,7 +45,7 @@ public class FornecedorStep extends StepBase {
                 "SELECT FORCOD, FORDES, FORFAN, FOREND, FORBAI, FORCEP, FORNUM, " +
                 "FORCGC, FORCGF, FOREMAIL, FORTEL, FORFAX, FORCODIBGE FROM FORNECEDOR");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.fornecedor" +
                 "(razao_social, nome, endereco, bairro, cep, numero, cnpj_cpf, ie," +
                 " email_site, obs, id_cidade, id_estado, id_empresa) " +

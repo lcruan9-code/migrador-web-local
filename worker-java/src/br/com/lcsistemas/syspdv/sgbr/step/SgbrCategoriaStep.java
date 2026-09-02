@@ -37,7 +37,7 @@ public class SgbrCategoriaStep extends StepBase {
                 "WHERE grupo IS NOT NULL AND CHAR_LENGTH(TRIM(grupo)) >= 1 " +
                 "AND grupo NOT IN ('Diversos','Padrao','Geral')");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) " +
                 "VALUES (?,?,?,?,?)",
                 Statement.RETURN_GENERATED_KEYS);

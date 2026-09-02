@@ -38,7 +38,7 @@ public class SupermarketCategoriaStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT depart FROM supermarketdb.mercadorias " +
                 "WHERE depart IS NOT NULL AND TRIM(depart) <> ''");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) " +
                 "VALUES (?, 0.000, 'SIM', CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

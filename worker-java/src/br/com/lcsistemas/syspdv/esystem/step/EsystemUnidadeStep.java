@@ -54,7 +54,7 @@ public class EsystemUnidadeStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT descricao, fator FROM dbo.unidade");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '', ?, CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

@@ -34,7 +34,7 @@ public class TridoFabricanteStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery("SELECT DISTINCT razaosocial FROM public.fabricantes WHERE length(trim(razaosocial)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();
             while (rs.next()) {

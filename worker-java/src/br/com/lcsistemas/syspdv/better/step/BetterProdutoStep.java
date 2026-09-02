@@ -68,7 +68,7 @@ public class BetterProdutoStep extends StepBase {
                 "  ON s.codigoproduto = c.idcadastroprodutos " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(c.nome,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, codigo_barras, referencia, nome, descricao, estoque, preco_venda, " +
                 "id_categoria, id_unidade, id_fabricante, id_cest, id_ncm, id_empresa) " +

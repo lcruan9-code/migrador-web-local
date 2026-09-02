@@ -66,7 +66,7 @@ public class LinkProClienteStep extends StepBase {
                 selFone + " AS fone_src, " + selCel + " AS cel_src, " + selFax + " AS fax_src " +
                 "FROM cliente WHERE length(trim(nome)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, nome, razao_social, endereco, numero, bairro, cep, email_adi, " +
                 "cpf_cnpj, ie, rg, tipo, id_cidade, id_cidade2, id_estado, id_estado2, " +

@@ -40,7 +40,7 @@ public class YzidroUnidadeStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery("SELECT DISTINCT pro_unidade FROM public.produto WHERE char_length(trim(pro_unidade)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) VALUES (?,'','1.000',NOW(),1)");
             while (rs.next()) {
                 String und = rs.getString(1);

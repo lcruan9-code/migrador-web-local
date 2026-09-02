@@ -38,7 +38,7 @@ public class Sti3CategoriaStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT descricao FROM sti3database.grupos " +
                 "WHERE descricao IS NOT NULL AND TRIM(descricao) <> ''");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) " +
                 "VALUES (?, 0.000, 'SIM', CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

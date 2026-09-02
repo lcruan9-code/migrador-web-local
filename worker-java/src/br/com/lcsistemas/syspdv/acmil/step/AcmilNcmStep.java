@@ -58,7 +58,7 @@ public class AcmilNcmStep extends StepBase {
             st = fb.createStatement();
             rs = st.executeQuery(
                 "SELECT DISTINCT NBM FROM TB_PRODUTO WHERE NBM IS NOT NULL AND COALESCE(EXCLUIDO,'') <> '*'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
                 "aliquota_internacional, aliquota_estadual, aliquota_municipal, " +
                 "vigenciainicio, vigenciafim, chave, versao, ativo) " +

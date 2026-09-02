@@ -73,7 +73,7 @@ public class RmProdutoStep extends StepBase {
                 "CAST(CSTICMSEstoque AS VARCHAR(10)) AS st, CAST(situacaotrbestoque AS VARCHAR(20)) AS situacaotrbestoque " +
                 "FROM dbo.tab_estoque WHERE LEN(LTRIM(RTRIM(ISNULL(produtoestoque,'')))) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo_barras, referencia, codigo, nome, datahora_cadastro, peso_bruto, preco_compra, " +
                 "estoque_minimo, estoque, preco_custo, preco_venda, preco_venda2, preco_venda3, preco_venda4, " +

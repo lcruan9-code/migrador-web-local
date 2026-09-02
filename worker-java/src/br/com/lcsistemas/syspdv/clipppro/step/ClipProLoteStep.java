@@ -60,7 +60,7 @@ public class ClipProLoteStep extends StepBase {
                 "JOIN TB_EST_IDENTIFICADOR i ON i.ID_IDENTIFICADOR = l.ID_IDENTIFICADOR " +
                 "JOIN TB_ESTOQUE e ON e.ID_ESTOQUE = i.ID_ESTOQUE");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.lote(" +
                 "id_empresa, id_produto, id_localestoque, nome, data_validade, data_fabricacao, saldo, tipo) " +
                 "VALUES (1, ?, 1, ?, ?, ?, ?, 'OK')");

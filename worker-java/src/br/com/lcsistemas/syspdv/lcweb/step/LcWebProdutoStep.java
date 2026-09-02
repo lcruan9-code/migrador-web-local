@@ -75,7 +75,7 @@ public class LcWebProdutoStep extends StepBase {
                 "WHERE char_length(trim(p.nome)) >= 1 " +
                 "ORDER BY p.id, var.id NULLS LAST, trib.id NULLS LAST");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, referencia, codigo_barras, nome, descricao, pode_balanca, pode_fracionado, " +
                 "estoque, preco_compra, preco_custo, preco_venda, " +

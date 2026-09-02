@@ -40,7 +40,7 @@ public class ArpaClienteStep extends StepBase {
                 "cpf_cnpj, inscricaoest, email, fone, fax, celular, datacad " +
                 "FROM clientes WHERE length(trim(nome)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, telefone, tel_comercial, obs, nome, razao_social, endereco, bairro, cep, data_cadastro, " +
                 "email_adi, cpf_cnpj, ie, rg, referencia, numero, " +

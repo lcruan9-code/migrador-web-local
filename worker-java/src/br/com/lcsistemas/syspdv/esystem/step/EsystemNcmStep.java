@@ -41,7 +41,7 @@ public class EsystemNcmStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT DISTINCT CAST(classificacao AS VARCHAR(30)) AS c FROM dbo.produto WHERE classificacao IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
                 "aliquota_internacional, aliquota_estadual, aliquota_municipal, " +
                 "vigenciainicio, vigenciafim, chave, versao, ativo) " +

@@ -39,7 +39,7 @@ public class YzidroFornecedorStep extends StepBase {
                 "SELECT for_codigo, for_nomefantasia, for_nome, for_telefone, for_fax, for_celular, for_endereco, " +
                 "for_bairro, for_cep, for_cnpj, for_inscricao, for_email, for_home, for_numero, ci_codigo " +
                 "FROM public.fornecedor WHERE char_length(trim(coalesce(nullif(trim(for_nomefantasia),''),for_nome))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(nome, razao_social, fone, fax, obs, endereco, bairro, cep, " +
                 "cnpj_cpf, ie, email_site, numero, id_cidade, id_estado, id_empresa) " +
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)",

@@ -41,7 +41,7 @@ public class SaleproUnidadeStep extends StepBase {
         try {
             stFb = fb.createStatement();
             rs = stFb.executeQuery("SELECT DISTINCT UNIDADE FROM PRODUTO WHERE CHAR_LENGTH(TRIM(UNIDADE)) > 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade (descricao, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '1.000', NOW(), 1)");
             while (rs.next()) {

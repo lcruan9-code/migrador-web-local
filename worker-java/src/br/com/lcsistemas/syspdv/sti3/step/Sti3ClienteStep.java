@@ -52,7 +52,7 @@ public class Sti3ClienteStep extends StepBase {
                 "fone, fax, celular, contato, email, cnpj_cpf, insc_rg, fantasia, obs, " +
                 "limiteCredito, dataCadastro, codCidade " +
                 "FROM sti3database.clientes WHERE nome IS NOT NULL AND TRIM(nome) <> ''");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, nome, razao_social, nascimento_adi, endereco, numero, referencia, " +
                 "bairro, cep, telefone, tel_comercial, fax, obs, email_adi, cpf_cnpj, ie, rg, " +

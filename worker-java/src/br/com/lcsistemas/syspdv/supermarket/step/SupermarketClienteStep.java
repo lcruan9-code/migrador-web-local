@@ -48,7 +48,7 @@ public class SupermarketClienteStep extends StepBase {
                 "INNER JOIN supermarketdb.clientes2 c2 ON c2.codcli = c.codcli " +
                 "WHERE c.cliente IS NOT NULL AND TRIM(c.cliente) <> '' " +
                 "AND UPPER(TRIM(c.cliente)) <> 'CONSUMIDOR FINAL'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "nome, cpf_cnpj, rg, orgao, emissao, telefone, endereco, bairro, cep, obs, " +
                 "nascimento_adi, data_cadastro, pai_adi, mae_adi, estcivil_adi, conjuje, " +

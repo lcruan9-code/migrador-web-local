@@ -49,7 +49,7 @@ public class EsystemClienteStep extends StepBase {
                 "c.telefones, c.fax, c.contato, c.praca, c.referencia, c.email, c.im, c.numero, c.cdcidade " +
                 "FROM dbo.cliente c LEFT JOIN dbo.bairro b ON b.cdbairro = c.cdbairro " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(c.nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, razao_social, nome, endereco, bairro, cep, cpf_cnpj, rg, ie, tipo, " +
                 "data_cadastro, obs, referencia, email_adi, im, numero, telefone, fax, " +

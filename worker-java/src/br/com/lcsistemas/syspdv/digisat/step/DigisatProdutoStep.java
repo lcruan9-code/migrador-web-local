@@ -142,7 +142,7 @@ public class DigisatProdutoStep extends StepBase {
                 "WHERE ps.ativo = 1 AND CHAR_LENGTH(TRIM(ps.descricao)) >= 1 " +
                 "GROUP BY ps.id");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, referencia, nome, descricao, codigo_barras, " +
                 "preco_venda, preco_custo, preco_compra, " +

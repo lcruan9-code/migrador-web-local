@@ -45,7 +45,7 @@ public class EsystemReceberStep extends StepBase {
                 "total, pago, emissao, vencimento FROM dbo.titulo " +
                 "WHERE (ISNULL(total,0) - ISNULL(pago,0)) > 0.02");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +

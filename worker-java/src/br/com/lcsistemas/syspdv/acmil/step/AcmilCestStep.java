@@ -59,7 +59,7 @@ public class AcmilCestStep extends StepBase {
             st = fb.createStatement();
             rs = st.executeQuery(
                 "SELECT DISTINCT CEST FROM TB_PRODUTO WHERE CEST IS NOT NULL AND COALESCE(EXCLUIDO,'') <> '*'");
-            pst = my.prepareStatement("INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, ?, ?)");
+            pst = prepararInsert(my, "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, ?, ?)");
             Set<String> vistos = new HashSet<>();
             while (rs.next()) {
                 String cest = dig(rs.getString(1));

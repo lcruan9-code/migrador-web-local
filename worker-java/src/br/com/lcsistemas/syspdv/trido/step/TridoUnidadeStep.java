@@ -42,7 +42,7 @@ public class TridoUnidadeStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery("SELECT DISTINCT unidade FROM public.pecas WHERE length(trim(unidade)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '', 1.000, CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

@@ -64,7 +64,7 @@ public class ClippProdutoStep extends StepBase {
                 "LEFT JOIN TB_EST_PRODUTO p ON p.ID_IDENTIFICADOR = e.ID_ESTOQUE " +
                 "WHERE CHAR_LENGTH(TRIM(e.DESCRICAO)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "pode_fracionado,pode_balanca,datahora_cadastro,datahora_alteracao,estoque_minimo,estoque_max," +
                 "codigo,nome,descricao,preco_venda,preco_custo," +

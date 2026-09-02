@@ -50,7 +50,7 @@ public class TridoClienteStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT cod_clientes, nome, apelido, cpfcnpj, rgie, cep, logr, num, bair, uf, cidade " +
                 "FROM public.clientes WHERE length(trim(nome)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, razao_social, nome, cpf_cnpj, ie, rg, cep, telefone, tel_comercial, " +
                 "email_adi, endereco, numero, bairro, " +

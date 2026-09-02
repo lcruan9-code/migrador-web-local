@@ -40,7 +40,7 @@ public class ProdoFornecedorStep extends StepBase {
                 "SELECT CODIGO, CNPJ, IE, FANTASIA, RAZAO, ENDERECO, NUMERO, BAIRRO, CEP, " +
                 "FONE1, FONE2, CELULAR1, CELULAR2, EMAIL1, EMAIL2, CODMUN " +
                 "FROM PESSOA WHERE FORN = 'S'");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor" +
                 "(cnpj_cpf, ie, nome, razao_social, endereco, numero, bairro, cep, obs, email_site," +
                 " id_cidade, id_estado, id_empresa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)",

@@ -31,7 +31,7 @@ public class VrSystemCestStep extends StepBase {
         try {
             st = ms.createStatement();
             rs = st.executeQuery("SELECT Codigo, CAST(NCM AS VARCHAR(20)) AS ncm FROM dbo.Cest WHERE Codigo IS NOT NULL");
-            pst = my.prepareStatement("INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, ?, '')");
+            pst = prepararInsert(my, "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, ?, '')");
             Set<String> vistos = new HashSet<>();
             while (rs.next()) {
                 String cest = fit(rs.getString(1), 10).replaceAll("[^0-9]", "");

@@ -67,7 +67,7 @@ public class SupermarketProdutoStep extends StepBase {
                 "INNER JOIN supermarketdb.mercadorias2 m2 ON m2.codun = m.codun " +
                 "WHERE m.nomeun IS NOT NULL AND TRIM(m.nomeun) <> ''");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "id_cst, id_cfop, codigo, codigo_barras, nome, preco_custo, custo_medio, " +
                 "preco_compra, preco_venda, estoque, estoque_minimo, ipi, margem_lucro, " +

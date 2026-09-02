@@ -32,7 +32,7 @@ public class SaleproCategoriaStep extends StepBase {
         try {
             stFb = fb.createStatement();
             rs = stFb.executeQuery("SELECT CODIGO, DESCRICAO FROM GRUPO WHERE CHAR_LENGTH(TRIM(DESCRICAO)) > 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) VALUES (?,0.0000,'',NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

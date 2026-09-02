@@ -32,7 +32,7 @@ public class TridoFornecedorStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT razaosocial, nomefantasia, cnpj, ie, cep, logr, num, bair, uf, cidade " +
                 "FROM public.fornecedores WHERE length(trim(razaosocial)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor(" +
                 "razao_social, nome, cnpj_cpf, ie, cep, endereco, numero, bairro, " +
                 "id_cidade, id_estado, id_empresa) VALUES (?,?,?,?,?,?,?,?,?,?,1)");

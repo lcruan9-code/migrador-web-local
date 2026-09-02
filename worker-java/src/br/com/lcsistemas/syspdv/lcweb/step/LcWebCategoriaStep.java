@@ -34,7 +34,7 @@ public class LcWebCategoriaStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT id, nome FROM public.categoria " +
                 "WHERE char_length(trim(nome)) >= 1 AND upper(trim(nome)) NOT IN ('GERAL','DIVERSOS','PADRAO')");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) VALUES (?,0.0000,'SIM',NOW(),1)",
                 Statement.RETURN_GENERATED_KEYS);
             while (rs.next()) {

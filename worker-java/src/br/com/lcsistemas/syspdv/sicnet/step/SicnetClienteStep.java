@@ -54,7 +54,7 @@ public class SicnetClienteStep extends StepBase {
                 "endereco, endnumero, endcomplemento, bairro, cep, telefone, celular, fax, contato, " +
                 "email, limitecred, nascimento, cidade, estado " +
                 "FROM dbo.tabcli WHERE LEN(LTRIM(RTRIM(ISNULL(nome,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, nome, razao_social, endereco, numero, referencia, bairro, cep, obs, " +
                 "telefone, tel_comercial, fax, " +

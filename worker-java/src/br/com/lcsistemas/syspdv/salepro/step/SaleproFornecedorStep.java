@@ -37,7 +37,7 @@ public class SaleproFornecedorStep extends StepBase {
             rs = stFb.executeQuery(
                 "SELECT CODIGO, FANTASIA, RAZAO, CNPJ, IE, ENDERECO, NUMERO, BAIRRO, CEP, " +
                 "FONE1, CELULAR1, MUNICIPIO, UF FROM PESSOA WHERE FORN = 'S' AND CHAR_LENGTH(TRIM(RAZAO)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor" +
                 "(nome, razao_social, cnpj_cpf, ie, endereco, numero, bairro, cep, obs, id_cidade, id_estado, id_empresa) " +
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,1)",

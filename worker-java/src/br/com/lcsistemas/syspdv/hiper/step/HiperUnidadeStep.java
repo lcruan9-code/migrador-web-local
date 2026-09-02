@@ -48,7 +48,7 @@ public class HiperUnidadeStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT DISTINCT LTRIM(RTRIM(sigla)) AS sigla, LTRIM(RTRIM(nome)) AS nome FROM dbo.unidade_medida " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(sigla,'')))) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, ?, 1.000, CURRENT_TIMESTAMP, 1)");
             Set<String> vistos = new HashSet<>();

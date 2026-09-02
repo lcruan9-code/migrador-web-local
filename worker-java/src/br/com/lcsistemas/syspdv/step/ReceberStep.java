@@ -39,7 +39,7 @@ public class ReceberStep extends StepBase {
                 "SELECT TRNSEQ, CLICOD, CTRDATEMI, CTRDATVNC, CTRVLRDEV, CTRTIPPAG " +
                 "FROM CONTARECEBER WHERE CTRTIPPAG IN ('A','P')");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente,id_operador,id_cobrador,id_vendedor,id_usuario,id_empresa," +
                 "id_pagamento,id_planocontas,id_contamovimento,id_convenio," +

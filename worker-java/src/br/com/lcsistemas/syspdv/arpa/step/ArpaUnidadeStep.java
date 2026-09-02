@@ -46,7 +46,7 @@ public class ArpaUnidadeStep extends StepBase {
             st = pg.createStatement();
             rs = st.executeQuery(
                 "SELECT DISTINCT unidade FROM produtos WHERE length(trim(unidade)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, " +
                 "datahora_alteracao, ativo) VALUES (?, ?, 0, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();

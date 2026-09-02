@@ -41,7 +41,7 @@ public class YzidroClienteStep extends StepBase {
                 "cli_endereco, cli_bairro, cli_cep, cli_rg, cli_insc_est, cli_complemento, cli_data_nasc, " +
                 "cli_limite_credito_old, cli_email, cli_tipo, cli_numero, cli_nome_fantasia, ci_codigo, da " +
                 "FROM public.clientes WHERE char_length(trim(cli_nome)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(numero_cartao, nome, razao_social, telefone, fax, tel_comercial, obs, " +
                 "endereco, bairro, cep, rg, cpf_cnpj, ie, referencia, nascimento_adi, limite_credito, email_adi, tipo, " +
                 "numero, apelido_adi, data_cadastro, id_cidade, id_cidade2, id_estado, id_estado2, id_pais, id_clientecanal, id_empresa) " +

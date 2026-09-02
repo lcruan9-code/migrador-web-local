@@ -41,7 +41,7 @@ public class LcWebClienteStep extends StepBase {
                 "LEFT JOIN public.cidade c ON c.id = p.id_cidade " +
                 "LEFT JOIN public.estado e ON e.id = p.id_estado " +
                 "WHERE p.is_cliente::text = 'true' AND char_length(trim(p.nome)) >= 1");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, nome, razao_social, cpf_cnpj, ie, rg, endereco, numero, bairro, cep, " +
                 "telefone, tel_comercial, email_adi, id_cidade, id_cidade2, id_estado, id_estado2, " +

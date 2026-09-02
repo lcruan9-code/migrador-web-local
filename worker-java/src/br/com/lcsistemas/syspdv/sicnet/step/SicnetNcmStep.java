@@ -36,7 +36,7 @@ public class SicnetNcmStep extends StepBase {
             st = ms.createStatement();
             rs = st.executeQuery(
                 "SELECT DISTINCT CAST(codipi AS VARCHAR(20)) AS codipi FROM dbo.tabest1 WHERE codipi IS NOT NULL");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
                 "aliquota_internacional, aliquota_estadual, aliquota_municipal, " +
                 "vigenciainicio, vigenciafim, chave, versao, ativo) " +
