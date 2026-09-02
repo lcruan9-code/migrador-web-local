@@ -34,6 +34,7 @@ $PastaEstado = Join-Path $PSScriptRoot 'estado'
 $LogTunel    = Join-Path $PastaEstado 'cloudflared.log'
 $LogScript   = Join-Path $PastaEstado 'publicar.log'
 $ArqUrl      = Join-Path $PastaEstado 'url-atual.txt'
+$ArqHook     = Join-Path $PSScriptRoot 'deploy-hook.txt'   # fora do git (ver .gitignore)
 
 $Cloudflared = 'C:\Program Files (x86)\cloudflared\cloudflared.exe'
 $VercelCmd   = Join-Path $env:APPDATA 'npm\vercel.cmd'
@@ -237,10 +238,25 @@ try {
         Escrever "  env $nome atualizada em production."
     }
 
-    Escrever 'Republicando o portal (necessario: NEXT_PUBLIC_* e inlinada no build)...'
-    $deploy = Vercel -Argumentos @('--prod', '--yes')
-    Add-Content -Path $LogScript -Value $deploy.Saida -Encoding utf8
-    if ($deploy.Codigo -ne 0) { throw "vercel --prod falhou (exit $($deploy.Codigo)). Veja $LogScript" }
+    # O redeploy e' obrigatorio porque NEXT_PUBLIC_* e' inlinada no build.
+    #
+    # Caminho preferido: Deploy Hook. Ele manda a Vercel construir A PARTIR DO GIT
+    # (main), coerente com "git e' a fonte da verdade" - enquanto `vercel --prod`
+    # empacotaria os arquivos LOCAIS, publicando eventual trabalho nao commitado.
+    # A URL do hook fica em deploy/deploy-hook.txt (fora do git). Sem ela, caimos
+    # no CLI para nao travar o boot.
+    if (Test-Path $ArqHook) {
+        $hook = (Get-Content $ArqHook -Raw).Trim()
+        Escrever 'Republicando pelo Deploy Hook (build a partir do main)...'
+        $resp = Invoke-RestMethod -Uri $hook -Method Post -TimeoutSec 60
+        $idDep = $resp.job.id
+        Escrever "  disparado (job $idDep). A Vercel constroi em segundo plano."
+    } else {
+        Escrever 'AVISO: deploy/deploy-hook.txt nao existe - usando o CLI (envia arquivos LOCAIS).'
+        $deploy = Vercel -Argumentos @('--prod', '--yes')
+        Add-Content -Path $LogScript -Value $deploy.Saida -Encoding utf8
+        if ($deploy.Codigo -ne 0) { throw "vercel --prod falhou (exit $($deploy.Codigo)). Veja $LogScript" }
+    }
 
     Set-Content -Path $ArqUrl -Value $url -Encoding ascii
     Escrever 'Portal republicado apontando para a URL nova.'

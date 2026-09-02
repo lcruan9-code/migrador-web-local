@@ -1,3 +1,7 @@
 # Estado de execucao: logs do cloudflared, log do script e a URL do tunel da vez.
 # Nada disso e' fonte - e' o que a maquina produz rodando.
 estado/
+
+# URL do Deploy Hook da Vercel: quem tem essa URL dispara build em producao.
+# Trata-se como segredo - fica so' na maquina.
+deploy-hook.txt

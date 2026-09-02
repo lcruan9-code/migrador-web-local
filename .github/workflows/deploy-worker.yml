@@ -1,0 +1,119 @@
+name: Deploy do worker
+
+# Roda NA MAQUINA do worker, num self-hosted runner.
+#
+# Por que self-hosted e nao um runner da GitHub: todo o acesso ao worker e' por
+# Cloudflare Tunnel, ou seja, NAO existe porta aberta no servidor - um runner da
+# nuvem nao teria como entrar por SSH. O self-hosted conecta de dentro para fora.
+#
+# Ordem deliberada: compila -> roda os smokes -> SO ENTAO reinicia o worker.
+# Assim um Java quebrado falha o workflow e o worker que esta no ar continua
+# servindo a versao boa.
+#
+# O portal NAO entra aqui: a Vercel ja publica sozinha a cada push (projeto
+# ligado ao repositorio, Root Directory "portal", branch de producao "main").
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker-java/**'
+      - '.github/workflows/deploy-worker.yml'
+  workflow_dispatch:        # permite disparar na mao pela aba Actions
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false  # nunca cortar um deploy pela metade
+
+jobs:
+  build-e-publicar:
+    runs-on: [self-hosted, windows, migrador]
+    timeout-minutes: 30
+
+    steps:
+      - name: Baixar o codigo
+        uses: actions/checkout@v4
+        with:
+          # FIREBIRD/ tem ~950 arquivos binarios versionados de proposito (os 4
+          # engines embedded). Clone raso para nao arrastar todo o historico.
+          fetch-depth: 1
+
+      - name: Compilar
+        working-directory: worker-java
+        shell: cmd
+        run: build.bat
+
+      - name: Rodar os smokes
+        working-directory: worker-java
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $java = 'C:\Program Files\Java\jdk-17\bin\java.exe'
+          # Descoberta pelos fontes: um smoke novo entra no portao sozinho,
+          # sem ninguem lembrar de editar esta lista.
+          $classes = Get-ChildItem -Path src -Filter '*Smoke.java' -Recurse |
+            ForEach-Object {
+              $_.FullName.Substring((Resolve-Path 'src').Path.Length + 1) `
+                -replace '\\', '.' -replace '\.java$', ''
+            }
+          if (-not $classes) { throw 'Nenhum smoke encontrado - algo esta errado.' }
+
+          $falhas = @()
+          foreach ($c in $classes) {
+            $null = & $java -cp "bin;lib/*" $c 2>&1
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host "  OK     $c"
+            } else {
+              Write-Host "  FALHOU $c (exit $LASTEXITCODE)"
+              $falhas += $c
+            }
+          }
+          if ($falhas.Count) { throw "$($falhas.Count) smoke(s) falharam: $($falhas -join ', ')" }
+          Write-Host "$($classes.Count) smokes OK."
+
+      - name: Publicar o build e reiniciar o worker
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $destino = $env:MIGRADOR_HOME
+          if (-not $destino) { throw 'MIGRADOR_HOME nao definida no runner (pasta do worker em producao).' }
+          $origem = Join-Path $PWD 'worker-java'
+
+          # PRODUCAO E' UMA PASTA SEPARADA da copia de desenvolvimento. Nesta
+          # maquina o Ruan desenvolve no mesmo repositorio; espelhar por cima da
+          # copia dele apagaria trabalho ainda nao commitado.
+          #
+          # Espelhamos o worker inteiro (FIREBIRD/ e lib/ sao versionados, entao
+          # o checkout ja e' um worker completo), EXCETO o que e' dado de
+          # producao e nao pode voltar ao estado do repositorio:
+          #   logs-migracoes/    historico das migracoes
+          #   duracoes.json      medias que alimentam o ETA da fila
+          #   config-runtime.json  concorrencia/retencao editadas pelo /admin
+          Write-Host 'Parando o worker...'
+          Get-CimInstance Win32_Process -Filter "Name='java.exe'" |
+            Where-Object { $_.CommandLine -like '*AppWorker*' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Start-Sleep -Seconds 3
+
+          Write-Host "Espelhando para $destino ..."
+          robocopy $origem $destino /MIR /XD logs-migracoes tmp `
+                   /XF duracoes.json config-runtime.json `
+                   /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
+          # robocopy usa exit code como bitmask: <8 = sucesso (0=nada mudou,
+          # 1=copiou, 2=extras, 3=ambos). >=8 e' falha de verdade.
+          if ($LASTEXITCODE -ge 8) { throw "robocopy falhou (exit $LASTEXITCODE)" }
+          $global:LASTEXITCODE = 0
+
+          Write-Host 'Subindo o worker...'
+          Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','run_worker.bat' `
+            -WorkingDirectory $destino -WindowStyle Minimized
+
+          $ok = $false
+          foreach ($i in 1..30) {
+            Start-Sleep -Seconds 2
+            try {
+              if ((Invoke-RestMethod 'http://127.0.0.1:8080/health' -TimeoutSec 5).ok) { $ok = $true; break }
+            } catch { }
+          }
+          if (-not $ok) { throw 'O worker nao voltou a responder em /health apos o deploy.' }
+          Write-Host 'Worker no ar com a versao nova.'
