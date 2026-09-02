@@ -109,6 +109,26 @@ Log de tudo: `estado/publicar.log`.
 
 ---
 
+## Armadilhas do CI já pagas
+
+- **O runner mata a árvore de processos do job.** Subindo o worker com
+  `Start-Process` de dentro do job, o `/health` passava, o job fechava **verde**
+  e o worker morria logo depois — deploy "com sucesso" e serviço fora do ar. Por
+  isso o worker sobe pela tarefa `Migrador Web - Worker`, via `schtasks /Run`.
+- **Label com caixa diferente prende o job.** O runner se auto-rotula `Windows`
+  (W maiúsculo); o `runs-on` pedia `windows` e o job ficou 7 min em *queued* com
+  o runner **online e ocioso**. Nenhum log da máquina mostrava isso — só
+  `gh api repos/<owner>/<repo>/actions/runners`. O `runs-on` agora é
+  `[self-hosted, migrador]`, sem label de SO.
+- **Runner como serviço não sobe.** Com `--runasservice` (conta `SERVIÇO DE
+  REDE`) dá erro **1068** sem dependência configurada. E mesmo que subisse, essa
+  conta não alcança o pipe do Docker Desktop, então as origens Postgres/SQL
+  Server quebrariam. Roda por tarefa de logon, no seu contexto.
+- **`build.bat` tinha caminho absoluto do dev** — no runner compilaria os fontes
+  da sua máquina em vez do commit. E a checagem de erro vinha **depois** do
+  `del sources.txt`, então lia o resultado do `del`: compilação quebrada passava
+  como sucesso. Ambos corrigidos; hoje é ancorado em `%~dp0`.
+
 ## Armadilhas já pagas
 
 - **DNS:** com `1.1.1.1` a máquina levou >5 min para enxergar um hostname
