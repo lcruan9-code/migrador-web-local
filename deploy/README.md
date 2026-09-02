@@ -89,6 +89,27 @@ hostname fica fixo e não há mais redeploy por boot.
 
 ---
 
+## O que sobe sozinho no logon
+
+| Item | Como |
+|---|---|
+| Worker + túnel + republicação na Vercel | Tarefa `Migrador Web - Publicar` (+40s) |
+| Runner do GitHub Actions | Tarefa `Migrador Web - Runner` (+30s) |
+| Worker (sob demanda, usado pelas outras) | Tarefa `Migrador Web - Worker` |
+| **Docker Desktop** | `AutoStart` no próprio Docker (`%APPDATA%\Docker\settings-store.json`) |
+
+O Docker usa o mecanismo **dele**, não uma tarefa nossa — duas formas de subir o
+mesmo app abririam duas instâncias. Backup do arquivo original ao lado, como
+`settings-store.json.bak-antes-autostart`.
+
+**Por que o Docker importa:** o worker sobe containers para montar as origens
+PostgreSQL, SQL Server, MySQL dump e Mongo. Sem ele, esses sistemas falham no
+passo de preparar a origem. Firebird e Excel **não** dependem de Docker — o
+Firebird roda embedded a partir de `worker-java/FIREBIRD/`.
+
+O engine leva ~1 min para responder depois do logon. Como ele só é exigido no
+meio de uma migração, essa demora não atrapalha.
+
 ## Operação
 
 ```powershell
