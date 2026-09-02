@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, CSSProperties } from "react";
 import * as XLSX from "xlsx";
+// Partes do envio e download vão DIRETO ao worker quando NEXT_PUBLIC_WORKER_URL
+// está definida (a função serverless da Vercel tem teto de 4,5 MB por corpo).
+import { urlPesada } from "@/lib/migracaoApi";
 
 /* Paleta — espelha a do portal principal (page.tsx). */
 const C = {
@@ -396,7 +399,7 @@ export default function ExcelImportPage() {
       const totalChunks = Math.max(1, Math.ceil(blob.size / CHUNK));
       for (let i = 0; i < totalChunks; i++) {
         const part = blob.slice(i * CHUNK, Math.min((i + 1) * CHUNK, blob.size));
-        const r = await fetch(`/api/chunk/${uuid}/${i}`, {
+        const r = await fetch(urlPesada(`/api/chunk/${uuid}/${i}`), {
           method: "POST",
           headers: { "Content-Type": "application/octet-stream" },
           body: part,
@@ -439,7 +442,7 @@ export default function ExcelImportPage() {
         setProgresso(d.progresso || 0);
         setTotal(d.total || 0);
         if (Array.isArray(d.logs)) setLogs(d.logs);
-        if (d.status === "CONCLUIDO") { setDownload(`/api/download/${jobId}`); setEnviando(false); parar = true; }
+        if (d.status === "CONCLUIDO") { setDownload(urlPesada(`/api/download/${jobId}`)); setEnviando(false); parar = true; }
         else if (d.status === "ERRO" || d.status === "CANCELADO") { setEnviando(false); parar = true; }
       } catch { /* tenta de novo */ }
     };

@@ -1,0 +1,251 @@
+# =============================================================================
+#  Publicar-Producao.ps1 - sobe o back local e reaponta o front da Vercel nele.
+#
+#  ATENCAO: arquivo em ASCII puro (sem acentos), pela mesma razao do START_ALL.bat.
+#
+#  O QUE FAZ, NESTA ORDEM:
+#    1. Garante o worker Java respondendo em http://localhost:8080
+#    2. Garante um tunel Cloudflare apontando para ele e captura a URL publica
+#    3. Se a URL mudou desde a ultima vez, atualiza as envs na Vercel e
+#       republica o portal (o redeploy e' obrigatorio: NEXT_PUBLIC_WORKER_URL
+#       e' inlinada em BUILD TIME, entao trocar a env sozinha nao adianta)
+#
+#  POR QUE A URL MUDA: sem dominio proprio usamos "quick tunnel", que sorteia
+#  um hostname *.trycloudflare.com novo a cada execucao. Com um dominio na
+#  Cloudflare isso vira um tunel nomeado com hostname fixo e este script passa
+#  a nunca precisar republicar.
+#
+#  USO:
+#    powershell -ExecutionPolicy Bypass -File deploy\Publicar-Producao.ps1
+#    ... -Forcar      republica mesmo que a URL nao tenha mudado
+#    ... -SemDeploy   sobe worker + tunel e mostra a URL, sem tocar na Vercel
+# =============================================================================
+param(
+    [switch]$Forcar,
+    [switch]$SemDeploy
+)
+
+$ErrorActionPreference = 'Stop'
+
+$Raiz        = Split-Path -Parent $PSScriptRoot
+$PastaWorker = Join-Path $Raiz 'worker-java'
+$PastaPortal = Join-Path $Raiz 'portal'
+$PastaEstado = Join-Path $PSScriptRoot 'estado'
+$LogTunel    = Join-Path $PastaEstado 'cloudflared.log'
+$LogScript   = Join-Path $PastaEstado 'publicar.log'
+$ArqUrl      = Join-Path $PastaEstado 'url-atual.txt'
+
+$Cloudflared = 'C:\Program Files (x86)\cloudflared\cloudflared.exe'
+$VercelCmd   = Join-Path $env:APPDATA 'npm\vercel.cmd'
+
+New-Item -ItemType Directory -Path $PastaEstado -Force | Out-Null
+
+function Escrever($texto) {
+    $linha = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $texto
+    Write-Output $linha
+    Add-Content -Path $LogScript -Value $linha -Encoding utf8
+}
+
+function PortaEmUso([int]$porta) {
+    $null -ne (Get-NetTCPConnection -LocalPort $porta -State Listen -ErrorAction SilentlyContinue)
+}
+
+Escrever '=== Publicar-Producao iniciado ==='
+
+# Sob a Tarefa Agendada a janela e' oculta e o stderr se perde: sem isto, um
+# `throw` mataria o script deixando o log truncado no ultimo passo que deu certo
+# (foi exatamente o que aconteceu na primeira execucao pela tarefa).
+trap {
+    $msg = $_.Exception.Message
+    $linha = $_.InvocationInfo.ScriptLineNumber
+    Escrever "FALHOU (linha $linha): $msg"
+    exit 1
+}
+
+# --- 1. Worker Java -----------------------------------------------------------
+if (PortaEmUso 8080) {
+    Escrever 'Worker ja estava de pe na 8080.'
+} else {
+    $bat = Join-Path $PastaWorker 'run_worker.bat'
+    if (-not (Test-Path $bat)) { throw "run_worker.bat nao encontrado em $PastaWorker" }
+    Escrever 'Subindo o worker Java...'
+    Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$bat`"" `
+                  -WorkingDirectory $PastaWorker -WindowStyle Minimized
+
+    $pronto = $false
+    foreach ($i in 1..60) {
+        Start-Sleep -Seconds 2
+        if (PortaEmUso 8080) { $pronto = $true; break }
+    }
+    if (-not $pronto) { throw 'Worker nao respondeu na porta 8080 em 120s.' }
+    Escrever 'Worker respondendo na 8080.'
+}
+
+# Confirma que e' de fato o AppWorker, e nao outra coisa ocupando a porta.
+try {
+    $saude = Invoke-RestMethod -Uri 'http://127.0.0.1:8080/health' -TimeoutSec 15
+    Escrever ("Health local OK (build {0})." -f $saude.build)
+} catch {
+    throw "Porta 8080 ocupada, mas /health nao respondeu: $($_.Exception.Message)"
+}
+
+# --- 2. Tunel Cloudflare ------------------------------------------------------
+# O cloudflared imprime o banner com a URL no stderr; o stdout fica para o resto.
+# Nao usamos --logfile porque o caminho do projeto tem espacos e o Start-Process
+# nao cita argumentos - o cloudflared receberia o caminho picado e nao gravaria nada.
+$LogTunelErr = "$LogTunel.err"
+
+function UrlDoLog {
+    $achado = $null
+    foreach ($arq in @($LogTunel, $LogTunelErr)) {
+        if (-not (Test-Path $arq)) { continue }
+        $m = Select-String -Path $arq -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -AllMatches |
+             Select-Object -Last 1
+        if ($m) { $achado = $m.Matches[-1].Value }
+    }
+    return $achado
+}
+
+$tunelVivo = $null -ne (Get-Process -Name 'cloudflared' -ErrorAction SilentlyContinue)
+$url = if ($tunelVivo) { UrlDoLog } else { $null }
+
+if ($tunelVivo -and $url) {
+    Escrever "Tunel ja estava no ar: $url"
+} else {
+    if ($tunelVivo) {
+        Escrever 'cloudflared rodando mas sem URL no log - reiniciando o tunel.'
+        Get-Process -Name 'cloudflared' -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Seconds 2
+    }
+    if (-not (Test-Path $Cloudflared)) { throw "cloudflared nao encontrado em $Cloudflared" }
+
+    Remove-Item $LogTunel, $LogTunelErr -Force -ErrorAction SilentlyContinue
+    Escrever 'Abrindo o tunel Cloudflare...'
+    Start-Process -FilePath $Cloudflared `
+        -ArgumentList 'tunnel', '--url', 'http://localhost:8080', '--no-autoupdate' `
+        -WindowStyle Hidden `
+        -RedirectStandardOutput $LogTunel -RedirectStandardError $LogTunelErr
+
+    foreach ($i in 1..40) {
+        Start-Sleep -Seconds 2
+        $url = UrlDoLog
+        if ($url) { break }
+    }
+    if (-not $url) { throw "Tunel nao publicou uma URL em 80s. Veja $LogTunel" }
+    Escrever "Tunel no ar: $url"
+}
+
+# Confirma que o worker responde ATRAVES do tunel.
+#
+# ARMADILHA MEDIDA EM 2026-09-02: o hostname *.trycloudflare.com recem-criado
+# pode demorar MUITO para aparecer no 1.1.1.1 (o resolvedor desta maquina) mesmo
+# ja estando publicado no 8.8.8.8/9.9.9.9 - medimos mais de 5 minutos sem
+# registro A. O tunel esta no ar para o mundo; quem esta cego e' o resolvedor
+# local. Por isso: se a checagem local falhar mas um resolvedor publico tiver o
+# registro, seguimos com AVISO em vez de abortar a publicacao.
+$host_ = ([Uri]$url).Host
+
+function ResolvePublico {
+    foreach ($srv in @('8.8.8.8', '9.9.9.9')) {
+        $a = Resolve-DnsName -Name $host_ -Type A -Server $srv -ErrorAction SilentlyContinue |
+             Where-Object IPAddress
+        if ($a) { return ($a.IPAddress -join ', ') }
+    }
+    return $null
+}
+
+Clear-DnsClientCache -ErrorAction SilentlyContinue
+
+$okTunel = $false
+foreach ($i in 1..18) {                       # ~3 min de janela
+    try {
+        $r = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 10
+        if ($r.ok) { $okTunel = $true; break }
+    } catch { }
+    Start-Sleep -Seconds 10
+}
+
+if ($okTunel) {
+    Escrever 'Health pelo tunel OK.'
+} else {
+    $ips = ResolvePublico
+    if ($ips) {
+        Escrever "AVISO: esta maquina nao alcanca $host_ (DNS local sem registro A),"
+        Escrever "       mas resolvedor publico responde ($ips) - o tunel esta no ar."
+        Escrever '       Seguindo com a publicacao. Para testar do proprio PC, troque o DNS para 8.8.8.8.'
+    } else {
+        throw "O tunel subiu mas $url/health nao respondeu, e nenhum resolvedor publico conhece $host_."
+    }
+}
+
+if ($SemDeploy) {
+    Escrever 'SemDeploy: parando aqui, Vercel intocada.'
+    Escrever "URL do worker: $url"
+    exit 0
+}
+
+# --- 3. Vercel ----------------------------------------------------------------
+$urlAnterior = if (Test-Path $ArqUrl) { (Get-Content $ArqUrl -Raw).Trim() } else { '' }
+
+if ($url -eq $urlAnterior -and -not $Forcar) {
+    Escrever 'URL inalterada desde a ultima publicacao - nada a fazer na Vercel.'
+    Escrever '=== Concluido ==='
+    exit 0
+}
+
+if (-not (Test-Path $VercelCmd)) { throw "Vercel CLI nao encontrado em $VercelCmd" }
+
+# ARMADILHA DO POWERSHELL 5.1: com $ErrorActionPreference='Stop', qualquer linha
+# que um .exe escreva em stderr vira um ErrorRecord TERMINANTE (NativeCommandError)
+# - mesmo quando o processo sai com codigo 0. O Vercel CLI escreve progresso em
+# stderr o tempo todo, entao chamar o CLI direto mata o script em silencio.
+# Por isso todo acesso ao CLI passa por aqui, com o preference relaxado, e o
+# sucesso e' julgado por $LASTEXITCODE - nunca por stderr.
+function Vercel {
+    param([Parameter(Mandatory)][string[]]$Argumentos, [string]$Entrada)
+
+    $antes = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($PSBoundParameters.ContainsKey('Entrada')) {
+            $saida = $Entrada | & $VercelCmd @Argumentos 2>&1
+        } else {
+            $saida = & $VercelCmd @Argumentos 2>&1
+        }
+        return [pscustomobject]@{
+            Codigo = $LASTEXITCODE
+            Saida  = (($saida | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine)
+        }
+    } finally {
+        $ErrorActionPreference = $antes
+    }
+}
+
+Escrever "URL mudou ('$urlAnterior' -> '$url'). Atualizando a Vercel..."
+Push-Location $PastaPortal
+try {
+    # So' 'production': e' o unico ambiente que o `vercel --prod` le, e cada
+    # chamada do CLI custa ~10s de boot. 'development' de proposito fica de fora,
+    # senao um `vercel env pull` mandaria o dev local para o tunel em vez do
+    # localhost (no dev a env vazia = mesmo dominio, que e' o certo).
+    foreach ($nome in @('NEXT_PUBLIC_WORKER_URL', 'WORKER_URL')) {
+        # rm pode falhar legitimamente (variavel ainda nao existe): nao e' erro.
+        Vercel -Argumentos @('env', 'rm', $nome, 'production', '--yes') | Out-Null
+
+        $add = Vercel -Argumentos @('env', 'add', $nome, 'production') -Entrada $url
+        if ($add.Codigo -ne 0) { throw "vercel env add $nome falhou (exit $($add.Codigo)): $($add.Saida)" }
+        Escrever "  env $nome atualizada em production."
+    }
+
+    Escrever 'Republicando o portal (necessario: NEXT_PUBLIC_* e inlinada no build)...'
+    $deploy = Vercel -Argumentos @('--prod', '--yes')
+    Add-Content -Path $LogScript -Value $deploy.Saida -Encoding utf8
+    if ($deploy.Codigo -ne 0) { throw "vercel --prod falhou (exit $($deploy.Codigo)). Veja $LogScript" }
+
+    Set-Content -Path $ArqUrl -Value $url -Encoding ascii
+    Escrever 'Portal republicado apontando para a URL nova.'
+} finally {
+    Pop-Location
+}
+
+Escrever '=== Concluido ==='

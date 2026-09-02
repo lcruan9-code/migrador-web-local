@@ -5,11 +5,13 @@
  *
  * Migração de front SEM tocar no back: usa exatamente os mesmos endpoints e
  * campos das telas antigas (via `lib/migracaoApi`). Renderizada em `/` (padrão) e
- * em `/assistente`; a tela anterior segue intacta em `/classico`.
+ * em `/assistente`. A tela anterior continua existindo em `/classico`, mas SEM
+ * link na interface: no modo online ela nao e' oferecida ao usuario. A rota
+ * permanece porque o teste de contrato (scripts/teste-contrato-api.mjs) usa
+ * `app/classico/page.tsx` como referencia do contrato com o worker.
  */
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import type { ChangeEvent, DragEvent } from "react";
 import * as XLSX from "xlsx";
 
@@ -477,7 +479,6 @@ export default function AssistenteMigracao() {
             ? <span className="pill on">● Servidor online</span>
             : <span className="pill off">● Servidor offline</span>}
         <div className="spacer" />
-        <Link className="linkold" href="/classico">Versao anterior</Link>
       </header>
 
       <div className="wrap">

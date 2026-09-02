@@ -7,17 +7,19 @@
  * `app/api/*` e o worker Java) NÃO foi alterado — por isso nada aqui pode
  * divergir dos nomes abaixo.
  *
- * Contrato (não renomear):
- *   GET  /api/estados
- *   GET  /api/cidades?uf=XX
+ * Contrato (não renomear). O caminho é o mesmo nos dois casos; muda só a base:
+ * "leve" vai pelo proxy Next, "pesado" vai direto ao worker quando
+ * NEXT_PUBLIC_WORKER_URL está definida (ver BASE_WORKER abaixo).
+ *   GET  /api/estados                              leve
+ *   GET  /api/cidades?uf=XX                        leve
  *   GET  {workerBase}/health                       (wake-up)
- *   POST /api/chunk-aux/{uuid}/{nomeLdf}/{i}       (application/octet-stream)
- *   POST /api/chunk/{uuid}/{i}                     (application/octet-stream)
- *   POST /api/finalize/{uuid}                      (JSON)
- *   POST /api/processar                            (multipart/form-data)
- *   GET  /api/status/{jobId}
- *   GET  /api/download/{jobId}
- *   POST /api/cancel/{jobId}
+ *   POST /api/chunk-aux/{uuid}/{nomeLdf}/{i}       PESADO (application/octet-stream)
+ *   POST /api/chunk/{uuid}/{i}                     PESADO (application/octet-stream)
+ *   POST /api/finalize/{uuid}                      leve (JSON)
+ *   POST /api/processar                            PESADO (multipart/form-data)
+ *   GET  /api/status/{jobId}                       leve
+ *   GET  /api/download/{jobId}                     PESADO
+ *   POST /api/cancel/{jobId}                       leve
  */
 
 export type JobStatus =
@@ -25,6 +27,24 @@ export type JobStatus =
 
 export type Estado = { id: number; uf: string; nome: string; iduf: string };
 export type Cidade = { id: number; nome: string };
+
+/**
+ * Base das chamadas PESADAS (partes do upload e download do .sql).
+ *
+ * Na Vercel as rotas `app/api/*` rodam como função serverless, que tem teto de
+ * 4,5 MB de corpo por requisição — um chunk de 50 MB nunca passaria por ali, e o
+ * `.sql` gerado (centenas de MB) não cabe na resposta. Com
+ * `NEXT_PUBLIC_WORKER_URL` definida, essas chamadas vão DIRETO ao worker, que já
+ * responde CORS e OPTIONS (AppWorker.java). Vazia = mesmo domínio, que é o
+ * comportamento local de sempre (proxy `app/api/*`).
+ *
+ * As chamadas leves (estados, cidades, status, finalize, cancel) continuam no
+ * proxy: cabem folgado no limite e mantêm o segredo do admin fora do navegador.
+ */
+const BASE_WORKER = (process.env.NEXT_PUBLIC_WORKER_URL ?? "").replace(/\/+$/, "");
+
+/** Monta a URL de um endpoint pesado (direto no worker quando configurado). */
+export const urlPesada = (caminho: string) => `${BASE_WORKER}${caminho}`;
 
 /** Tamanho do chunk do fluxo de banco (igual ao portal atual). */
 export const CHUNK_BANCO = 50 * 1024 * 1024;
@@ -92,7 +112,7 @@ export async function acordarWorker(workerBase: string): Promise<void> {
   try { await fetch(`${workerBase}/health`, { signal: AbortSignal.timeout(10000) }); } catch { /* ok */ }
 }
 
-export const urlDownload = (jobId: string) => `/api/download/${jobId}`;
+export const urlDownload = (jobId: string) => urlPesada(`/api/download/${jobId}`);
 
 export async function buscarStatus(
   jobId: string,
@@ -192,7 +212,7 @@ export async function enviarMigracaoBanco({
         const ini = i * CHUNK_BANCO;
         const parte = ldf.slice(ini, Math.min(ini + CHUNK_BANCO, ldf.size));
         const r = await xhrUpload(
-          `/api/chunk-aux/${jobUuid}/${encodeURIComponent(ldf.name)}/${i}`,
+          urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(ldf.name)}/${i}`),
           parte,
           (loaded) => onProgresso({
             pct: Math.round(((ini + loaded) / ldf.size) * 100),
@@ -211,7 +231,7 @@ export async function enviarMigracaoBanco({
       const ini = i * CHUNK_BANCO;
       const fim = Math.min(ini + CHUNK_BANCO, arquivo.size);
       const r = await xhrUpload(
-        `/api/chunk/${jobUuid}/${i}`,
+        urlPesada(`/api/chunk/${jobUuid}/${i}`),
         arquivo.slice(ini, fim),
         (loaded) => onProgresso({
           pct: Math.round(((ini + loaded) / arquivo.size) * 100),
@@ -236,7 +256,7 @@ export async function enviarMigracaoBanco({
     // Upload único (arquivos pequenos).
     onLog(`[Portal] Enviando arquivo ${arquivo.name} (${mb(arquivo.size)} MB)... aguarde`);
     const r = await xhrUpload(
-      "/api/processar",
+      urlPesada("/api/processar"),
       montarFormData(opcoes, arquivo),
       (loaded, total) => onProgresso({
         pct: Math.round((loaded / total) * 100),
@@ -284,7 +304,7 @@ export async function enviarPlanilhas({
 
   for (let i = 0; i < partes; i++) {
     const parte = blob.slice(i * CHUNK_PLANILHA, Math.min((i + 1) * CHUNK_PLANILHA, blob.size));
-    const r = await fetch(`/api/chunk/${uuid}/${i}`, {
+    const r = await fetch(urlPesada(`/api/chunk/${uuid}/${i}`), {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: parte,

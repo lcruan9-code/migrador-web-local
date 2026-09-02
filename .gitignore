@@ -20,3 +20,8 @@ venv/
 .env.local
 nbproject/private/
 .claude/
+
+# Saida da compilacao do worker (build.bat / CI gera). Regra ANCORADA de proposito:
+# um "bin/" generico apagaria worker-java/FIREBIRD/*/bin, que sao os binarios do
+# Firebird embedded e PRECISAM continuar versionados.
+/worker-java/bin/

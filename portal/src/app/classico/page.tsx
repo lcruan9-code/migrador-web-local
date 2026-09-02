@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+// Upload de partes e download vão DIRETO ao worker quando NEXT_PUBLIC_WORKER_URL
+// está definida (a função serverless da Vercel tem teto de 4,5 MB por corpo).
+import { urlPesada } from "@/lib/migracaoApi";
 
 /* ─── Types ─────────────────────────────────────────────────── */
 type JobStatus = "idle" | "PENDENTE" | "FILA" | "PROCESSANDO" | "CONCLUIDO" | "ERRO" | "CANCELADO";
@@ -842,8 +845,10 @@ export default function Home() {
   const uploadCtrlRef = useRef<AbortController | null>(null);  // p/ abortar o envio (cancelar no upload)
   const canceladoRef  = useRef(false);                          // marca cancelamento manual (não tratar como erro)
 
-  /* — worker wake-up URL (usado apenas no ping inicial, resto vai por proxy /api/*) — */
-  const [workerBase, setWorkerBase] = useState("http://localhost:8080");
+  /* — worker wake-up URL (ping inicial); chamadas leves seguem no proxy /api/* — */
+  const [workerBase, setWorkerBase] = useState(
+    process.env.NEXT_PUBLIC_WORKER_URL || "http://localhost:8080",
+  );
   useEffect(() => {
     if (!process.env.NEXT_PUBLIC_WORKER_URL) {
       setWorkerBase(`http://${window.location.hostname}:8080`);
@@ -915,7 +920,7 @@ export default function Home() {
           aguardando: data.aguardando ?? 0,
         });
         if (data.logs?.length > 0) setLogs(data.logs);
-        if (data.status === "CONCLUIDO") setDownloadUrl(`/api/download/${jobId}`);
+        if (data.status === "CONCLUIDO") setDownloadUrl(urlPesada(`/api/download/${jobId}`));
       } catch { /* worker inicializando */ }
     }, 2000);
     return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
@@ -1025,7 +1030,7 @@ export default function Home() {
             const end   = Math.min(start + CHUNK_SIZE, fileLdf.size);
             const part  = fileLdf.slice(start, end);
             const auxRes = await xhrUpload(
-              `/api/chunk-aux/${jobUuid}/${encodeURIComponent(fileLdf.name)}/${i}`, part,
+              urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(fileLdf.name)}/${i}`), part,
               (loaded) => {
                 const enviado = start + loaded;
                 setUploadPct(Math.round((enviado / fileLdf.size) * 100));
@@ -1050,7 +1055,7 @@ export default function Home() {
             `[Portal] Enviando parte ${i + 1}/${totalChunks} (${chunkMB} MB)...`,
           ]);
           const chunkRes = await xhrUpload(
-            `/api/chunk/${jobUuid}/${i}`, chunk,
+            urlPesada(`/api/chunk/${jobUuid}/${i}`), chunk,
             (loaded) => {
               const enviado = start + loaded;                    // bytes acumulados
               setUploadPct(Math.round((enviado / file.size) * 100));
@@ -1090,7 +1095,7 @@ export default function Home() {
         formData.append("gerarLcWeb", extras.gerarLcWeb ? "true" : "false");
 
         const res = await xhrUpload(
-          `/api/processar`, formData,
+          urlPesada(`/api/processar`), formData,
           (loaded, total) => {
             setUploadPct(Math.round((loaded / total) * 100));
             setUploadInfo(`${(loaded / 1048576).toFixed(0)} / ${totalMB} MB`);
