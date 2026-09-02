@@ -196,15 +196,21 @@ public class ProdutoStep extends StepBase {
 
                 if (proestmax > 1000000.0) proestmax = 0.0;
                 if (proprccst > 1000000.0) proprccst = 0.0;
-                String nomeExibir = (prodesrdz != null && !prodesrdz.trim().isEmpty())
-                                    ? prodesrdz.trim() : prodes.trim();
+                // PRODES = descricao completa -> vai para `nome`
+                // PRODESRDZ = descricao reduzida -> vai para `descricao`
+                // Estava invertido: o `nome` recebia a reduzida e a `descricao` a
+                // completa, ao contrario da convencao dos demais sistemas (ex.:
+                // AcmilProdutoStep, onde `descricao` recebe DESCRICAORESUMIDA).
+                // A queda para a completa continua, para a reduzida nunca ir vazia.
+                String descricaoReduzida = (prodesrdz != null && !prodesrdz.trim().isEmpty())
+                                           ? prodesrdz.trim() : prodes.trim();
 
                 try {
                     pst.setString(1, propesvar);  pst.setString(2, propesvar);
                     pst.setTimestamp(3, prodatcad != null ? prodatcad : new Timestamp(System.currentTimeMillis()));
                     pst.setDouble(4, proestmin);  pst.setDouble(5, proestmax);
-                    pst.setString(6, codigo);     pst.setString(7, nomeExibir);
-                    pst.setString(8, prodes.trim()); pst.setDouble(9, proprcvda);
+                    pst.setString(6, codigo);     pst.setString(7, prodes.trim());
+                    pst.setString(8, descricaoReduzida); pst.setDouble(9, proprcvda);
                     pst.setDouble(10, proprccst); pst.setDouble(11, prcvda2);
                     pst.setDouble(12, qtdmin2);   pst.setDouble(13, prcvda3);
                     pst.setDouble(14, qtdmin3);
