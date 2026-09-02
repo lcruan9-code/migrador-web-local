@@ -271,13 +271,45 @@ try {
         $hook = (Get-Content $ArqHook -Raw).Trim()
         Escrever 'Republicando pelo Deploy Hook (build a partir do main)...'
         $resp = Invoke-RestMethod -Uri $hook -Method Post -TimeoutSec 60
-        $idDep = $resp.job.id
-        Escrever "  disparado (job $idDep). A Vercel constroi em segundo plano."
+        Escrever "  disparado (job $($resp.job.id)). A Vercel constroi em segundo plano."
     } else {
-        Escrever 'AVISO: deploy/deploy-hook.txt nao existe - usando o CLI (envia arquivos LOCAIS).'
-        $deploy = Vercel -Argumentos @('--prod', '--yes')
-        Add-Content -Path $LogScript -Value $deploy.Saida -Encoding utf8
-        if ($deploy.Codigo -ne 0) { throw "vercel --prod falhou (exit $($deploy.Codigo)). Veja $LogScript" }
+        # Sem hook, criamos o deployment pela API pedindo build DO GIT (ref main).
+        #
+        # Por que nao `vercel --prod`: o projeto tem Root Directory = "portal"
+        # (obrigatorio para o deploy por git achar o package.json), e o CLI roda
+        # de dentro de portal/ e SOMA o root -> tenta "portal\portal" e falha.
+        # As duas configuracoes sao incompativeis. Alem disso o CLI empacotaria
+        # arquivos LOCAIS, incoerente com git sendo a fonte da verdade.
+        Escrever 'Republicando pela API da Vercel (build a partir do main)...'
+
+        $proj = Get-Content (Join-Path $PastaPortal '.vercel\project.json') -Raw | ConvertFrom-Json
+        $auth = Get-Content (Join-Path $env:APPDATA 'xdg.data\com.vercel.cli\auth.json') -Raw | ConvertFrom-Json
+        $h = @{ Authorization = "Bearer $($auth.token)"; 'Content-Type' = 'application/json' }
+        $qs = "teamId=$($proj.orgId)"
+
+        $info = Invoke-RestMethod -Uri "https://api.vercel.com/v9/projects/$($proj.projectId)?$qs" -Headers $h -TimeoutSec 60
+        if (-not $info.link.repoId) { throw 'O projeto da Vercel nao esta ligado a um repositorio git.' }
+
+        $corpo = @{
+            name      = $proj.projectName
+            target    = 'production'
+            gitSource = @{ type = 'github'; repoId = $info.link.repoId; ref = 'main' }
+        } | ConvertTo-Json -Depth 5
+
+        $dep = Invoke-RestMethod -Uri "https://api.vercel.com/v13/deployments?$qs" -Headers $h `
+               -Method Post -Body $corpo -TimeoutSec 120
+        Escrever "  deployment $($dep.id) criado ($($dep.url))."
+
+        # Espera ficar READY: publicar e ir embora esconderia um build quebrado.
+        $estado = $dep.readyState
+        foreach ($i in 1..60) {
+            Start-Sleep -Seconds 10
+            $d = Invoke-RestMethod -Uri "https://api.vercel.com/v13/deployments/$($dep.id)?$qs" -Headers $h -TimeoutSec 60
+            $estado = $d.readyState
+            if ($estado -in @('READY', 'ERROR', 'CANCELED')) { break }
+        }
+        if ($estado -ne 'READY') { throw "Deployment terminou como $estado (esperado READY)." }
+        Escrever '  deployment READY.'
     }
 
     Set-Content -Path $ArqUrl -Value $url -Encoding ascii
