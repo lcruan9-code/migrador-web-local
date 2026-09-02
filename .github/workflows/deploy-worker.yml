@@ -27,7 +27,10 @@ concurrency:
 
 jobs:
   build-e-publicar:
-    runs-on: [self-hosted, windows, migrador]
+    # Sem label de SO de proposito. O runner se auto-rotula "Windows" com W
+    # MAIUSCULO, e pedir "windows" minusculo deixou um job preso em queued com o
+    # runner online e ocioso do lado. "migrador" ja identifica esta maquina.
+    runs-on: [self-hosted, migrador]
     timeout-minutes: 30
 
     steps:

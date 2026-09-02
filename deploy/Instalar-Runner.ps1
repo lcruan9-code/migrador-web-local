@@ -109,7 +109,7 @@ try {
     } else {
         Write-Output 'Registrando no repositorio...'
         # As labels TEM que bater com o runs-on do workflow:
-        #   runs-on: [self-hosted, windows, migrador]
+        #   runs-on: [self-hosted, migrador]
         # SEM --runasservice de proposito (ver cabecalho).
         & .\config.cmd --unattended --replace `
             --url $Repo --token $Token `
