@@ -125,6 +125,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("smallstart".equalsIgnoreCase(sistema)) {
+            // SMALL START — Firebird. ESTOQUE (produto + cadastros de apoio), CLIFOR (cliente E
+            // fornecedor na mesma tabela, separados por citação em ESTOQUE.FORNECEDOR), CODEBAR,
+            // RECEBER e PAGAR (só títulos em aberto). Sistema ISOLADO em pacote próprio
+            // br.com.lcsistemas.syspdv.smallstart, mapeamentos conforme "2 - SCRIPT.txt".
+            // GERADO A PARTIR DO SCRIPT, ainda sem banco de cliente: a tarja no portal segue
+            // "Mapeado" até uma execução real confirmar.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.smallstart.MigracaoSmallstart(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("resulth".equalsIgnoreCase(sistema)) {
             // RESULTH / RESULT BUSINESS — Firebird 2.5 (ODS 11.2, dialeto 1). GRUPROD/SUBGRUP/CLASFISC/
             // CADFABR/PRODUTO/PRODUTODETALHE/COMPPROD/FORNECE/CIDADES/CLIENTE/DOCUREC/DOCUPAG.
