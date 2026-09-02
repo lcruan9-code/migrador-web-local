@@ -16,11 +16,12 @@ import * as XLSX from "xlsx";
 import "./assistente.css";
 
 import {
-  SISTEMAS, SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
+  SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
   SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, aceitaMultiplos, accitaExtensoes,
   autoMapearColunas, tabelasDosGrupos, ESTADOS_DEFAULT,
   SISTEMAS_POR_PAGINA, sistemasDoGrupo, paginasDoGrupo, nomesResumidos,
-  type AbaExcel,
+  SISTEMAS_UI, buscarSistemas, sistemaUI,
+  type AbaExcel, type SistemaUI,
 } from "@/lib/catalogoSistemas";
 import {
   buscarCidades, buscarEstados, buscarStatus, cancelarJob,
@@ -53,6 +54,8 @@ export default function AssistenteMigracao() {
   const [sistema, setSistema] = useState<string>("");
   /** Página atual do carrossel de cada categoria de sistema (chave = grupo). */
   const [paginaGrupo, setPaginaGrupo] = useState<Record<string, number>>({});
+  /** Busca por nome do sistema — indispensável com o catálogo completo. */
+  const [buscaSistema, setBuscaSistema] = useState("");
   const [uf, setUf] = useState("");
   const [cidade, setCidade] = useState("");
   const [regime, setRegime] = useState("SIMPLES");
@@ -219,6 +222,26 @@ export default function AssistenteMigracao() {
       setPlanilhas({ produto: null, cliente: null, receber: null });
     }
   };
+
+  /* ── Cartão de sistema + tarja de situação ──
+     "Ok" = o worker migra hoje · "Mapeado" = existe script manual completo ·
+     "Incompleto" = script parcial ou inexistente (precisa mapear). */
+  const TARJA: Record<string, string> = { ok: "Ok", mapeado: "Mapeado", incompleto: "Incompleto" };
+
+  const cartaoSistema = (s: SistemaUI) => (
+    <button key={s.value} type="button"
+      className={`sys ${sistema === s.value ? "sel" : ""}`}
+      title={s.status === "ok" ? "Migração automática disponível"
+        : s.faltando && s.faltando.length > 0
+          ? `Falta mapear: ${s.faltando.join(", ")}`
+          : "Script manual completo — ainda não implementado no migrador"}
+      onClick={() => selecionarSistema(s.value)}>
+      <span className="badge" style={{ background: GRUPO_INFO[s.grupo]?.cor }}>{s.sigla}</span>
+      <span className="info"><b>{s.label}</b><span>{s.arquivo}</span></span>
+      <span className={`tarja tarja-${s.status}`}>{TARJA[s.status]}</span>
+      <span className="check">✓</span>
+    </button>
+  );
 
   /** Navega o carrossel de uma categoria (a transição do CSS faz o slide). */
   const irParaPaginaGrupo = (grupo: string, destino: number, total: number) => {
@@ -427,7 +450,8 @@ export default function AssistenteMigracao() {
     setCnpj(fmt);
   };
 
-  const sistemaSel = SISTEMAS.find((s) => s.value === sistema);
+  const sistemaSel = sistemaUI(sistema);
+  const resultadosBusca = buscaSistema.trim().length >= 2 ? buscarSistemas(buscaSistema) : null;
   const pctExibido = jobId ? Math.round((progresso / Math.max(1, totalSteps)) * 100) : uploadPct;
 
   /* ── Render ──────────────────────────────────────────────────────────────── */
@@ -493,80 +517,122 @@ export default function AssistenteMigracao() {
                   <div className="num">1</div>
                   <div><h2>Sistema de origem</h2><p>De qual sistema os dados serão migrados?</p></div>
                 </div>
-                <div ref={carrosseisRef}>
-                  {SISTEMAS_GRUPOS.map((g) => {
-                    const lista = sistemasDoGrupo(g.key);
-                    const total = paginasDoGrupo(lista.length);
-                    const pg = Math.min(paginaGrupo[g.key] ?? 0, total - 1);
-                    const varias = total > 1;
-                    const proxima = lista.slice((pg + 1) * SISTEMAS_POR_PAGINA, (pg + 2) * SISTEMAS_POR_PAGINA);
-                    const anterior = lista.slice((pg - 1) * SISTEMAS_POR_PAGINA, pg * SISTEMAS_POR_PAGINA);
-                    return (
-                      <div key={g.key}>
-                        <div className="grp-head">
-                          <div className="group-title">
-                            <span className="grp-dot" style={{ background: g.cor }} />{g.titulo}
-                          </div>
-                          <span className="grp-count">
-                            {lista.length} {lista.length === 1 ? "sistema" : "sistemas"}
-                            {varias && ` · página ${pg + 1}/${total}`}
-                          </span>
-                        </div>
 
-                        <div className={`carousel ${pg < total - 1 ? "tem-proxima" : ""}`} data-pg={pg}>
-                          {varias && (
-                            <>
-                              <button type="button" className="cnav prev" disabled={pg === 0}
-                                aria-label="Sistemas anteriores" title="Anteriores"
-                                onClick={() => irParaPaginaGrupo(g.key, pg - 1, total)}>‹</button>
-                              <button type="button" className="cnav next" disabled={pg >= total - 1}
-                                aria-label="Mais sistemas" title="Mais sistemas"
-                                onClick={() => irParaPaginaGrupo(g.key, pg + 1, total)}>›</button>
-                            </>
-                          )}
-                          <div className="cviewport">
-                            <div className="ctrack" style={{ transform: `translateX(-${pg * 100}%)` }}>
-                              {Array.from({ length: total }, (_, i) => (
-                                <div className="cpage" key={i}>
-                                  <div className="sys-grid">
-                                    {lista.slice(i * SISTEMAS_POR_PAGINA, (i + 1) * SISTEMAS_POR_PAGINA).map((s) => (
-                                      <button key={s.value} type="button"
-                                        className={`sys ${sistema === s.value ? "sel" : ""}`}
-                                        onClick={() => selecionarSistema(s.value)}>
-                                        <span className="badge" style={{ background: GRUPO_INFO[s.grupo]?.cor }}>{s.sigla}</span>
-                                        <span className="info"><b>{s.label}</b><span>{s.arquivo}</span></span>
-                                        <span className="check">✓</span>
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        {varias && (
-                          <div className="cfoot">
-                            <div className="cdots">
-                              {Array.from({ length: total }, (_, i) => (
-                                <button key={i} type="button" className={`cdot ${i === pg ? "on" : ""}`}
-                                  aria-label={`Página ${i + 1}`} title={`Página ${i + 1}`}
-                                  onClick={() => irParaPaginaGrupo(g.key, i, total)} />
-                              ))}
-                            </div>
-                            {/* Diz em texto QUAIS sistemas estão na outra página. */}
-                            <button type="button" className="cmais"
-                              onClick={() => irParaPaginaGrupo(g.key, pg < total - 1 ? pg + 1 : pg - 1, total)}>
-                              {pg < total - 1
-                                ? <>Mais {proxima.length} nesta categoria: <b>{nomesResumidos(proxima)} →</b></>
-                                : <b>← {nomesResumidos(anterior)}</b>}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                {/* Busca — com o catálogo completo (centenas de sistemas) é o caminho mais curto */}
+                <div className="busca-sys">
+                  <span className="bic">🔎</span>
+                  <input className="control" value={buscaSistema} placeholder="Buscar o sistema pelo nome…"
+                    onChange={(e) => setBuscaSistema(e.target.value)} />
+                  {buscaSistema && (
+                    <button type="button" className="blimpar" title="Limpar busca"
+                      onClick={() => setBuscaSistema("")}>✕</button>
+                  )}
+                  <span className="btot">{SISTEMAS_UI.length} sistemas</span>
                 </div>
+
+                {resultadosBusca !== null ? (
+                  <div className="res-busca">
+                    <div className="res-head">
+                      {resultadosBusca.length === 0
+                        ? <>Nenhum sistema encontrado para <b>{buscaSistema}</b>. Fale com o setor de migração — pode ser um sistema novo.</>
+                        : <>{resultadosBusca.length} resultado(s) para <b>{buscaSistema}</b></>}
+                    </div>
+                    {resultadosBusca.length > 0 && (
+                      <div className="sys-grid">{resultadosBusca.map(cartaoSistema)}</div>
+                    )}
+                  </div>
+                ) : (
+                  <div ref={carrosseisRef}>
+                    {SISTEMAS_GRUPOS.map((g) => {
+                      const lista = sistemasDoGrupo(g.key);
+                      if (lista.length === 0) return null;
+                      const total = paginasDoGrupo(lista.length);
+                      const pg = Math.min(paginaGrupo[g.key] ?? 0, total - 1);
+                      const varias = total > 1;
+                      const proxima = lista.slice((pg + 1) * SISTEMAS_POR_PAGINA, (pg + 2) * SISTEMAS_POR_PAGINA);
+                      const anterior = lista.slice((pg - 1) * SISTEMAS_POR_PAGINA, pg * SISTEMAS_POR_PAGINA);
+                      return (
+                        <div key={g.key}>
+                          <div className="grp-head">
+                            <div className="group-title">
+                              <span className="grp-dot" style={{ background: g.cor }} />{g.titulo}
+                            </div>
+                            <span className="grp-count">
+                              {lista.length} {lista.length === 1 ? "sistema" : "sistemas"}
+                              {varias && ` · página ${pg + 1}/${total}`}
+                            </span>
+                          </div>
+
+                          <div className={`carousel ${pg < total - 1 ? "tem-proxima" : ""}`} data-pg={pg}>
+                            {varias && (
+                              <>
+                                <button type="button" className="cnav prev" disabled={pg === 0}
+                                  aria-label="Sistemas anteriores" title="Anteriores"
+                                  onClick={() => irParaPaginaGrupo(g.key, pg - 1, total)}>‹</button>
+                                <button type="button" className="cnav next" disabled={pg >= total - 1}
+                                  aria-label="Mais sistemas" title="Mais sistemas"
+                                  onClick={() => irParaPaginaGrupo(g.key, pg + 1, total)}>›</button>
+                              </>
+                            )}
+                            <div className="cviewport">
+                              <div className="ctrack" style={{ transform: `translateX(-${pg * 100}%)` }}>
+                                {Array.from({ length: total }, (_, i) => (
+                                  <div className="cpage" key={i}>
+                                    <div className="sys-grid">
+                                      {lista.slice(i * SISTEMAS_POR_PAGINA, (i + 1) * SISTEMAS_POR_PAGINA).map(cartaoSistema)}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          {varias && (
+                            <div className="cfoot">
+                              {/* com muitas páginas as bolinhas viram ruído — o contador e o texto informam */}
+                              <div className="cdots">
+                                {total <= 10 && Array.from({ length: total }, (_, i) => (
+                                  <button key={i} type="button" className={`cdot ${i === pg ? "on" : ""}`}
+                                    aria-label={`Página ${i + 1}`} title={`Página ${i + 1}`}
+                                    onClick={() => irParaPaginaGrupo(g.key, i, total)} />
+                                ))}
+                              </div>
+                              {/* Diz em texto QUAIS sistemas estão na outra página. */}
+                              <button type="button" className="cmais"
+                                onClick={() => irParaPaginaGrupo(g.key, pg < total - 1 ? pg + 1 : pg - 1, total)}>
+                                {pg < total - 1
+                                  ? <>Mais {proxima.length} nesta categoria: <b>{nomesResumidos(proxima)} →</b></>
+                                  : <b>← {nomesResumidos(anterior)}</b>}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Aviso quando o sistema escolhido ainda não tem mapeamento automático */}
+                {sistemaSel && sistemaSel.status !== "ok" && (
+                  <div className={`aviso-mapa ${sistemaSel.temScript ? "" : "sem-script"}`}>
+                    <b>{sistemaSel.status === "mapeado" ? "Mapeado" : "Incompleto"} — {sistemaSel.label} ainda não está no migrador automático.</b>
+                    {sistemaSel.temScript
+                      ? <span>
+                          O setor de migração faz este sistema por <b>script manual</b>
+                          {sistemaSel.faltando && sistemaSel.faltando.length > 0
+                            ? <> e o script ainda não cobre: <b>{sistemaSel.faltando.join(", ")}</b>.</>
+                            : <> cobrindo todos os grupos de dados.</>}
+                          {" "}Se você seguir, a migração pode voltar com erro — acione o setor para o mapeamento.
+                        </span>
+                      : <span>
+                          Não há script pronto para este sistema — <b>entre em contato com o setor de migração</b>
+                          {" "}para mapear a origem antes de enviar o arquivo.
+                        </span>}
+                    {(sistemaSel.migracoes ?? 0) > 0 && (
+                      <span className="hist">Histórico: {sistemaSel.migracoes} migração(ões) já entregue(s) manualmente.</span>
+                    )}
+                  </div>
+                )}
               </section>
             )}
 

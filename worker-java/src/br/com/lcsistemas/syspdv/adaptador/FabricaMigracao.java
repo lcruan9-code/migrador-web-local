@@ -322,6 +322,21 @@ public final class FabricaMigracao {
         }
 
         // Fallback: SYSPDV e demais sistemas Firebird
+        // ── Guarda de integridade ────────────────────────────────────────────
+        // Chegar aqui significa que nenhum roteamento por sistema casou. O único
+        // sistema que legitimamente usa o adaptador padrão abaixo é o SYSPDV.
+        // Qualquer outro nome vem do CATÁLOGO do portal (sistemas conhecidos por
+        // script manual, ainda sem mapeamento em Java): falhar agora, com recado
+        // claro, é melhor que rodar os steps do Syspdv num banco de outro
+        // sistema — isso geraria dado errado com cara de migração bem-sucedida.
+        String sis = (sistema == null) ? "" : sistema.trim();
+        if (!sis.isEmpty() && !"syspdv".equalsIgnoreCase(sis)) {
+            throw new IllegalStateException(
+                "Sistema \"" + sis + "\" está no catálogo do portal, mas ainda NÃO tem mapeamento "
+                + "no migrador automático. A migração desse sistema é feita por script manual — "
+                + "acione o setor de migração para mapear a origem.");
+        }
+
         switch (versao) {
             case FB25:
             case FB30:

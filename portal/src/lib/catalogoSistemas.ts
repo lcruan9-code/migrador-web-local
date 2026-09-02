@@ -12,6 +12,14 @@
  * worker Java — nunca renomear.
  */
 
+import {
+  SISTEMAS_CATALOGADOS,
+  type SistemaCatalogado,
+  type StatusSistema,
+} from "./sistemasCatalogados";
+
+export type { SistemaCatalogado, StatusSistema };
+
 export type Sistema = {
   value: string;
   grupo: string;
@@ -61,15 +69,56 @@ export const SISTEMAS: Sistema[] = [
 ];
 
 export const SISTEMAS_GRUPOS = [
-  { key: "firebird",  titulo: "Firebird",   emoji: "🔥", cor: "#f0803c" },
-  { key: "postgres",  titulo: "PostgreSQL", emoji: "🐘", cor: "#4a90d9" },
-  { key: "sqlserver", titulo: "SQL Server", emoji: "🟥", cor: "#e0574c" },
-  { key: "mysql",     titulo: "MySQL",      emoji: "🐬", cor: "#12a5b8" },
-  { key: "excel",     titulo: "Planilha (sem banco de origem)", emoji: "📄", cor: "#1fa971" },
+  { key: "firebird",   titulo: "Firebird",   emoji: "🔥", cor: "#f0803c" },
+  { key: "postgres",   titulo: "PostgreSQL", emoji: "🐘", cor: "#4a90d9" },
+  { key: "sqlserver",  titulo: "SQL Server", emoji: "🟥", cor: "#e0574c" },
+  { key: "mysql",      titulo: "MySQL",      emoji: "🐬", cor: "#12a5b8" },
+  { key: "excel",      titulo: "Planilha (sem banco de origem)", emoji: "📄", cor: "#1fa971" },
+  // grupos que só existem no catálogo de sistemas ainda não mapeados
+  { key: "access",     titulo: "Access",     emoji: "🗄️", cor: "#b05ec2" },
+  { key: "dbf",        titulo: "DBF / Clipper", emoji: "🧱", cor: "#8a8f9c" },
+  { key: "outros",     titulo: "Outros bancos (Paradox, SQLite, Oracle, Mongo)", emoji: "🧩", cor: "#6b7180" },
+  { key: "indefinido", titulo: "Origem a confirmar", emoji: "❔", cor: "#9aa0ad" },
 ] as const;
 
 export const GRUPO_INFO: Record<string, { titulo: string; emoji: string; cor: string }> =
   Object.fromEntries(SISTEMAS_GRUPOS.map((g) => [g.key, { titulo: g.titulo, emoji: g.emoji, cor: g.cor }]));
+
+/* ─── Lista exibida no seletor ──────────────────────────────────────────────
+   SISTEMAS = contrato com o worker (migração automática, tarja "Ok").
+   SISTEMAS_CATALOGADOS = conhecidos pelo setor via script manual, ainda sem
+   mapeamento em Java (tarja "Mapeado" ou "Incompleto"). O seletor mostra os
+   dois juntos, na mesma organização por banco de origem, para o cliente achar
+   o nome do sistema dele. Quando um catalogado é implementado, ele migra para
+   SISTEMAS e a tarja sobe para "Ok" sozinha.                                */
+
+export type SistemaUI = {
+  value: string;
+  grupo: string;
+  label: string;
+  arquivo: string;
+  sigla: string;
+  status: StatusSistema;
+  cobertura?: string[];
+  faltando?: string[];
+  migracoes?: number;
+  temScript?: boolean;
+};
+
+export const SISTEMAS_UI: SistemaUI[] = [
+  ...SISTEMAS.map((s) => ({ ...s, status: "ok" as const })),
+  ...SISTEMAS_CATALOGADOS,
+];
+
+const SISTEMA_POR_VALUE: Record<string, SistemaUI> =
+  Object.fromEntries(SISTEMAS_UI.map((s) => [s.value, s]));
+
+/** Dados de exibição de um sistema (implementado ou catalogado). */
+export const sistemaUI = (value: string): SistemaUI | undefined => SISTEMA_POR_VALUE[value];
+
+/** true = o worker migra este sistema hoje (está no contrato). */
+export const estaImplementado = (value: string): boolean =>
+  SISTEMA_POR_VALUE[value]?.status === "ok";
 
 /* ─── Carrossel do seletor de sistemas ─────────────────────────────────────
    Cada categoria mostra no máximo `SISTEMAS_POR_PAGINA` cartões por página; o
@@ -79,9 +128,22 @@ export const GRUPO_INFO: Record<string, { titulo: string; emoji: string; cor: st
 export const SISTEMAS_POR_PAGINA = 12;
 
 /** Sistemas de um grupo em ordem alfabética — também define a quebra de páginas. */
-export function sistemasDoGrupo(grupo: string): Sistema[] {
-  return SISTEMAS.filter((s) => s.grupo === grupo)
+export function sistemasDoGrupo(grupo: string): SistemaUI[] {
+  return SISTEMAS_UI.filter((s) => s.grupo === grupo)
     .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+}
+
+/** Busca por nome (sem acento/caixa) em todos os sistemas — implementados primeiro. */
+export function buscarSistemas(termo: string, limite = 36): SistemaUI[] {
+  const alvo = normalizarTexto(termo);
+  if (alvo.length < 2) return [];
+  const ordem: Record<StatusSistema, number> = { ok: 0, mapeado: 1, incompleto: 2 };
+  return SISTEMAS_UI
+    .filter((s) => normalizarTexto(s.label).includes(alvo) || s.value.includes(alvo.replace(/ /g, "")))
+    .sort((a, b) => ordem[a.status] - ordem[b.status]
+      || (b.migracoes ?? 0) - (a.migracoes ?? 0)
+      || a.label.localeCompare(b.label, "pt-BR"))
+    .slice(0, limite);
 }
 
 /** Total de páginas de uma lista de sistemas (nunca menor que 1). */
@@ -105,17 +167,35 @@ export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hipe
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket"]);
 
+/** Extensões por grupo — usado só para os sistemas catalogados (sem contrato). */
+const EXTENSOES_POR_GRUPO: Record<string, string> = {
+  firebird:  ".fdb,.fbk,.gbk",
+  postgres:  ".backup,.dump,.sql",
+  sqlserver: ".bak,.mdf,.ldf",
+  mysql:     ".sql,.zip",
+  excel:     ".xlsx,.xls,.csv",
+  access:    ".mdb,.accdb",
+  dbf:       ".dbf,.zip,.rar",
+};
+
 /** Extensões aceitas no input de arquivo, por sistema. */
 export function accitaExtensoes(sistema: string): string {
+  // Sistemas implementados: comportamento idêntico ao de sempre (contrato).
   if (SISTEMAS_SQLSERVER.has(sistema)) return ".bak,.mdf,.ldf";
   if (SISTEMAS_POSTGRES.has(sistema))  return ".backup,.dump,.sql";
   if (SISTEMAS_MYSQLDUMP.has(sistema)) return ".sql";
   if (SISTEMAS_MYSQL.has(sistema))     return ".zip";
+  // Catalogado: o grupo do catálogo diz o tipo de arquivo esperado.
+  const cat = SISTEMA_POR_VALUE[sistema];
+  if (cat && cat.status !== "ok") return EXTENSOES_POR_GRUPO[cat.grupo] ?? "";
   return ".fdb,.fbk";
 }
 
 /** SQL Server aceita par .MDF + .LDF (upload de 2 arquivos). */
-export const aceitaMultiplos = (sistema: string) => SISTEMAS_SQLSERVER.has(sistema);
+export const aceitaMultiplos = (sistema: string) =>
+  SISTEMAS_SQLSERVER.has(sistema)
+  || (SISTEMA_POR_VALUE[sistema]?.status !== "ok"
+      && SISTEMA_POR_VALUE[sistema]?.grupo === "sqlserver");
 
 /* Grupos de tabelas indisponíveis por sistema (origem não tem o dado). */
 export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
@@ -298,12 +378,15 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
   },
 };
 
-/** Normaliza cabeçalho (sem acento/caixa/pontuação) para casar sinônimos. */
-export function normalizarCabecalho(s: string): string {
+/** Normaliza texto (sem acento/caixa/pontuação) — usado na busca e no auto-mapeamento. */
+export function normalizarTexto(s: string): string {
   return s
     .normalize("NFD").replace(new RegExp("[\u0300-\u036f]", "g"), "")
     .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 }
+
+/** Mesmo normalizador, nome histórico usado pelo auto-mapeamento do Excel. */
+export const normalizarCabecalho = normalizarTexto;
 
 /**
  * Auto-mapeia colunas da planilha → campos do LC.
@@ -312,14 +395,14 @@ export function normalizarCabecalho(s: string): string {
 export function autoMapearColunas(cabecalhos: string[], aba: AbaExcel): Record<string, string> {
   const campos = ABAS_EXCEL.find((a) => a.key === aba)!.campos;
   const syn = SINONIMOS_EXCEL[aba];
-  const heads = cabecalhos.map((h) => ({ raw: h, norm: normalizarCabecalho(h) }));
+  const heads = cabecalhos.map((h) => ({ raw: h, norm: normalizarTexto(h) }));
   const usados = new Set<string>();
   const mapa: Record<string, string> = {};
 
   for (const passo of ["exato", "contem"] as const) {
     for (const campo of campos) {
       if (mapa[campo.key]) continue;
-      const alvos = (syn[campo.key] ?? [campo.key]).map(normalizarCabecalho);
+      const alvos = (syn[campo.key] ?? [campo.key]).map(normalizarTexto);
       const achado = heads.find(
         (h) => !usados.has(h.raw) &&
           (passo === "exato" ? alvos.includes(h.norm) : alvos.some((a) => h.norm.includes(a))),

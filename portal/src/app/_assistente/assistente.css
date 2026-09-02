@@ -25,6 +25,10 @@
   --green: #1fa971;
   --green-100: #e4f6ee;
   --red: #e0574c;
+  --blue: #2f6fd0;
+  --blue-100: #e8f0fb;
+  --amber: #b7791f;
+  --amber-100: #fdf3dc;
   --shadow: 0 1px 2px rgba(20, 24, 40, 0.05), 0 8px 24px rgba(20, 24, 40, 0.06);
   --radius: 14px;
   --radius-sm: 10px;
@@ -139,6 +143,32 @@
 .lcw .sys .info span { font-size: 11px; color: var(--muted); }
 .lcw .sys .check { margin-left: auto; color: var(--lc-purple); opacity: 0; font-weight: 800; }
 .lcw .sys.sel .check { opacity: 1; }
+
+/* ─── Tarja de situação do sistema ──────────────────────────────────────────
+   Texto no canto do cartão, como combinado: "Ok" (implementado no worker),
+   "Mapeado" (script manual completo) e "Incompleto" (precisa mapear).       */
+.lcw .sys { position: relative; }
+.lcw .sys .info span { padding-right: 64px; }   /* espaço da tarja, só na 2ª linha */
+.lcw .tarja { position: absolute; right: 12px; bottom: 8px; font-size: 11px; font-weight: 700; letter-spacing: .2px; }
+.lcw .tarja-ok { color: var(--green); }
+.lcw .tarja-mapeado { color: var(--blue); }
+.lcw .tarja-incompleto { color: var(--red); }
+
+/* ─── Busca de sistema ─── */
+.lcw .busca-sys { position: relative; display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.lcw .busca-sys .bic { position: absolute; left: 12px; font-size: 13px; opacity: .6; pointer-events: none; }
+.lcw .busca-sys .control { padding-left: 34px; padding-right: 34px; }
+.lcw .busca-sys .blimpar { position: absolute; left: calc(100% - 132px); width: 22px; height: 22px; border: none; border-radius: 50%; background: var(--border); color: var(--muted); font-size: 11px; }
+.lcw .busca-sys .blimpar:hover { background: var(--border-strong); color: var(--text); }
+.lcw .busca-sys .btot { flex: none; width: 108px; text-align: right; font-size: 11.5px; color: var(--faint); }
+.lcw .res-busca { margin-bottom: 6px; }
+.lcw .res-head { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+
+/* ─── Aviso de sistema sem mapeamento automático ─── */
+.lcw .aviso-mapa { display: flex; flex-direction: column; gap: 4px; margin-top: 18px; padding: 12px 14px;
+  border-radius: var(--radius-sm); background: var(--blue-100); border: 1px solid #bcd4f2; color: #234b86; font-size: 12.5px; }
+.lcw .aviso-mapa.sem-script { background: #fdecea; border-color: #f3b5ae; color: #a3352a; }
+.lcw .aviso-mapa .hist { color: inherit; opacity: .75; font-size: 11.5px; }
 
 /* ─── Carrossel do seletor de sistema ───────────────────────────────────────
    Cada categoria vira uma moldura com no máximo 12 cartões por página. Quatro
