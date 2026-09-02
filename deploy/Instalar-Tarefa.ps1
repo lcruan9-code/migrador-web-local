@@ -14,16 +14,19 @@
 #    powershell -ExecutionPolicy Bypass -File deploy\Instalar-Tarefa.ps1
 #    ... -Remover     desinstala a tarefa
 # =============================================================================
-param([switch]$Remover)
+param([switch]$Remover, [string]$Producao = 'C:\migrador-worker')
 
 $ErrorActionPreference = 'Stop'
 
-$NomeTarefa = 'Migrador Web - Publicar'
-$Script     = Join-Path $PSScriptRoot 'Publicar-Producao.ps1'
+$NomeTarefa  = 'Migrador Web - Publicar'
+$NomeWorker  = 'Migrador Web - Worker'
+$Script      = Join-Path $PSScriptRoot 'Publicar-Producao.ps1'
 
 if ($Remover) {
-    Unregister-ScheduledTask -TaskName $NomeTarefa -Confirm:$false -ErrorAction SilentlyContinue
-    Write-Output "Tarefa '$NomeTarefa' removida."
+    foreach ($t in @($NomeTarefa, $NomeWorker)) {
+        Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue
+        Write-Output "Tarefa '$t' removida."
+    }
     exit 0
 }
 
@@ -48,6 +51,29 @@ Register-ScheduledTask -TaskName $NomeTarefa -Action $acao -Trigger $gatilho `
     -Settings $config -Description 'Sobe worker + tunel Cloudflare e reaponta o portal da Vercel.' `
     -Force | Out-Null
 
+# --- Tarefa que SOBE O WORKER (sem gatilho: disparada sob demanda) ------------
+#
+# Por que existir: o workflow do runner precisa reiniciar o worker, mas o runner
+# MATA A ARVORE DE PROCESSOS do job quando ele termina. Subindo o worker de
+# dentro do job, o /health passava, o job fechava verde e o worker morria junto -
+# deploy "com sucesso" e servico fora do ar. Disparada por schtasks, a tarefa
+# roda sob o Agendador, fora dessa arvore.
+#
+# Tambem e' o caminho unico usado pelo Publicar-Producao.ps1, para so existir uma
+# forma de subir o worker.
+$acaoWorker = New-ScheduledTaskAction -Execute 'cmd.exe' `
+    -Argument ('/c "{0}"' -f (Join-Path $Producao 'run_worker.bat')) `
+    -WorkingDirectory $Producao
+
+$cfgWorker = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+             -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) `
+             -MultipleInstances IgnoreNew
+
+Register-ScheduledTask -TaskName $NomeWorker -Action $acaoWorker `
+    -Settings $cfgWorker -Description 'Sobe o worker Java do migrador (producao).' `
+    -Force | Out-Null
+
+Write-Output "Tarefa '$NomeWorker' registrada (sob demanda, worker de $Producao)."
 Write-Output "Tarefa '$NomeTarefa' registrada (logon de $env:USERNAME, +40s)."
 Write-Output "Testar sem reiniciar:  Start-ScheduledTask -TaskName '$NomeTarefa'"
 Write-Output "Acompanhar:            deploy\estado\publicar.log"

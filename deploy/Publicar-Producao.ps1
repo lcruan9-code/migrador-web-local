@@ -81,8 +81,19 @@ if (PortaEmUso 8080) {
     $bat = Join-Path $PastaWorker 'run_worker.bat'
     if (-not (Test-Path $bat)) { throw "run_worker.bat nao encontrado em $PastaWorker" }
     Escrever 'Subindo o worker Java...'
-    Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$bat`"" `
-                  -WorkingDirectory $PastaWorker -WindowStyle Minimized
+
+    # Caminho unico de subida: a tarefa 'Migrador Web - Worker'. O workflow do
+    # runner e' obrigado a usar tarefa (o runner mata a arvore do job ao final),
+    # entao este script usa a mesma - assim so existe UMA forma de subir o
+    # worker, e ela e' a que o deploy exercita. Sem a tarefa, cai no Start-Process.
+    $temTarefa = $null -ne (Get-ScheduledTask -TaskName 'Migrador Web - Worker' -ErrorAction SilentlyContinue)
+    if ($temTarefa) {
+        Start-ScheduledTask -TaskName 'Migrador Web - Worker'
+    } else {
+        Escrever "AVISO: tarefa 'Migrador Web - Worker' nao existe - rode deploy\Instalar-Tarefa.ps1."
+        Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$bat`"" `
+                      -WorkingDirectory $PastaWorker -WindowStyle Minimized
+    }
 
     $pronto = $false
     foreach ($i in 1..60) {

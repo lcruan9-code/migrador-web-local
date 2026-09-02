@@ -111,9 +111,16 @@ jobs:
           if ($LASTEXITCODE -ge 8) { throw "robocopy falhou (exit $LASTEXITCODE)" }
           $global:LASTEXITCODE = 0
 
-          Write-Host 'Subindo o worker...'
-          Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','run_worker.bat' `
-            -WorkingDirectory $destino -WindowStyle Minimized
+          # O worker SOBE POR TAREFA AGENDADA, nao por Start-Process daqui.
+          # Motivo medido: o runner mata a arvore de processos do job quando ele
+          # termina. Subindo pelo job, o /health passava, o job fechava com
+          # sucesso e o worker morria junto - deploy "verde" com o servico fora
+          # do ar. A tarefa roda sob o Agendador, fora dessa arvore.
+          Write-Host 'Subindo o worker pela tarefa agendada...'
+          & schtasks.exe /Run /TN 'Migrador Web - Worker' | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "Nao consegui disparar a tarefa 'Migrador Web - Worker' (exit $LASTEXITCODE). Rode deploy\Instalar-Tarefa.ps1."
+          }
 
           $ok = $false
           foreach ($i in 1..30) {
