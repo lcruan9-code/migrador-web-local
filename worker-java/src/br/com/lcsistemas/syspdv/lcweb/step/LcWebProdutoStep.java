@@ -131,7 +131,12 @@ public class LcWebProdutoStep extends StepBase {
                     pst.setString(2, fit(ref, 50));
                     pst.setString(3, fit(barras, 15));
                     pst.setString(4, fit(nome, 250));
-                    pst.setString(5, fit(descr, 260));
+                    // 250 = tamanho real de produto.descricao no banco_novo.sql.
+                    // Estava 260: os demais fit() deste step batem com o schema,
+                    // so este passava 10 caracteres. Quem segurou foi o
+                    // SaneadorTamanho ("valor ajustado, registro mantido"); sem
+                    // essa rede, o produto teria sido rejeitado.
+                    pst.setString(5, fit(descr, 250));
                     pst.setString(6, balanca   ? "S" : "0");
                     pst.setString(7, fracionar ? "S" : "0");
                     pst.setDouble(8, estoque);
