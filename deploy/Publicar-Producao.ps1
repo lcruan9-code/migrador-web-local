@@ -28,7 +28,18 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $Raiz        = Split-Path -Parent $PSScriptRoot
-$PastaWorker = Join-Path $Raiz 'worker-java'
+
+# O worker de PRODUCAO nao e' a copia de desenvolvimento. Nesta maquina o Ruan
+# desenvolve neste repositorio e o deploy (workflow do runner) espelha para
+# MIGRADOR_HOME; se este script subisse a copia de dev, teriamos DOIS workers
+# diferentes disputando a porta 8080 - o que voce testa nao seria o que foi
+# publicado. Cai na copia de dev so' enquanto a producao ainda nao existe.
+$PastaProducao = if ($env:MIGRADOR_HOME) { $env:MIGRADOR_HOME } else { 'C:\migrador-worker' }
+$PastaWorker   = if (Test-Path (Join-Path $PastaProducao 'run_worker.bat')) {
+                     $PastaProducao
+                 } else {
+                     Join-Path $Raiz 'worker-java'
+                 }
 $PastaPortal = Join-Path $Raiz 'portal'
 $PastaEstado = Join-Path $PSScriptRoot 'estado'
 $LogTunel    = Join-Path $PastaEstado 'cloudflared.log'

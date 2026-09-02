@@ -41,7 +41,11 @@ jobs:
       - name: Compilar
         working-directory: worker-java
         shell: cmd
-        run: build.bat
+        # O ".\" nao e' enfeite: esta maquina tem NoDefaultCurrentDirectoryInExePath=1,
+        # entao o cmd NAO procura executaveis no diretorio atual e "build.bat"
+        # sozinho falha com "nao e' reconhecido" - foi assim que o primeiro job
+        # morreu em 0,06s.
+        run: .\build.bat
 
       - name: Rodar os smokes
         working-directory: worker-java
