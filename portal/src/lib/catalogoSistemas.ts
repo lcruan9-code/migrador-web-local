@@ -197,11 +197,19 @@ export const aceitaMultiplos = (sistema: string) =>
   || (SISTEMA_POR_VALUE[sistema]?.status !== "ok"
       && SISTEMA_POR_VALUE[sistema]?.grupo === "sqlserver");
 
-/* Grupos de tabelas indisponíveis por sistema (origem não tem o dado). */
+/* Grupos de tabelas indisponíveis por sistema (origem não tem o dado, ou o worker
+   ainda não tem step para ele). Sem a declaração o operador marca o grupo e o job
+   volta CONCLUÍDO com zero linhas, sem aviso nenhum. */
 export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   gestores: ["pagar"],
   sief: ["receber", "pagar"],
   supermarket: ["receber", "pagar"],
+  // Achados na conferência dos steps contra os scripts do setor (2026-09-02):
+  // Link Pro — origem só tem o financeiro na view vw_contas_pagar_receber, decisão
+  // antiga de deixar fora; Digisat — o script do setor faz receber, mas o worker
+  // ainda não tem o step. Retirar daqui quando o step existir.
+  linkpro: ["receber", "pagar"],
+  digisat: ["receber", "pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────

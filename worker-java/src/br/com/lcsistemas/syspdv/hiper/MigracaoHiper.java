@@ -105,9 +105,16 @@ public class MigracaoHiper implements AdaptadorMigracao {
         boolean comProduto    = tudo || sel.contains("PRODUTO");
         boolean comFornecedor = tudo || sel.contains("FORNECEDORES");
         boolean comCliente    = tudo || sel.contains("CLIENTE");
+        boolean comReceber    = tudo || sel.contains("RECEBER");
+        boolean comPagar      = tudo || sel.contains("PAGAR");
 
         // FORNECEDOR é dependência do PRODUTO (produto.id_entidade_fornecedor → fornecedor.id)
         if (comProduto) comFornecedor = true;
+        // RECEBER precisa do cliente migrado (id vem de cliente.numero_cartao);
+        // PAGAR precisa do mapa que o FornecedorStep publica. Mesmas dependências que o
+        // portal já declara em GRUPOS_TABELAS.requires.
+        if (comReceber) comCliente = true;
+        if (comPagar)   comFornecedor = true;
 
         // Cadastros/lookups derivados do produto (mapas para o ProdutoStep)
         if (comProduto || sel.contains("CATEGORIA"))  steps.add(new HiperCategoriaStep());
@@ -118,6 +125,9 @@ public class MigracaoHiper implements AdaptadorMigracao {
         if (comFornecedor)                            steps.add(new HiperFornecedorStep());
         if (comProduto)                               steps.add(new HiperProdutoStep());
         if (comCliente)                               steps.add(new HiperClienteStep());
+        // Financeiro: depois de cliente/fornecedor, que são a origem dos ids no LC
+        if (comReceber)                               steps.add(new HiperReceberStep());
+        if (comPagar)                                 steps.add(new HiperPagarStep());
 
         steps.add(new AjustePosMigracaoStep());
         steps.add(new AjusteGeralStep());
