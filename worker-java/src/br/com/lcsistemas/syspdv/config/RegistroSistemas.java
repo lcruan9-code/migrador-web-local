@@ -73,6 +73,9 @@ public final class RegistroSistemas {
         // FORNECEDOR + lookups (Categoria por depart, Unidade por tipoun). Regime SIMPLES
         // (CST tabela B). SEM NCM/CEST nem receber/pagar. Isolado em br...syspdv.supermarket.
         MAP.put("supermarket", new Origem("mysqldump", "", "supermarketdb"));
+        // LC SISTEMAS: dump .sql do proprio LC. Usado pelo unificador de empresas —
+        // a origem e o mesmo produto de destino, so que de outra loja.
+        MAP.put("lcsistemas", new Origem("mysqldump", "", "lc_sistemas"));
 
         // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
         // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".

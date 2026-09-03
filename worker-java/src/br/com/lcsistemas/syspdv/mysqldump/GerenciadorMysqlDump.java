@@ -239,6 +239,49 @@ public class GerenciadorMysqlDump {
         }
     }
 
+    /**
+     * Restaura um dump adicional num schema próprio, dentro do container já iniciado.
+     *
+     * O unificador usa isto para colocar matriz e filiais lado a lado no mesmo
+     * container: `restaurarEm("matriz", ...)`, `restaurarEm("f1", ...)` e assim por
+     * diante. O `prepararInstancia` continua servindo os sistemas de um dump só.
+     *
+     * @return true se o schema foi criado e o dump importado sem erro.
+     */
+    public boolean restaurarEm(String schema, File sqlFile, LogCallback log) {
+        if (!iniciado) {
+            log.log("[MysqlDump] restaurarEm chamado antes de prepararInstancia — abortando.");
+            return false;
+        }
+        if (!schema.matches("[A-Za-z0-9_]{1,60}")) {
+            log.log("[MysqlDump] Nome de schema invalido: " + schema);
+            return false;
+        }
+
+        log.log("[MysqlDump] Criando schema " + schema + "...");
+        DockerResult criar = exec(log, false, TIMEOUT_CURTO, null,
+                "docker", "exec", containerName,
+                "mysql", "-uroot", "-proot", "-e",
+                "DROP DATABASE IF EXISTS `" + schema + "`; "
+              + "CREATE DATABASE `" + schema + "` DEFAULT CHARACTER SET latin1;");
+        if (criar.exit != 0) {
+            log.log("[MysqlDump] Falha ao criar schema " + schema + ": " + criar.out);
+            return false;
+        }
+
+        log.log("[MysqlDump] Importando " + sqlFile.getName() + " em " + schema + "...");
+        DockerResult imp = exec(log, false, TIMEOUT_RESTORE, sqlFile,
+                "docker", "exec", "-i", containerName,
+                "mysql", "-uroot", "-proot", "--default-character-set=latin1", schema);
+        if (imp.exit != 0) {
+            log.log("[MysqlDump] Falha ao importar em " + schema + ": " + imp.out);
+            return false;
+        }
+
+        log.log("[MysqlDump] Schema " + schema + " pronto.");
+        return true;
+    }
+
     // =========================================================================
     //  Internos
     // =========================================================================
