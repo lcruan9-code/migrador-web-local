@@ -1,8 +1,10 @@
 package br.com.lcsistemas.syspdv.unificador.modelo;
 
 import org.junit.jupiter.api.Test;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,5 +69,34 @@ class EmpresaEncontradaTest {
                 Collections.singletonList(new LocalEstoqueEncontrado(1, 1, "LOJA", true)));
 
         assertFalse(d.localAtivoDaEmpresa(9).isPresent());
+    }
+
+    @Test
+    void dump_nao_enxerga_adicao_posterior_na_lista_de_empresas_original() {
+        List<EmpresaEncontrada> empresas = new ArrayList<EmpresaEncontrada>();
+        empresas.add(new EmpresaEncontrada(1, "MATRIZ", "", 0, 0, 0, 0, 0));
+
+        DumpInspecionado d = new DumpInspecionado("matriz", "matriz", "matriz.sql",
+                empresas,
+                Collections.<LocalEstoqueEncontrado>emptyList());
+
+        empresas.add(new EmpresaEncontrada(2, "FILIAL", "", 0, 0, 0, 0, 0));
+
+        assertEquals(1, d.getEmpresas().size());
+    }
+
+    @Test
+    void dump_nao_enxerga_adicao_posterior_na_lista_de_locais_original() {
+        List<LocalEstoqueEncontrado> locais = new ArrayList<LocalEstoqueEncontrado>();
+        locais.add(new LocalEstoqueEncontrado(1, 1, "LOJA", true));
+
+        DumpInspecionado d = new DumpInspecionado("matriz", "matriz", "matriz.sql",
+                Collections.<EmpresaEncontrada>emptyList(),
+                locais);
+
+        locais.add(new LocalEstoqueEncontrado(2, 1, "FILIAL", true));
+
+        assertEquals(1, d.getLocais().size());
+        assertEquals(1, d.localAtivoDaEmpresa(1).get().getId());
     }
 }

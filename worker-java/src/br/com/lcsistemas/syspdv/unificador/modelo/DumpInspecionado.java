@@ -1,5 +1,6 @@
 package br.com.lcsistemas.syspdv.unificador.modelo;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -19,8 +20,8 @@ public class DumpInspecionado {
         this.papel    = papel;
         this.schema   = schema;
         this.arquivo  = arquivo;
-        this.empresas = Collections.unmodifiableList(empresas);
-        this.locais   = Collections.unmodifiableList(locais);
+        this.empresas = Collections.unmodifiableList(new ArrayList<EmpresaEncontrada>(empresas));
+        this.locais   = Collections.unmodifiableList(new ArrayList<LocalEstoqueEncontrado>(locais));
     }
 
     public String getPapel()   { return papel; }
