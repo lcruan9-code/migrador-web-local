@@ -74,7 +74,16 @@ public class AppWorker {
     }
 
     public static void main(String[] args) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
+        // Escuta so' em loopback por padrao. Antes era 0.0.0.0, ou seja, o worker
+        // ficava alcancavel por QUALQUER maquina da rede local (escritorio, Wi-Fi de
+        // cliente), sem passar pelo tunel — e sem autenticacao de usuario. O
+        // cloudflared conecta de dentro da propria maquina, entao o tunel continua
+        // funcionando. BIND_ADDR=0.0.0.0 reabre o acesso pela LAN quando for
+        // deliberado (ex.: testar pelo celular na rede local).
+        String bindAddr = System.getenv("BIND_ADDR");
+        if (bindAddr == null || bindAddr.trim().isEmpty()) bindAddr = "127.0.0.1";
+        HttpServer server = HttpServer.create(new InetSocketAddress(bindAddr, PORT), 0);
+        System.out.println("[Worker] Escutando em " + bindAddr + ":" + PORT);
         server.createContext("/health",       new HealthHandler());
         server.createContext("/diag",         new DiagHandler());
         server.createContext("/api/processar", new ProcessarHandler());
@@ -173,6 +182,13 @@ public class AppWorker {
             if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) {
                 ex.sendResponseHeaders(204, -1); return;
             }
+            // SEM ISTO O /diag ERA PUBLICO. Medido em 2026-09-02 pelo tunel: HTTP 200
+            // para qualquer visitante, devolvendo portas, processos, caminhos internos
+            // e — o pior — o resultado do teste de senhas do SYSDBA
+            // ("senha='masterkey' -> Auth OK"), ou seja, publicando a credencial do
+            // banco na internet. Ferramenta de diagnostico exige admin.
+            if (!adminOk(ex)) { respond(ex, 401, err("nao autorizado")); return; }
+
             StringBuilder sb = new StringBuilder();
             sb.append("=== DIAG AppWorker ===\n\n");
 
@@ -437,8 +453,21 @@ public class AppWorker {
                 Path fdbPath;
                 String lname = filename.toLowerCase();
                 if (lname.endsWith(".fbk") || lname.endsWith(".gbk")) {
-                    String fdbName = filename.substring(0, filename.lastIndexOf('.')) + ".fdb";
-                    Path restoredPath = tmpDir.resolve(fdbName);
+                    // O nome do upload e' CRU (vem do header Content-Disposition). Ele ja'
+                    // era sanitizado para gravar os bytes (safeName, no parse multipart),
+                    // mas aqui era usado sem tratamento para montar o destino do gbak —
+                    // um filename com "..\" escapava de tmpDir e escrevia em qualquer
+                    // pasta gravavel, por um usuario NAO autenticado da internet. Pior:
+                    // um caminho UNC ("\\atacante\share\x.fbk") faria a maquina
+                    // autenticar contra o servidor do atacante.
+                    String base = filename.substring(0, filename.lastIndexOf('.'));
+                    String fdbName = base.replaceAll("[^\\w.\\-]", "_") + ".fdb";
+                    if (fdbName.isEmpty() || fdbName.equals(".fdb")) fdbName = "restaurado.fdb";
+                    Path restoredPath = tmpDir.resolve(fdbName).normalize();
+                    // Barreira final: o destino TEM que ficar dentro de tmpDir.
+                    if (!restoredPath.startsWith(tmpDir.normalize())) {
+                        throw new IOException("Nome de arquivo invalido.");
+                    }
                     job.addLog("[Worker] Arquivo .FBK detectado — iniciando restauração gbak...");
                     restaurarFbk(uploadPath, restoredPath, job);
                     fdbPath = restoredPath;
