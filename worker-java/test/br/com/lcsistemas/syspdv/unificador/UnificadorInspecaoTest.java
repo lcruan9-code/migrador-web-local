@@ -35,7 +35,11 @@ class UnificadorInspecaoTest {
     }
 
     private static DumpInspecionado filial() {
-        return new DumpInspecionado("filial", "f1", "loja2.sql",
+        return filial("f1");
+    }
+
+    private static DumpInspecionado filial(String schema) {
+        return new DumpInspecionado("filial", schema, "loja2.sql",
                 Collections.singletonList(
                         new EmpresaEncontrada(1, "LOJA 2", "16.595.887/0003-00",
                                 2681, 2670, 2045, 182, 5000)),
@@ -81,6 +85,20 @@ class UnificadorInspecaoTest {
         assertEquals(3, a.get("idLocalEstoque").asInt());
         assertFalse(a.get("criarEmpresa").asBoolean());
         assertFalse(a.get("criarLocal").asBoolean());
+    }
+
+    @Test
+    void json_traz_idlocalestoque_nulo_explicito_quando_o_local_sera_criado() throws Exception {
+        List<DumpInspecionado> filiais = Arrays.asList(filial(), filial("f2"));
+        List<AlocacaoProposta> alocacao = AlocadorEmpresa.propor(matriz(), filiais);
+        String json = UnificadorInspecao.montarJson("abc12345", matriz(), filiais,
+                Arrays.asList(previa(), previa()), alocacao);
+        JsonNode segunda = new ObjectMapper().readTree(json).get("alocacao").get(1);
+
+        assertTrue(segunda.has("idLocalEstoque"));
+        assertTrue(segunda.get("idLocalEstoque").isNull());
+        assertTrue(segunda.get("criarLocal").asBoolean());
+        assertTrue(segunda.get("criarEmpresa").asBoolean());
     }
 
     @Test
