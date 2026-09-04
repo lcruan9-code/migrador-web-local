@@ -27,7 +27,7 @@ import {
 } from "@/lib/catalogoSistemas";
 import {
   buscarCidades, buscarEstados, buscarStatus, cancelarJob,
-  enviarMigracaoBanco, enviarPlanilhas, urlDownload,
+  enviarMigracaoBanco, enviarPlanilhas, enviarUnificacao, urlDownload,
   type Cidade, type Estado, type JobStatus, type LinhasPlanilha,
 } from "@/lib/migracaoApi";
 
@@ -398,6 +398,21 @@ export default function AssistenteMigracao() {
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
           signal: controller.signal,
         });
+      } else if (isUnificar) {
+        if (!arqMatriz) throw new Error("Selecione o banco da matriz.");
+        if (arqFiliais.length === 0) throw new Error("Adicione ao menos um banco de filial.");
+        const { jobId: jobUni, inspecao } = await enviarUnificacao({
+          matriz: arqMatriz, filiais: arqFiliais,
+          onLog: (m) => setLogs((l) => [...l, m]),
+          onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
+          signal: controller.signal,
+        });
+        setLogs((l) => [...l, "[Portal] Inspeção concluída.",
+          JSON.stringify(inspecao, null, 2)]);
+        setUploadInfo("");
+        setStatus("CONCLUIDO");
+        setEnviando(false);
+        return;
       } else {
         if (!arquivo) throw new Error("Selecione o arquivo de backup.");
         novoJob = await enviarMigracaoBanco({

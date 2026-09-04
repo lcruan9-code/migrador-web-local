@@ -332,3 +332,64 @@ export async function enviarPlanilhas({
   if (!fin.ok || !data.jobId) throw new Error(data.erro || data.error || "Falha ao iniciar o job.");
   return data.jobId as string;
 }
+
+/* ─── Unificador de empresas ──────────────────────────────────────────────
+   Sobe a matriz e as filiais pelo mesmo caminho de chunks da migração normal
+   (chunk-aux grava cada arquivo pelo NOME no diretório do job) e depois pede
+   a inspeção. O worker devolve o que encontrou em cada banco + a proposta de
+   alocação de empresas.                                                      */
+
+export type InspecaoUnificacao = Record<string, unknown>;
+
+export async function enviarUnificacao({
+  matriz, filiais, onProgresso, onLog, signal,
+}: {
+  matriz: File;
+  filiais: File[];
+  onProgresso: (p: { pct: number; texto: string }) => void;
+  onLog: (m: string) => void;
+  signal?: AbortSignal;
+}): Promise<{ jobId: string; inspecao: InspecaoUnificacao }> {
+  const mb = (n: number) => (n / 1048576).toFixed(0);
+  const jobUuid = safeUuid();
+  const todos = [matriz, ...filiais];
+  const totalBytes = todos.reduce((s, f) => s + f.size, 0);
+  let enviados = 0;
+
+  for (const f of todos) {
+    const partes = Math.max(1, Math.ceil(f.size / CHUNK_BANCO));
+    const papel = f === matriz ? "matriz" : "filial";
+    onLog(`[Portal] Enviando ${papel}: ${f.name} (${mb(f.size)} MB) em ${partes} parte(s)...`);
+    for (let i = 0; i < partes; i++) {
+      const ini = i * CHUNK_BANCO;
+      const fim = Math.min(ini + CHUNK_BANCO, f.size);
+      const base = enviados + ini;
+      const r = await xhrUpload(
+        urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(f.name)}/${i}`),
+        f.slice(ini, fim),
+        (loaded) => onProgresso({
+          pct: Math.round(((base + loaded) / totalBytes) * 100),
+          texto: `${f.name} · ${mb(base + loaded)} / ${mb(totalBytes)} MB`,
+        }),
+        signal, "application/octet-stream",
+      );
+      if (!r.ok) throw new Error(`Envio de ${f.name} (parte ${i + 1}) falhou: HTTP ${r.status}`);
+    }
+    enviados += f.size;
+  }
+
+  onProgresso({ pct: 100, texto: "Inspecionando os bancos no servidor…" });
+  onLog("[Portal] Bancos enviados. Restaurando e inspecionando (isso leva alguns minutos)...");
+
+  const resp = await fetch(urlPesada("/api/unificar/inspecionar"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jobId: jobUuid, arquivos: todos.map((f) => f.name) }),
+    signal,
+  });
+  const inspecao = (await resp.json()) as InspecaoUnificacao;
+  if (!resp.ok || inspecao.erro) {
+    throw new Error(String(inspecao.erro ?? `Inspeção falhou: HTTP ${resp.status}`));
+  }
+  return { jobId: jobUuid, inspecao };
+}
