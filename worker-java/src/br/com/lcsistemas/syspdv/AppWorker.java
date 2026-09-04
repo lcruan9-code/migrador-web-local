@@ -101,6 +101,7 @@ public class AppWorker {
         server.createContext("/api/admin/historico", new AdminHistoricoHandler());
         server.createContext("/api/cancel",           new CancelHandler());
         server.createContext("/api/admin/cancel",     new AdminCancelHandler());
+        server.createContext("/api/unificar/inspecionar", new UnificarInspecionarHandler());
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();
         System.out.println("[AppWorker] Rodando em http://localhost:" + PORT);
@@ -990,6 +991,45 @@ public class AppWorker {
                 r.put("ok", false); r.put("mensagem", "Erro: " + e.getMessage());
             }
             respond(ex, 200, JSON.writeValueAsString(r));
+        }
+    }
+
+    /** POST /api/unificar/inspecionar — etapa 1 do unificador de empresas. */
+    static class UnificarInspecionarHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex, 204, ""); return; }
+            if (!"POST".equalsIgnoreCase(ex.getRequestMethod()))   { respond(ex, 405, err("Use POST")); return; }
+
+            br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird.LogCallback log =
+                    msg -> System.out.println("[Unificador] " + msg);
+
+            if (!br.com.lcsistemas.syspdv.mysqldump.GerenciadorMysqlDump.dockerDisponivel(log)) {
+                respond(ex, 503, err("Docker indisponivel: o unificador precisa dele para "
+                        + "restaurar os dumps num banco temporario."));
+                return;
+            }
+
+            try {
+                com.fasterxml.jackson.databind.JsonNode body = JSON.readTree(ex.getRequestBody());
+
+                String jobId = body.path("jobId").asText("");
+                if (jobId.isEmpty()) { respond(ex, 400, err("jobId obrigatorio")); return; }
+
+                java.util.List<String> arquivos = new java.util.ArrayList<>();
+                for (com.fasterxml.jackson.databind.JsonNode n : body.path("arquivos")) {
+                    arquivos.add(n.asText());
+                }
+                if (arquivos.size() < 2) {
+                    respond(ex, 400, err("Envie a matriz e ao menos uma filial."));
+                    return;
+                }
+
+                respond(ex, 200, br.com.lcsistemas.syspdv.unificador.UnificadorRunner
+                        .inspecionar(jobId, arquivos, log));
+            } catch (Exception e) {
+                respond(ex, 500, err("Falha na inspecao: " + e.getMessage()));
+            }
         }
     }
 
