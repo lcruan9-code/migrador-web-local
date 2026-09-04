@@ -1016,9 +1016,25 @@ public class AppWorker {
                 String jobId = body.path("jobId").asText("");
                 if (jobId.isEmpty()) { respond(ex, 400, err("jobId obrigatorio")); return; }
 
+                Path chunkDir = CHUNK_DIRS.get(jobId);
+                if (chunkDir == null) { respond(ex, 404, err("Sessão de upload não encontrada: " + jobId)); return; }
+
+                // Nomes de arquivo, nunca caminhos: o cliente so escolhe DENTRO do
+                // diretorio do proprio job. Mesmo padrao do FinalizeHandler — o worker
+                // nao abre caminho arbitrario vindo do corpo da requisicao.
                 java.util.List<String> arquivos = new java.util.ArrayList<>();
                 for (com.fasterxml.jackson.databind.JsonNode n : body.path("arquivos")) {
-                    arquivos.add(n.asText());
+                    String nomeInformado = n.asText();
+                    Path p = br.com.lcsistemas.syspdv.unificador.CaminhoSeguro.resolverDentroDe(chunkDir, nomeInformado);
+                    if (p == null) {
+                        respond(ex, 400, err("Nome de arquivo invalido: " + nomeInformado));
+                        return;
+                    }
+                    if (!Files.isRegularFile(p)) {
+                        respond(ex, 400, err("Arquivo nao encontrado: " + nomeInformado));
+                        return;
+                    }
+                    arquivos.add(p.toString());
                 }
                 if (arquivos.size() < 2) {
                     respond(ex, 400, err("Envie a matriz e ao menos uma filial."));
