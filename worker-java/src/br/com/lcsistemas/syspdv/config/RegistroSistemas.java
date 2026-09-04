@@ -110,7 +110,8 @@ public final class RegistroSistemas {
         MAP.put("excel", new Origem("excel", "", ""));
 
         // ── Sistemas Firebird ──────────────────────────────────────────────────
-        // syspdv, gdoor, clipp, sgbr, hotline → default (não precisam de entrada).
+        // syspdv, gdoor, clipp, sgbr, hotline, gfil, resulth, sief, athenas, acmil, galago →
+        // default (não precisam de entrada).
     }
 
     private RegistroSistemas() {}

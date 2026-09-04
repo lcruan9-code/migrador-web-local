@@ -317,6 +317,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("galago".equalsIgnoreCase(sistema)) {
+            // GALAGO Firebird — farmacia. PRODUTOS (+ GRUPOS/SUBGRUPO/MARCAS/ESTOQUE loja 1)
+            // FORNECED/PRODFOR, CLIENTES, PAGAR (EM ABERTO), RECEBER (em aberto).
+            // CST/CFOP ramifica pelo REGIME (tabela B = SIMPLES, tabela A = NORMAL).
+            // Isolado em pacote proprio br.com.lcsistemas.syspdv.galago.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.galago.MigracaoGalago(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("trido".equalsIgnoreCase(sistema)) {
             // TRIDO PostgreSQL (schema public) — auto-peças; CST por classesimpostos; sem receber/pagar.
             return Arrays.<AdaptadorMigracao>asList(
