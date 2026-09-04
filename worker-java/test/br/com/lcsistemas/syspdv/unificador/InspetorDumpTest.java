@@ -103,13 +103,18 @@ class InspetorDumpTest {
     }
 
     @Test
-    void erro_real_de_banco_nao_vira_empresa_com_movimento_zerado() throws Exception {
-        try (Connection conexaoFechada = TestBanco.abrir()) {
-            conexaoFechada.close();
-
-            assertThrows(SQLException.class, () ->
-                    new InspetorDump(conexaoFechada).inspecionar(SCHEMA, "matriz", "matriz.sql"));
+    void erro_real_na_tabela_de_movimento_propaga_em_vez_de_virar_zero() throws Exception {
+        // A tabela `venda` existe, mas sem a coluna id_empresa: o WHERE gera um erro
+        // real (42S22 "Unknown column"), diferente de "tabela ausente" (42S02).
+        // Esse caso NAO pode virar "empresa sem movimento".
+        try (Statement st = conn.createStatement()) {
+            st.execute("DROP TABLE " + SCHEMA + ".venda");
+            st.execute("CREATE TABLE " + SCHEMA + ".venda (id INT PRIMARY KEY)");
         }
+
+        InspetorDump inspetor = new InspetorDump(conn);
+        assertThrows(SQLException.class,
+                () -> inspetor.inspecionar(SCHEMA, "matriz", "matriz.sql"));
     }
 
     @Test
