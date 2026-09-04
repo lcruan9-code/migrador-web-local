@@ -56,7 +56,8 @@ public final class UnificadorRunner {
                        + config.getMysqlOrigemPorta()
                        + "/?useSSL=false&allowPublicKeyRetrieval=true";
 
-            try (Connection conn = DriverManager.getConnection(url, "root", "root")) {
+            try (Connection conn = DriverManager.getConnection(url,
+                    config.getMysqlOrigemUsuario(), config.getMysqlOrigemSenha())) {
                 InspetorDump          inspetor = new InspetorDump(conn);
                 PreviaDedupCalculador calc     = new PreviaDedupCalculador(conn);
 

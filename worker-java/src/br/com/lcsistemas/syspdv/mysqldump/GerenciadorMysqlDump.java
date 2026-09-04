@@ -60,6 +60,8 @@ public class GerenciadorMysqlDump {
 
     private final String  containerName;
     private volatile boolean iniciado = false;
+    /** Senha root usada ao subir o container em prepararInstancia — reaproveitada por restaurarEm. */
+    private volatile String senhaRoot;
 
     /**
      * @param jobId identificador opcional para rastreabilidade; se nulo, gera um único.
@@ -178,6 +180,7 @@ public class GerenciadorMysqlDump {
             return false;
         }
         iniciado = true; // container existe — precisa de teardown mesmo se etapas seguintes falharem
+        senhaRoot = config.getMysqlOrigemSenha(); // guardada para restaurarEm usar a mesma senha do container
 
         // Ajusta a porta/host na config para que buildUrlMysqlOrigem aponte ao container
         config.setMysqlOrigemPorta(porta);
@@ -261,7 +264,7 @@ public class GerenciadorMysqlDump {
         log.log("[MysqlDump] Criando schema " + schema + "...");
         DockerResult criar = exec(log, false, TIMEOUT_CURTO, null,
                 "docker", "exec", containerName,
-                "mysql", "-uroot", "-proot", "-e",
+                "mysql", "-uroot", "-p" + senhaRoot, "-e",
                 "DROP DATABASE IF EXISTS `" + schema + "`; "
               + "CREATE DATABASE `" + schema + "` DEFAULT CHARACTER SET latin1;");
         if (criar.exit != 0) {
@@ -272,7 +275,7 @@ public class GerenciadorMysqlDump {
         log.log("[MysqlDump] Importando " + sqlFile.getName() + " em " + schema + "...");
         DockerResult imp = exec(log, false, TIMEOUT_RESTORE, sqlFile,
                 "docker", "exec", "-i", containerName,
-                "mysql", "-uroot", "-proot", "--default-character-set=latin1", schema);
+                "mysql", "-uroot", "-p" + senhaRoot, "--default-character-set=latin1", schema);
         if (imp.exit != 0) {
             log.log("[MysqlDump] Falha ao importar em " + schema + ": " + imp.out);
             return false;
