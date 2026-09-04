@@ -11,7 +11,10 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import java.sql.Connection;
 import java.sql.Statement;
 
+import java.sql.SQLException;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @EnabledIf("br.com.lcsistemas.syspdv.unificador.TestBanco#disponivel")
@@ -97,6 +100,16 @@ class InspetorDumpTest {
         assertEquals(3, d.getLocais().size());
         assertTrue(d.localAtivoDaEmpresa(2).isPresent());
         assertEquals(3, d.localAtivoDaEmpresa(2).get().getId());
+    }
+
+    @Test
+    void erro_real_de_banco_nao_vira_empresa_com_movimento_zerado() throws Exception {
+        try (Connection conexaoFechada = TestBanco.abrir()) {
+            conexaoFechada.close();
+
+            assertThrows(SQLException.class, () ->
+                    new InspetorDump(conexaoFechada).inspecionar(SCHEMA, "matriz", "matriz.sql"));
+        }
     }
 
     @Test

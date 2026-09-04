@@ -62,9 +62,9 @@ public class InspetorDump {
     /**
      * Conta o movimento de uma empresa numa tabela.
      * Tabela ausente conta zero: dump parcial é cenário legítimo e não deve derrubar
-     * a inspeção inteira.
+     * a inspeção inteira. Qualquer outro erro de banco é propagado.
      */
-    private long contar(String schema, String tabela, int idEmpresa) {
+    private long contar(String schema, String tabela, int idEmpresa) throws SQLException {
         String sql = "SELECT COUNT(*) FROM `" + schema + "`.`" + tabela + "` WHERE id_empresa = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, idEmpresa);
@@ -72,7 +72,19 @@ public class InspetorDump {
                 return rs.next() ? rs.getLong(1) : 0L;
             }
         } catch (SQLException e) {
-            return 0L;
+            if (tabelaNaoExiste(e)) return 0L;
+            throw e;
         }
+    }
+
+    /**
+     * Distingue "a tabela não existe neste dump" de qualquer outra falha.
+     *
+     * Um dump parcial é cenário legítimo e não pode derrubar a inspeção. Já uma
+     * conexão caída ou permissão negada NÃO pode virar "zero movimento": essa
+     * contagem decide se uma empresa pode receber os dados de uma filial por cima.
+     */
+    private static boolean tabelaNaoExiste(SQLException e) {
+        return "42S02".equals(e.getSQLState()) || e.getErrorCode() == 1146;
     }
 }
