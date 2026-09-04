@@ -106,6 +106,38 @@ class PreviaDedupCalculadorTest {
     }
 
     @Test
+    void casa_cliente_com_mascara_diferente_entre_matriz_e_filial() throws Exception {
+        // Medido em bancos LC reais 2026-09-03: mesma coluna, mascaras diferentes.
+        try (Statement st = conn.createStatement()) {
+            st.execute("INSERT INTO " + MATRIZ + ".cliente VALUES "
+                    + "(3,'16595887000148','MASCARA MATRIZ')");
+            st.execute("INSERT INTO " + FILIAL + ".cliente VALUES "
+                    + "(13,'16.595.887/0001-48','MASCARA FILIAL')");
+        }
+
+        PreviaDedup p = new PreviaDedupCalculador(conn).calcular(MATRIZ, FILIAL, 10);
+
+        // JOAO (ja existente) + o par com mascaras diferentes = 2.
+        assertEquals(2, p.getClientePorDocumento());
+    }
+
+    @Test
+    void casa_fornecedor_com_mascara_diferente_entre_matriz_e_filial() throws Exception {
+        // Medido em bancos LC reais 2026-09-03: mesma coluna, mascaras diferentes.
+        try (Statement st = conn.createStatement()) {
+            st.execute("INSERT INTO " + MATRIZ + ".fornecedor VALUES "
+                    + "(3,'11222333000181','MASCARA MATRIZ')");
+            st.execute("INSERT INTO " + FILIAL + ".fornecedor VALUES "
+                    + "(12,'11.222.333/0001-81','MASCARA FILIAL')");
+        }
+
+        PreviaDedup p = new PreviaDedupCalculador(conn).calcular(MATRIZ, FILIAL, 10);
+
+        // ACME (ja existente) + o par com mascaras diferentes = 2.
+        assertEquals(2, p.getFornecedorPorDocumento());
+    }
+
+    @Test
     void amostra_respeita_o_limite() throws Exception {
         assertTrue(new PreviaDedupCalculador(conn)
                 .calcular(MATRIZ, FILIAL, 0).getAmostraNome().isEmpty());

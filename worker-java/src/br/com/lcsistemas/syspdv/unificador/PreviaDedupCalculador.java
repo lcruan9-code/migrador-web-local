@@ -18,10 +18,15 @@ import java.util.List;
  */
 public class PreviaDedupCalculador {
 
+    /** Remove a pontuação de um documento dentro do SQL. Espelha Documentos.normalizar. */
+    private static String semPontuacao(String coluna) {
+        return "REPLACE(REPLACE(REPLACE(IFNULL(" + coluna + ",''),'.',''),'-',''),'/','')";
+    }
+
     /** Documento zerado nunca é chave. Espelha Documentos.ehChaveValida. */
     private static final String DOC_VALIDO =
-            "LENGTH(REPLACE(REPLACE(REPLACE(IFNULL(%s,''),'.',''),'-',''),'/','')) IN (11,14) "
-          + "AND REPLACE(REPLACE(REPLACE(IFNULL(%s,''),'.',''),'-',''),'/','') "
+            "LENGTH(" + semPontuacao("%s") + ") IN (11,14) "
+          + "AND " + semPontuacao("%s") + " "
           + "NOT IN ('00000000000','00000000000000')";
 
     private final Connection conn;
@@ -47,17 +52,23 @@ public class PreviaDedupCalculador {
 
         long totalProduto = umNumero("SELECT COUNT(*) FROM `" + filial + "`.produto");
 
+        // Os dois lados sao normalizados porque bancos LC diferentes guardam o mesmo
+        // documento com mascaras diferentes: medido em 2026-09-03, a matriz tinha 43
+        // fornecedores so com digitos e a filial 57 todos com pontuacao. Comparar cru
+        // casaria zero e a previa reportaria todos como novos.
         String docCliente = String.format(DOC_VALIDO, "e.cpf_cnpj", "e.cpf_cnpj");
         long clienteCasa = umNumero(
                 "SELECT COUNT(DISTINCT e.id) FROM `" + filial + "`.cliente e "
-              + "JOIN `" + matriz + "`.cliente l ON l.cpf_cnpj = e.cpf_cnpj "
+              + "JOIN `" + matriz + "`.cliente l ON " + semPontuacao("l.cpf_cnpj")
+              + " = " + semPontuacao("e.cpf_cnpj") + " "
               + "WHERE " + docCliente);
         long totalCliente = umNumero("SELECT COUNT(*) FROM `" + filial + "`.cliente");
 
         String docForn = String.format(DOC_VALIDO, "e.cnpj_cpf", "e.cnpj_cpf");
         long fornCasa = umNumero(
                 "SELECT COUNT(DISTINCT e.id) FROM `" + filial + "`.fornecedor e "
-              + "JOIN `" + matriz + "`.fornecedor l ON l.cnpj_cpf = e.cnpj_cpf "
+              + "JOIN `" + matriz + "`.fornecedor l ON " + semPontuacao("l.cnpj_cpf")
+              + " = " + semPontuacao("e.cnpj_cpf") + " "
               + "WHERE " + docForn);
         long totalForn = umNumero("SELECT COUNT(*) FROM `" + filial + "`.fornecedor");
 
