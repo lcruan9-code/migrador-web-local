@@ -34,7 +34,7 @@ import {
 /* ─── Etapas ──────────────────────────────────────────────────────────────── */
 const ETAPAS_BANCO = ["Sistema", "Empresa", "Arquivo", "Tabelas", "Revisão", "Migração"];
 const ETAPAS_EXCEL = ["Sistema", "Empresa", "Planilhas", "Mapeamento", "Revisão", "Importação"];
-const ETAPAS_UNIFICAR = ["Sistema", "Bancos", "Alocação", "Tabelas", "Revisão", "Unificação"];
+const ETAPAS_UNIFICAR = ["Sistema", "Empresa", "Bancos", "Tabelas", "Revisão", "Unificação"];
 
 const ETAPA_FINAL = 5;
 const STATUS_FINAIS: JobStatus[] = ["CONCLUIDO", "ERRO", "CANCELADO"];
@@ -69,6 +69,8 @@ export default function AssistenteMigracao() {
   /* ── Arquivos (fluxo banco) ── */
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [arquivoLdf, setArquivoLdf] = useState<File | null>(null);
+  const [arqMatriz, setArqMatriz] = useState<File | null>(null);
+  const [arqFiliais, setArqFiliais] = useState<File[]>([]);
   const [arrastando, setArrastando] = useState(false);
 
   /* ── Tabelas (fluxo banco) ── */
@@ -101,6 +103,8 @@ export default function AssistenteMigracao() {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const inputArquivoRef = useRef<HTMLInputElement | null>(null);
+  const inputMatrizRef = useRef<HTMLInputElement | null>(null);
+  const inputFiliaisRef = useRef<HTMLInputElement | null>(null);
   const carrosseisRef = useRef<HTMLDivElement | null>(null);
 
   const isExcel = sistema === "excel";
@@ -197,7 +201,8 @@ export default function AssistenteMigracao() {
   const stepOk = (i: number): boolean => {
     if (i === 0) return !!sistema;
     if (i === 1) return !!uf && !!cidade.trim();
-    if (i === 2) return isExcel ? planilhasCarregadas.length > 0 : !!arquivo;
+    if (i === 2) return isUnificar ? (!!arqMatriz && arqFiliais.length > 0)
+                 : isExcel ? planilhasCarregadas.length > 0 : !!arquivo;
     if (i === 3) return isExcel ? planilhasCarregadas.length > 0 : grupos.size > 0;
     return true;
   };
@@ -720,14 +725,69 @@ export default function AssistenteMigracao() {
                 <div className="card-head">
                   <div className="num">3</div>
                   <div>
-                    <h2>{isExcel ? "Planilhas" : "Arquivo de backup"}</h2>
-                    <p>{isExcel
+                    <h2>{isUnificar ? "Bancos" : isExcel ? "Planilhas" : "Arquivo de backup"}</h2>
+                    <p>{isUnificar
+                      ? "Suba o banco da matriz e os bancos das filiais. Pode adicionar quantas filiais quiser."
+                      : isExcel
                       ? "Suba uma planilha por tipo de dado — as colunas são mapeadas na próxima etapa."
                       : `Backup do sistema ${sistemaSel?.label ?? ""} (${sistemaSel?.arquivo ?? ""}).`}</p>
                   </div>
                 </div>
 
-                {!isExcel && (
+                {isUnificar && (
+                  <>
+                    <div className="map-note">
+                      📦 A <b>matriz</b> é o banco que recebe tudo. As <b>filiais</b> entram em fila e são
+                      processadas na ordem — cada uma vira uma empresa própria, com estoque e financeiro separados.
+                    </div>
+
+                    <div className="uni-slot">
+                      <div className="uni-slot-cab"><span className="uni-tag">Matriz</span><span>1 arquivo</span></div>
+                      <input ref={inputMatrizRef} type="file" style={{ display: "none" }} accept=".sql,.zip"
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) setArqMatriz(f); e.target.value = ""; }} />
+                      {!arqMatriz ? (
+                        <div className="drop" onClick={() => inputMatrizRef.current?.click()}>
+                          <div className="up-ic">⬆️</div>
+                          <b>Clique para escolher o banco da matriz</b>
+                          <p>Formato esperado: .sql / .zip</p>
+                        </div>
+                      ) : (
+                        <div className="file-chip">
+                          <div className="fic">🏢</div>
+                          <div><b>{arqMatriz.name}</b><span>{mb(arqMatriz.size)} MB</span></div>
+                          <button type="button" className="rm" title="Remover" onClick={() => setArqMatriz(null)}>✕</button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="uni-slot">
+                      <div className="uni-slot-cab">
+                        <span className="uni-tag">Filiais</span>
+                        <span>{arqFiliais.length === 0 ? "nenhuma ainda" : `${arqFiliais.length} na fila`}</span>
+                      </div>
+                      <input ref={inputFiliaisRef} type="file" style={{ display: "none" }} accept=".sql,.zip" multiple
+                        onChange={(e) => {
+                          const novos = Array.from(e.target.files ?? []);
+                          if (novos.length) setArqFiliais((atual) => [...atual, ...novos]);
+                          e.target.value = "";
+                        }} />
+                      {arqFiliais.map((f, i) => (
+                        <div className="file-chip" key={`${f.name}-${i}`}>
+                          <div className="fic">{i + 1}º</div>
+                          <div><b>{f.name}</b><span>{mb(f.size)} MB · empresa {i + 2}</span></div>
+                          <button type="button" className="rm" title="Remover"
+                            onClick={() => setArqFiliais((atual) => atual.filter((_, j) => j !== i))}>✕</button>
+                        </div>
+                      ))}
+                      <div className="drop uni-drop-mini" onClick={() => inputFiliaisRef.current?.click()}>
+                        <b>＋ Adicionar filial</b>
+                        <p>Pode escolher vários arquivos de uma vez</p>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {!isExcel && !isUnificar && (
                   <>
                     <input ref={inputArquivoRef} type="file" style={{ display: "none" }}
                       accept={accitaExtensoes(sistema)} multiple={aceitaMultiplos(sistema)}
