@@ -324,3 +324,14 @@
 @keyframes lcwSpin { to { transform: rotate(360deg); } }
 .lcw .fade { animation: lcwFade .25s; }
 @keyframes lcwFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+/* ─── Modos de operação do LC Sistemas (migrar / unificar) ─────────────── */
+.lcw .lcw-modos          { margin-top: 14px; display: grid; gap: 8px; }
+.lcw .lcw-modos h3       { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
+.lcw .lcw-modo           { display: flex; gap: 10px; align-items: flex-start;
+                           padding: 12px; border: 1px solid var(--border);
+                           border-radius: 10px; cursor: pointer; }
+.lcw .lcw-modo:hover     { border-color: var(--lc-purple); }
+.lcw .lcw-modo-on        { border-color: var(--lc-purple);
+                           background: var(--lc-purple-100); }
+.lcw .lcw-modo span      { font-size: 13px; line-height: 1.45; }

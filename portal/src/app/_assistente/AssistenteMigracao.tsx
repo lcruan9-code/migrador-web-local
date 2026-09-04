@@ -34,6 +34,7 @@ import {
 /* ─── Etapas ──────────────────────────────────────────────────────────────── */
 const ETAPAS_BANCO = ["Sistema", "Empresa", "Arquivo", "Tabelas", "Revisão", "Migração"];
 const ETAPAS_EXCEL = ["Sistema", "Empresa", "Planilhas", "Mapeamento", "Revisão", "Importação"];
+const ETAPAS_UNIFICAR = ["Sistema", "Bancos", "Alocação", "Tabelas", "Revisão", "Unificação"];
 
 const ETAPA_FINAL = 5;
 const STATUS_FINAIS: JobStatus[] = ["CONCLUIDO", "ERRO", "CANCELADO"];
@@ -103,7 +104,9 @@ export default function AssistenteMigracao() {
   const carrosseisRef = useRef<HTMLDivElement | null>(null);
 
   const isExcel = sistema === "excel";
-  const etapas = isExcel ? ETAPAS_EXCEL : ETAPAS_BANCO;
+  const [modoLc, setModoLc] = useState<"migrar" | "unificar">("migrar");
+  const isUnificar = sistema === "lcsistemas" && modoLc === "unificar";
+  const etapas = isUnificar ? ETAPAS_UNIFICAR : isExcel ? ETAPAS_EXCEL : ETAPAS_BANCO;
   const rodando = status === "PENDENTE" || status === "FILA" || status === "PROCESSANDO" || enviando;
 
   /* ── Carrega estados (e checa se o worker responde) ── */
@@ -632,6 +635,25 @@ export default function AssistenteMigracao() {
                     {(sistemaSel.migracoes ?? 0) > 0 && (
                       <span className="hist">Histórico: {sistemaSel.migracoes} migração(ões) já entregue(s) manualmente.</span>
                     )}
+                  </div>
+                )}
+
+                {sistema === "lcsistemas" && (
+                  <div className="lcw-modos">
+                    <h3>O que você quer fazer com este banco?</h3>
+                    <label className={modoLc === "migrar" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
+                      <input type="radio" name="modoLc" value="migrar"
+                             checked={modoLc === "migrar"}
+                             onChange={() => setModoLc("migrar")} />
+                      <span><b>Migração simples</b> — trazer este banco para um LC novo.</span>
+                    </label>
+                    <label className={modoLc === "unificar" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
+                      <input type="radio" name="modoLc" value="unificar"
+                             checked={modoLc === "unificar"}
+                             onChange={() => setModoLc("unificar")} />
+                      <span><b>Unificar empresas</b> — juntar a matriz e as filiais num banco só,
+                            com cadastro unificado e estoque e financeiro separados por empresa.</span>
+                    </label>
                   </div>
                 )}
               </section>
