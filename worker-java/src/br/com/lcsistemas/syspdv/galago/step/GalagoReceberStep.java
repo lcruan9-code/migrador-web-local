@@ -43,7 +43,7 @@ public class GalagoReceberStep extends GalagoStepBase {
                 "n_documento, lancamento, emissao, vencimento, parcela, valor_original, valor_rec, juros_rec, " +
                 "multa_rec, valor_arec, retencao_rec, valor_desconto, agencia, conta, conciliado, numero_cheque, " +
                 "numero_boleto, historico, obs) " +
-                "VALUES (?,1,1,1,1,1,6,28,1,0,'FD','CA','00',?,?,?,?,'1/1',?,0,0,0,0,0,'','','','','',?,?)");
+                "VALUES (?,1,1,1,1,1,6,28,1,0,'FD','CA','00',?,?,?,?,'1/1',?,0,0,0,0,0,0,'','','','','',?,?)");
 
             while (rs.next()) {
                 Integer clienteCod = toIntOrNull(sCol(rs, "CLIENTE"));
