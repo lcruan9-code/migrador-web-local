@@ -133,7 +133,10 @@ public class GerenciadorMysqlDump {
             return false;
         }
 
-        if (sqlFile == null || !sqlFile.isFile()) {
+        // sqlFile == null: sobe o servidor vazio e para por aí. O unificador precisa disso
+        // — ele coloca cada dump no seu próprio schema via restaurarEm(), e importar um
+        // deles aqui antes seria só repetir o passo mais caro (a matriz costuma ter GBs).
+        if (sqlFile != null && !sqlFile.isFile()) {
             log.log("[MysqlDump] ❌ Arquivo .sql não encontrado: " + sqlFile);
             return false;
         }
@@ -196,6 +199,11 @@ public class GerenciadorMysqlDump {
         if (!esperarPronto(config, log)) {
             log.log("[MysqlDump] ❌ Servidor MySQL não ficou pronto a tempo.");
             return false;
+        }
+
+        if (sqlFile == null) {
+            log.log("[MysqlDump] Instância pronta (sem dump inicial): " + config.buildUrlMysqlOrigem());
+            return true;
         }
 
         // 3. Restaurar o dump .sql via stdin do cliente mysql dentro do container
@@ -273,9 +281,21 @@ public class GerenciadorMysqlDump {
         }
 
         log.log("[MysqlDump] Importando " + sqlFile.getName() + " em " + schema + "...");
+        // O schema alvo so vale se o dump nao trocar de banco no meio do caminho. Dump do
+        // LC comeca com "CREATE DATABASE IF NOT EXISTS lc_sistemas; USE lc_sistemas;" — o
+        // USE sobrepoe o banco default da linha de comando e TUDO cai em lc_sistemas.
+        // Na unificacao isso e destrutivo em silencio: matriz e filial vao para o mesmo
+        // schema e a segunda sobrescreve a primeira. Por isso as duas linhas sao cortadas
+        // do stream (ancoradas em linha inteira, para nao pegar dado dentro de INSERT).
+        // FOREIGN_KEY_CHECKS=0: o dump cria tabelas em ordem alfabetica, entao ha FK
+        // apontando para tabela ainda inexistente (mesmo motivo do prepararInstancia).
         DockerResult imp = exec(log, false, TIMEOUT_RESTORE, sqlFile,
                 "docker", "exec", "-i", containerName,
-                "mysql", "-uroot", "-p" + senhaRoot, "--default-character-set=latin1", schema);
+                "sh", "-c", "{ echo 'SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0;'; "
+                    + "sed -E '1s/^\\xef\\xbb\\xbf//; "
+                    + "/^USE[ `][^;]*;[[:space:]]*$/Id; "
+                    + "/^CREATE DATABASE[ `][^;]*;[[:space:]]*$/Id'; } | "
+                    + "mysql -uroot -p" + senhaRoot + " --default-character-set=latin1 " + schema);
         if (imp.exit != 0) {
             log.log("[MysqlDump] Falha ao importar em " + schema + ": " + imp.out);
             return false;

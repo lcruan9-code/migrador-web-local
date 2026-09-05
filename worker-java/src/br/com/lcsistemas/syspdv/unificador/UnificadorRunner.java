@@ -34,16 +34,16 @@ public final class UnificadorRunner {
         GerenciadorMysqlDump gerenciador = new GerenciadorMysqlDump(jobId);
         try {
             MigracaoConfig config = new MigracaoConfig();
-            File primeiro = new File(caminhosArquivos.get(0));
 
-            if (!gerenciador.prepararInstancia(config, primeiro, log::log)) {
+            // Container vazio: cada dump entra uma unica vez, no seu proprio schema.
+            // Passar um arquivo aqui importaria a matriz duas vezes — e ela e sempre o
+            // maior dump da unificacao.
+            if (!gerenciador.prepararInstancia(config, null, log::log)) {
                 throw new IllegalStateException(
                         "Nao foi possivel subir o banco temporario do unificador.");
             }
 
-            // O prepararInstancia ja importou o primeiro arquivo no schema padrao;
-            // aqui recolocamos cada arquivo no seu proprio schema, inclusive a matriz,
-            // para que todos fiquem lado a lado com nomes previsiveis.
+            // Cada arquivo no seu proprio schema, lado a lado com nomes previsiveis.
             for (int i = 0; i < caminhosArquivos.size(); i++) {
                 File arq = new File(caminhosArquivos.get(i));
                 if (!gerenciador.restaurarEm(nomeSchema(i), arq, log)) {
