@@ -1702,6 +1702,23 @@ public class AppWorker {
                 long totMb = 0; try { totMb = Files.size(fdbPath) / 1048576; } catch (Exception ignored) {}
                 job.addLog("[Upload] Upload concluído (" + chunkFiles.length + " parte(s), " + totMb + " MB). Arquivo montado: " + safeName);
 
+                // .zip/.rar → extrai antes de qualquer outro tratamento. O fluxo
+                // original (inclusive a restauração .fbk abaixo) segue com o arquivo
+                // de dentro, sem saber que veio compactado.
+                if (br.com.lcsistemas.syspdv.util.Descompactador.ehCompactado(filename)) {
+                    Path extractDir = chunkDir.resolve("extraido");
+                    job.addLog("[Descompactador] Arquivo compactado recebido: " + filename);
+                    Path escolhido = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
+                        fdbPath, extractDir,
+                        java.util.Arrays.asList(".fdb", ".fbk", ".gbk", ".bak", ".mdf", ".backup", ".dump", ".sql"),
+                        job::addLog);
+                    long escMb = 0;
+                    try { escMb = Files.size(escolhido) / 1048576; } catch (Exception ignored) {}
+                    job.addLog("[Descompactador] Arquivo escolhido: " + escolhido.getFileName() + " — " + escMb + " MB.");
+                    fdbPath  = escolhido;
+                    filename = escolhido.getFileName().toString();
+                }
+
                 // .FBK → restaura antes de migrar
                 Path finalPath = fdbPath;
                 String lname = filename.toLowerCase();
