@@ -341,6 +341,16 @@ export async function enviarPlanilhas({
 
 export type InspecaoUnificacao = Record<string, unknown>;
 
+/**
+ * Mesma regra do ChunkAuxHandler no worker (AppWorker.java): o nome recebido é
+ * gravado com todo caractere fora de [\w.-] trocado por "_". Espelhamos aqui para
+ * pedir a inspeção pelo nome que existe em disco, não pelo que o usuário escolheu.
+ */
+function nomeNoServidor(nome: string): string {
+  const limpo = nome.replace(/[^\w.\-]/g, "_");
+  return limpo === "" ? "aux.dat" : limpo;
+}
+
 export async function enviarUnificacao({
   matriz, filiais, onProgresso, onLog, signal,
 }: {
@@ -384,7 +394,10 @@ export async function enviarUnificacao({
   const resp = await fetch(urlPesada("/api/unificar/inspecionar"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jobId: jobUuid, arquivos: todos.map((f) => f.name) }),
+    // O nome vai sanitizado: o ChunkAuxHandler grava com [^\w.-] trocado por "_",
+    // então "MATRIZ 2026 1310.rar" está em disco como "MATRIZ_2026_1310.rar".
+    // Mandar o nome original aqui daria "arquivo não encontrado".
+    body: JSON.stringify({ jobId: jobUuid, arquivos: todos.map((f) => nomeNoServidor(f.name)) }),
     signal,
   });
   const inspecao = (await resp.json()) as InspecaoUnificacao;
