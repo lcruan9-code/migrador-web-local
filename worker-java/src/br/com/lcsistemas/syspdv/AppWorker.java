@@ -102,6 +102,7 @@ public class AppWorker {
         server.createContext("/api/cancel",           new CancelHandler());
         server.createContext("/api/admin/cancel",     new AdminCancelHandler());
         server.createContext("/api/unificar/inspecionar", new UnificarInspecionarHandler());
+        server.createContext("/api/unificar/inspecao", new UnificarInspecaoStatusHandler());
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();
         System.out.println("[AppWorker] Rodando em http://localhost:" + PORT);
@@ -1012,6 +1013,39 @@ public class AppWorker {
     }
 
     /** POST /api/unificar/inspecionar — etapa 1 do unificador de empresas. */
+    /**
+     * Resultado da inspecao do unificador, por jobId. A inspecao leva de 10 a 15
+     * minutos (extrair GBs de .rar + restaurar cada dump) e NAO cabe numa unica
+     * resposta HTTP: o tunel do Cloudflare corta a conexao muito antes, e o
+     * navegador mostra "Failed to fetch" com o worker ainda trabalhando. Entao o
+     * POST responde na hora e o portal acompanha por GET, igual a migracao.
+     *
+     * Valor: JSON pronto da inspecao, ou {"erro": "..."}. Ausente = ainda rodando.
+     */
+    static final java.util.Map<String, String> UNIFICACAO_RESULTADO = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * GET /api/unificar/inspecao/{jobId} — acompanha a inspecao disparada pelo POST.
+     * Enquanto roda devolve {"status":"processando"}; no fim, o JSON da inspecao
+     * (ou o erro). O portal faz polling: uma resposta so' no fim nao sobreviveria
+     * ao tunel, que derruba conexoes longas.
+     */
+    static class UnificarInspecaoStatusHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex, 204, ""); return; }
+            String[] parts = ex.getRequestURI().getPath().split("/");
+            if (parts.length < 5) { respond(ex, 400, err("Use /api/unificar/inspecao/{jobId}")); return; }
+            String jobId = parts[4];
+            String pronto = UNIFICACAO_RESULTADO.get(jobId);
+            if (pronto == null) {
+                respond(ex, 200, "{\"status\":\"processando\"}");
+                return;
+            }
+            respond(ex, 200, pronto);
+        }
+    }
+
     static class UnificarInspecionarHandler implements HttpHandler {
         @Override public void handle(HttpExchange ex) throws IOException {
             addCors(ex);
@@ -1060,19 +1094,8 @@ public class AppWorker {
                         return;
                     }
 
-                    // .zip/.rar → extrai antes de inspecionar. Cada arquivo ganha sua
-                    // propria pasta: dois compactados com "dump.sql" dentro se
-                    // sobrescreveriam se dividissem o destino.
-                    if (br.com.lcsistemas.syspdv.util.Descompactador.ehCompactado(p.getFileName().toString())) {
-                        Path destino = chunkDir.resolve("extraido-uni").resolve(String.valueOf(arquivos.size()));
-                        log.log("Arquivo compactado recebido: " + p.getFileName());
-                        p = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
-                                p, destino,
-                                java.util.Arrays.asList(".sql", ".dump"),
-                                log::log);
-                        log.log("Arquivo escolhido: " + p.getFileName());
-                    }
-
+                    // A extracao NAO acontece aqui: um .rar de 172 MB rende 2,8 GB e
+                    // leva minutos. O POST so' confere que os arquivos existem.
                     arquivos.add(p.toString());
                 }
                 if (arquivos.size() < 2) {
@@ -1080,8 +1103,49 @@ public class AppWorker {
                     return;
                 }
 
-                respond(ex, 200, br.com.lcsistemas.syspdv.unificador.UnificadorRunner
-                        .inspecionar(jobId, arquivos, log));
+                // A partir daqui e' trabalho longo: responde ja e segue em background.
+                UNIFICACAO_RESULTADO.remove(jobId);
+                final List<String> arqs = arquivos;
+                final Path dirDoJob = chunkDir;
+                Thread t = new Thread(() -> {
+                    try {
+                        // .zip/.rar → extrai antes de inspecionar. Cada arquivo ganha sua
+                        // propria pasta: dois compactados com "dump.sql" dentro se
+                        // sobrescreveriam se dividissem o destino.
+                        List<String> prontos = new ArrayList<>();
+                        for (String caminho : arqs) {
+                            Path p2 = java.nio.file.Paths.get(caminho);
+                            if (br.com.lcsistemas.syspdv.util.Descompactador.ehCompactado(
+                                    p2.getFileName().toString())) {
+                                Path destino = dirDoJob.resolve("extraido-uni")
+                                        .resolve(String.valueOf(prontos.size()));
+                                log.log("Arquivo compactado recebido: " + p2.getFileName());
+                                p2 = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
+                                        p2, destino,
+                                        java.util.Arrays.asList(".sql", ".dump"),
+                                        log::log);
+                                log.log("Arquivo escolhido: " + p2.getFileName());
+                            }
+                            prontos.add(p2.toString());
+                        }
+                        UNIFICACAO_RESULTADO.put(jobId,
+                            br.com.lcsistemas.syspdv.unificador.UnificadorRunner
+                                .inspecionar(jobId, prontos, log));
+                    } catch (Exception e) {
+                        StringBuilder msg = new StringBuilder("Falha na inspecao: ").append(e.getMessage());
+                        synchronized (diagnostico) {
+                            for (String d : diagnostico) msg.append(" | ").append(d);
+                        }
+                        UNIFICACAO_RESULTADO.put(jobId, err(msg.toString()));
+                    }
+                }, "unificador-" + jobId.substring(0, Math.min(8, jobId.length())));
+                t.setDaemon(true);
+                t.start();
+
+                ObjectNode aceito = JSON.createObjectNode();
+                aceito.put("jobId", jobId);
+                aceito.put("status", "processando");
+                respond(ex, 202, JSON.writeValueAsString(aceito));
             } catch (Exception e) {
                 StringBuilder msg = new StringBuilder("Falha na inspecao: ").append(e.getMessage());
                 synchronized (diagnostico) {

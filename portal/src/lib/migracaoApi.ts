@@ -400,9 +400,49 @@ export async function enviarUnificacao({
     body: JSON.stringify({ jobId: jobUuid, arquivos: todos.map((f) => nomeNoServidor(f.name)) }),
     signal,
   });
-  const inspecao = (await resp.json()) as InspecaoUnificacao;
-  if (!resp.ok || inspecao.erro) {
-    throw new Error(String(inspecao.erro ?? `Inspeção falhou: HTTP ${resp.status}`));
+  const aceite = (await resp.json()) as { erro?: string };
+  if (!resp.ok || aceite.erro) {
+    throw new Error(String(aceite.erro ?? `Inspeção falhou: HTTP ${resp.status}`));
   }
+
+  // A inspeção leva de 10 a 15 minutos (extrair GBs de .rar + restaurar cada dump).
+  // Esperar isso numa única resposta não funciona: o túnel do Cloudflare derruba a
+  // conexão bem antes e o navegador mostra "Failed to fetch" com o worker ainda
+  // trabalhando. Por isso o POST só aceita o trabalho e acompanhamos por polling.
+  const inspecao = await aguardarInspecao(jobUuid, onLog, signal);
   return { jobId: jobUuid, inspecao };
+}
+
+const POLL_INSPECAO_MS = 5000;
+
+async function aguardarInspecao(
+  jobId: string,
+  onLog: (m: string) => void,
+  signal?: AbortSignal,
+): Promise<InspecaoUnificacao> {
+  let minutos = 0;
+  for (;;) {
+    if (signal?.aborted) throw new Error("Inspeção cancelada.");
+    await new Promise((r) => setTimeout(r, POLL_INSPECAO_MS));
+
+    let corpo: (InspecaoUnificacao & { status?: string }) | null = null;
+    try {
+      const r = await fetch(urlPesada(`/api/unificar/inspecao/${jobId}`), { signal });
+      if (r.ok) corpo = await r.json();
+    } catch {
+      // Falha de rede pontual não cancela o acompanhamento: o worker segue
+      // trabalhando e a próxima tentativa reencontra o resultado.
+      corpo = null;
+    }
+
+    if (corpo && corpo.status !== "processando") {
+      if (corpo.erro) throw new Error(String(corpo.erro));
+      return corpo as InspecaoUnificacao;
+    }
+
+    minutos += POLL_INSPECAO_MS / 60000;
+    if (Number.isInteger(minutos)) {
+      onLog(`[Portal] Ainda restaurando e inspecionando (${minutos} min)...`);
+    }
+  }
 }
