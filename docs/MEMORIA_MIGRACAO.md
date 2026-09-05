@@ -1,0 +1,156 @@
+# Memória operacional — criar e validar um sistema de migração
+
+> Leia este arquivo **antes** de investigar o projeto. Ele existe para evitar que cada
+> sessão redescubra as mesmas coisas gastando tokens. Se você aprender algo novo que
+> valeria para a próxima migração, acrescente aqui.
+>
+> Atualizado: 2026-09-05
+
+---
+
+## 1. Onde ficam as coisas (não procure de novo)
+
+| O quê | Caminho |
+|---|---|
+| Repositório ativo | `C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local` |
+| Pasta de um sistema | `worker-java/src/br/com/lcsistemas/syspdv/<sistema>/` |
+| Registro de origem | `syspdv/config/RegistroSistemas.java` — `MAP.put("<sis>", new Origem(tipo, schema, database))` |
+| Ligação da migração | `syspdv/adaptador/FabricaMigracao.java` — bloco `if ("<sis>".equalsIgnoreCase(sistema))` |
+| Schema de destino | `syspdv/resource/banco_novo.sql` |
+| Catálogo do portal | `portal/src/lib/sistemasCatalogados.ts` |
+| Assistente (tela) | `portal/src/app/_assistente/AssistenteMigracao.tsx` |
+| Pente fino | `worker-java/tools/validar_colunas.ps1` |
+
+**`migradorweb-deploy` é espelho defasado. Nunca edite lá.**
+
+**Firebird não precisa ser instalado:** as 4 versões (2.5.9 / 3.0.14 / 4.0.6 / 5.0.4) já
+estão versionadas em `worker-java/FIREBIRD`. As 24 libs Java também, em `worker-java/lib`.
+
+---
+
+## 2. Comandos (use exatamente assim)
+
+```bash
+cd "/c/PROJETOS/Ruan/NETBENAS - COWORK/migrador-web-local/worker-java"
+rm -rf bin && cmd //c ".\build.bat"      # o .\ é obrigatório
+cmd //c ".\run-tests.bat"
+```
+
+**Três armadilhas do `run-tests.bat`, todas já medidas:**
+
+1. Ele **sempre** devolve código de saída 1 em terminal não interativo (culpa do comando
+   `COLOR`). Julgue pela saída do JUnit — `X tests successful, 0 tests failed`.
+2. Ele só recompila `src/` se `bin/br` não existir. Depois de criar classes novas, faça
+   `rm -rf bin` antes, senão você lê erros de compilação fantasma de um `bin` velho.
+3. Ele apaga e regenera `worker-java/test-sources.txt`, que é **rastreado pelo git**.
+   Rode `git checkout -- worker-java/test-sources.txt` antes de commitar.
+
+Uma quarta, mais traiçoeira: o `del test-sources.txt` zera o `%ERRORLEVEL%` antes da
+checagem de erro de compilação. Um erro de compilação **nos testes** pode passar como
+"sucesso" com uma contagem **menor** de testes. **Sempre confira o número total**, não só
+a ausência de falhas.
+
+Testes que precisam de banco usam um MySQL descartável, nunca o da máquina:
+
+```bash
+docker run -d --name uni-test-mysql -e MYSQL_ROOT_PASSWORD=testpwd -p 3399:3306 mysql:5.7
+export UNI_TEST_URL='jdbc:mysql://localhost:3399/?useSSL=false&allowPublicKeyRetrieval=true'
+export UNI_TEST_USER='root'; export UNI_TEST_PASS='testpwd'
+```
+
+**A porta 3306 desta máquina é produção, com bases de clientes reais.** Nunca aponte
+teste para lá.
+
+---
+
+## 3. Armadilhas de tradução do `.txt` (as que já custaram um ciclo)
+
+O `.txt` de mapeamento é escrito para rodar **no MySQL**, depois de o banco de origem já
+ter sido importado para lá. O step Java lê **direto da origem** (Firebird, SQL Server,
+Postgres). Isso muda o comportamento em pontos que passam despercebidos:
+
+### 3.1 Comparação de texto é sensível a maiúsculas fora do MySQL
+
+No MySQL, `WHERE situacao = 'em aberto'` casa com `EM ABERTO`. **No Firebird não.**
+O mesmo `.txt` do GALAGO usava `'em aberto'` no receber e `'EM ABERTO'` no pagar — no
+MySQL tanto faz, no Firebird um dos dois retorna zero em silêncio.
+
+**Sempre traduza para:** `WHERE UPPER(TRIM(COLUNA)) = 'VALOR'`
+O `TRIM` também cobre `CHAR` do Firebird, que preenche com espaços à direita.
+
+### 3.2 Contagem de colunas do INSERT
+
+Erro `Column count does not match` — o `.txt` tem uma lista longa e é fácil perder um
+valor. Antes de compilar, **conte** colunas × valores de cada INSERT. Fazer isso de uma
+vez em todos os steps custa um comando e evita descobrir erro a erro numa migração de
+horas.
+
+### 3.3 Tabela citada no `.txt` que não existe no banco
+
+Aconteceu com `PRINCIPIO_ATIVO` no GALAGO. Antes de escrever o step, **liste as tabelas
+reais** (`RDB$RELATIONS` no Firebird). Se faltar, **não invente**: reporte ao supervisor,
+porque pode ser que o banco entregue seja de outra versão ou de outro cliente.
+
+### 3.4 Filtros que o `.txt` aplica antes do INSERT
+
+O `.txt` costuma fazer `UPDATE`s de correção na origem antes de inserir (unidade vazia
+→ `UN`, limpar `codigoncm`, `codigo_barra` inválido, etc.). Esses `UPDATE`s viram
+**tratamento dentro do step**, não são opcionais.
+
+### 3.5 Registro que não casa FK não pode sumir
+
+Quando o `.txt` faz `UPDATE ... SET id_x = 1 WHERE id_x IS NULL`, ele está dizendo
+"quem não casar vai para o padrão". O step tem que fazer o mesmo, **não** descartar a
+linha — senão a contagem final não bate com o SQL manual.
+
+### 3.6 CST/CFOP ramifica pelo REGIME
+
+Todo `.txt` que toca tributação tem um bloco para SIMPLES (`tabela='B'`, CSOSN) e outro
+para NORMAL (`tabela='A'`, CST). Use o regime que veio da configuração do job. **Nunca
+heurística.**
+
+---
+
+## 4. Regras obrigatórias em todo step
+
+- `fit(valor, N)` em **todo** VARCHAR antes de inserir.
+- `limparTelefone(x, 14)` em telefone/celular/fax — e telefone vai nos **campos próprios**
+  (`telefone`, `tel_comercial`), não só na observação.
+- Nunca `getInt`/`getDouble` direto da origem: use `toIntOrNull` (código, barras) e
+  `numBR` (valor pt-BR) do `StepBase`.
+- `try/catch` por linha, com `guardarAmostraErro(ctx, msg)`.
+- Sempre `contarInseridos` / `contarIgnorados` / `contarErros`.
+- FKs por mapas do contexto (`ctx.setMapaCliente`, `ctx.setMapaFornecedor`, `ctx.put`).
+- Logue diagnóstico quando um filtro puder zerar o step (ex.: distribuição da coluna
+  usada no `WHERE`). Um `LOG.info` ali economiza um ciclo inteiro de upload.
+
+---
+
+## 5. Deploy e ambiente
+
+- **Deploy é por push.** Um runner do GitHub Actions espelha para `C:\migrador-worker`
+  (produção) e recompila. Se a correção não aparece em produção, o runner ainda não
+  espelhou — confira o `.class` lá antes de investigar o código.
+- O worker de produção **não** roda do repositório de desenvolvimento.
+- O túnel gratuito do Cloudflare **troca de URL a cada reinício**; quando isso acontece o
+  site diz "Servidor offline" até `deploy\Publicar-Producao.ps1` rodar. O navegador ainda
+  pode servir o JS antigo — `Ctrl+Shift+R`.
+- **Nunca rode `next build` com o dev server no ar** — corrompe o `.next` e a página
+  perde o estilo.
+- Upload aceita `.zip` e `.rar` (o worker extrai). Há **dois** caminhos de upload:
+  `ProcessarHandler` (arquivo pequeno, único) e `FinalizeHandler` (em partes, o normal
+  para arquivo grande). Mudança no fluxo de upload precisa entrar **nos dois**.
+
+---
+
+## 6. Sistemas com tarja "Mapeado" — o que significa
+
+No catálogo (`sistemasCatalogados.ts`), `status` tem três valores:
+
+- `ok` — o worker migra sozinho.
+- `mapeado` — existe `.txt` manual completo, mas **ainda não há steps Java**. É o alvo
+  natural do orquestrador: o `.txt` já tem toda a regra, falta traduzir.
+- `incompleto` — nem o `.txt` cobre tudo (`faltando` lista o que falta).
+
+Ao concluir um sistema, mude o `status` para `"ok"` — é o que tira a tarja e o aviso de
+script manual na tela.
