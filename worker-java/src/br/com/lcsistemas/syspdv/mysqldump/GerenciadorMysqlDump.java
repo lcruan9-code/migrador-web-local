@@ -55,7 +55,11 @@ public class GerenciadorMysqlDump {
     private static final long TIMEOUT_RESTORE = 1200;   // dump grande (74 MB) no stdin
 
     // Espera de readiness via JDBC
-    private static final long READY_TIMEOUT_MS = 120_000;
+    // 5 min, nao 2. O servidor sobe junto com um upload de centenas de MB e, no
+    // unificador, logo depois de extrair GBs de .rar — sob essa carga o MySQL ja
+    // ficou pronto so' na 8a tentativa. Estourar aqui joga fora o upload inteiro,
+    // entao esperar mais e' muito mais barato que falhar.
+    private static final long READY_TIMEOUT_MS = 300_000;
     private static final long READY_SLEEP_MS   = 2_000;
 
     private final String  containerName;

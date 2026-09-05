@@ -1018,8 +1018,16 @@ public class AppWorker {
             if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex, 204, ""); return; }
             if (!"POST".equalsIgnoreCase(ex.getRequestMethod()))   { respond(ex, 405, err("Use POST")); return; }
 
-            br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird.LogCallback log =
-                    msg -> System.out.println("[Unificador] " + msg);
+            // Guarda as linhas de diagnostico (as com X) para devolve-las ao portal se
+            // algo falhar. Sem isso o operador ve so "nao foi possivel subir o banco
+            // temporario" e o motivo real (Docker fora, sem porta, MySQL nao ficou
+            // pronto a tempo) fica preso no console do worker.
+            final java.util.List<String> diagnostico =
+                    java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+            br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird.LogCallback log = msg -> {
+                System.out.println("[Unificador] " + msg);
+                if (msg != null && msg.indexOf('❌') >= 0) diagnostico.add(msg.trim());
+            };
 
             if (!br.com.lcsistemas.syspdv.mysqldump.GerenciadorMysqlDump.dockerDisponivel(log)) {
                 respond(ex, 503, err("Docker indisponivel: o unificador precisa dele para "
@@ -1075,7 +1083,11 @@ public class AppWorker {
                 respond(ex, 200, br.com.lcsistemas.syspdv.unificador.UnificadorRunner
                         .inspecionar(jobId, arquivos, log));
             } catch (Exception e) {
-                respond(ex, 500, err("Falha na inspecao: " + e.getMessage()));
+                StringBuilder msg = new StringBuilder("Falha na inspecao: ").append(e.getMessage());
+                synchronized (diagnostico) {
+                    for (String d : diagnostico) msg.append(" | ").append(d);
+                }
+                respond(ex, 500, err(msg.toString()));
             }
         }
     }
