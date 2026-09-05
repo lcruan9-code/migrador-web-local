@@ -309,6 +309,85 @@ public class GerenciadorMysqlDump {
         return true;
     }
 
+    /**
+     * Exporta um schema do container para um arquivo {@code .sql} local.
+     *
+     * Usado pelo unificador para entregar a matriz já unificada. O dump sai SEM
+     * {@code CREATE DATABASE} e SEM {@code USE} (é {@code mysqldump <schema>}, não
+     * {@code --databases}), no mesmo formato que a migração normal entrega — quem
+     * importa escolhe o banco de destino.
+     *
+     * A saída vai direto para o arquivo, nunca para memória: a matriz real do caso
+     * de 2026-09-05 rendeu 2,87 GB, e ler isso num {@code String} derruba o worker.
+     *
+     * @return true se o arquivo foi gerado e não ficou vazio
+     */
+    public boolean exportarSchema(String schema, File destino, LogCallback log) {
+        if (!iniciado) {
+            if (log != null) log.log("[MysqlDump] exportarSchema antes de prepararInstancia — abortando.");
+            return false;
+        }
+        if (!schema.matches("[A-Za-z0-9_]{1,60}")) {
+            if (log != null) log.log("[MysqlDump] Nome de schema invalido: " + schema);
+            return false;
+        }
+
+        if (log != null) log.log("[MysqlDump] Gerando o dump de " + schema + " — pode levar minutos...");
+        File erros = new File(destino.getAbsolutePath() + ".err");
+        try {
+            ProcessBuilder pb = new ProcessBuilder(
+                    "docker", "exec", containerName,
+                    "mysqldump", "-uroot", "-p" + senhaRoot,
+                    "--default-character-set=latin1",
+                    "--single-transaction", "--skip-lock-tables",
+                    "--no-tablespaces", "--set-gtid-purged=OFF",
+                    schema);
+            pb.redirectOutput(destino);
+            pb.redirectError(erros);
+            Process p = pb.start();
+            boolean done = p.waitFor(TIMEOUT_RESTORE, TimeUnit.SECONDS);
+            if (!done) {
+                p.destroyForcibly();
+                if (log != null) log.log("[MysqlDump] ❌ mysqldump estourou o tempo limite.");
+                return false;
+            }
+            if (p.exitValue() != 0) {
+                if (log != null) log.log("[MysqlDump] ❌ mysqldump falhou (exit " + p.exitValue()
+                        + "): " + abbrev(lerInicio(erros)));
+                return false;
+            }
+            if (!destino.isFile() || destino.length() == 0) {
+                if (log != null) log.log("[MysqlDump] ❌ O dump gerado ficou vazio.");
+                return false;
+            }
+            if (log != null) {
+                log.log("[MysqlDump] ✅ Dump de " + schema + " gerado ("
+                        + (destino.length() / 1_048_576) + " MB).");
+            }
+            return true;
+        } catch (Exception e) {
+            if (log != null) log.log("[MysqlDump] ❌ Falha ao exportar " + schema + ": " + e.getMessage());
+            return false;
+        } finally {
+            if (erros.exists() && erros.length() == 0) erros.delete();
+        }
+    }
+
+    /** Primeiros 4 KB de um arquivo de erro — o suficiente para o diagnóstico. */
+    private static String lerInicio(File f) {
+        if (f == null || !f.isFile()) return "";
+        try (BufferedReader br = new BufferedReader(new java.io.FileReader(f))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null && sb.length() < 4096) {
+                sb.append(line).append('\n');
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     // =========================================================================
     //  Internos
     // =========================================================================

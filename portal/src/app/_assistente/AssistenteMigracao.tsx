@@ -27,9 +27,9 @@ import {
 } from "@/lib/catalogoSistemas";
 import {
   buscarCidades, buscarEstados, buscarStatus, cancelarJob,
-  enviarMigracaoBanco, enviarPlanilhas, enviarUnificacao, urlDownload,
+  enviarMigracaoBanco, enviarPlanilhas, enviarUnificacao, executarUnificacao, urlDownload,
   type Cidade, type Estado, type JobStatus, type LinhasPlanilha,
-  type InspecaoUnificacao,
+  type InspecaoUnificacao, type AlocacaoProposta, type ResultadoUnificacao,
 } from "@/lib/migracaoApi";
 
 /**
@@ -75,7 +75,32 @@ function resumoInspecao(insp: InspecaoUnificacao): string[] {
     if (a.criarLocal) linhas.push("[Proposta]   O local de estoque será criado.");
   }
 
-  linhas.push("[Inspeção] Nada foi gravado: esta etapa só lê e propõe.");
+  linhas.push("[Inspeção] Nada foi gravado ainda: esta etapa só lê e propõe.");
+  return linhas;
+}
+
+/**
+ * Traduz o resultado da gravação para o log, no mesmo formato "[Etapa] frase".
+ * O JSON tem um objeto por step de cada filial; quem lê a tela quer saber o que
+ * entrou no banco e se sobrou algum erro.
+ */
+function resumoUnificacao(r: ResultadoUnificacao): string[] {
+  const n = (v: number) => v.toLocaleString("pt-BR");
+  const linhas: string[] = [];
+
+  for (const f of r.filiais ?? []) {
+    linhas.push(`[Filial] ${f.arquivo} → empresa ${f.idEmpresa}, `
+      + `estoque no local ${f.idLocalEstoque}: ${n(f.totalInserido)} registro(s).`);
+    for (const s of f.steps ?? []) {
+      const detalhe = s.detalhe ? ` — ${s.detalhe}` : "";
+      linhas.push(`[Step] ${s.step}: ${n(s.inseridos)} inserido(s), `
+        + `${n(s.ignorados)} ignorado(s), ${n(s.erros)} erro(s)${detalhe}`);
+    }
+    for (const e of f.amostraErros ?? []) linhas.push(`[Erro] ${e}`);
+  }
+
+  const mb = (r.tamanhoBytes ?? 0) / 1048576;
+  linhas.push(`[Unificação] Banco unificado gerado: ${r.arquivo} (${mb.toFixed(0)} MB).`);
   return linhas;
 }
 
@@ -147,6 +172,16 @@ export default function AssistenteMigracao() {
   const [fila, setFila] = useState({ posicao: -1, rodando: 0, aguardando: 0 });
   const [workerOnline, setWorkerOnline] = useState<boolean | null>(null);
   const [lcWebNoJob, setLcWebNoJob] = useState(false);
+
+  /* ── Unificador ──
+     A inspeção fica guardada porque a etapa 6 mostra a proposta e só grava
+     depois que o operador confirma. `alocacao` é editável: o sistema propõe e
+     explica, quem decide em qual empresa a filial entra é o operador. */
+  const [jobUni, setJobUni] = useState<string | null>(null);
+  const [inspecaoUni, setInspecaoUni] = useState<InspecaoUnificacao | null>(null);
+  const [alocacao, setAlocacao] = useState<AlocacaoProposta[]>([]);
+  const [faseUni, setFaseUni] = useState<"inspecao" | "gravando" | "pronto">("inspecao");
+  const [dedupPorNome, setDedupPorNome] = useState(true);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -449,7 +484,7 @@ export default function AssistenteMigracao() {
       } else if (isUnificar) {
         if (!arqMatriz) throw new Error("Selecione o banco da matriz.");
         if (arqFiliais.length === 0) throw new Error("Adicione ao menos um banco de filial.");
-        const { jobId: jobUni, inspecao } = await enviarUnificacao({
+        const { jobId: jobIdUni, inspecao } = await enviarUnificacao({
           matriz: arqMatriz, filiais: arqFiliais,
           onLog: (m) => setLogs((l) => [...l, m]),
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
@@ -459,6 +494,10 @@ export default function AssistenteMigracao() {
         // centenas de linhas de objeto esconde justamente o que importa.
 
         setLogs((l) => [...l, ...resumoInspecao(inspecao)]);
+        setJobUni(jobIdUni);
+        setInspecaoUni(inspecao);
+        setAlocacao(inspecao.alocacao ?? []);
+        setFaseUni("inspecao");
         setUploadInfo("");
         setStatus("CONCLUIDO");
         setEnviando(false);
@@ -489,6 +528,49 @@ export default function AssistenteMigracao() {
     }
   };
 
+  /* ── Etapa 2 do unificador: grava e entrega o arquivo ──
+     Só roda depois que o operador confere a proposta. O worker recusa apontar uma
+     filial para empresa em uso, ou duas filiais para a mesma empresa. */
+  const gravarUnificacao = async () => {
+    if (!jobUni) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setErro(null);
+    setFaseUni("gravando");
+    setStatus("PROCESSANDO");
+    setEnviando(true);
+    setLogs((l) => [...l, "[Unificação] Gravando o banco unificado..."]);
+
+    try {
+      const r = await executarUnificacao({
+        jobId: jobUni,
+        alocacao,
+        dedupProdutoPorNome: dedupPorNome,
+        tabelas: tabelasEfetivas,
+        onLog: (m) => setLogs((l) => [...l, m]),
+        signal: controller.signal,
+      });
+      setLogs((l) => [...l, ...resumoUnificacao(r)]);
+      setDownloadUrl(urlDownload(jobUni));
+      setFaseUni("pronto");
+      setStatus("CONCLUIDO");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErro(msg);
+      setStatus("ERRO");
+      setFaseUni("inspecao");
+      setLogs((l) => [...l, `[Unificação] ERRO: ${msg}`]);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  /** Altera um campo da alocação proposta sem mexer nos demais itens. */
+  const ajustarAlocacao = (i: number, campo: "idEmpresa" | "idLocalEstoque", valor: number) => {
+    setAlocacao((atual) => atual.map((a, j) => (j === i ? { ...a, [campo]: valor } : a)));
+  };
+
   const cancelar = async () => {
     abortRef.current?.abort();
     if (jobId) await cancelarJob(jobId);
@@ -502,6 +584,7 @@ export default function AssistenteMigracao() {
     setDownloadUrl(null); setUploadPct(0); setUploadInfo(""); setErro(null);
     setEnviando(false);
     setEtapa(0); setMaxEtapa(0);
+    setJobUni(null); setInspecaoUni(null); setAlocacao([]); setFaseUni("inspecao");
   };
 
   /* ── Toggle do pacote LC WEB ──
@@ -1090,7 +1173,7 @@ export default function AssistenteMigracao() {
                 <div className="card-head">
                   <div className="num">6</div>
                   <div>
-                    <h2>{isExcel ? "Importação" : "Migração"}</h2>
+                    <h2>{isUnificar ? "Unificação" : isExcel ? "Importação" : "Migração"}</h2>
                     <p>{status === "CONCLUIDO" ? "Finalizado."
                       : status === "ERRO" ? "A execução falhou."
                       : status === "CANCELADO" ? "Cancelado pelo usuário."
@@ -1123,22 +1206,86 @@ export default function AssistenteMigracao() {
                     </div>
                     <h2 style={{ margin: "0 0 6px" }}>
                       {status === "CONCLUIDO"
-                        ? (isUnificar ? "Inspeção concluída!" : isExcel ? "Importação concluída!" : "Migração concluída!")
+                        ? (isUnificar
+                            ? (faseUni === "pronto" ? "Banco unificado gerado!" : "Inspeção concluída!")
+                            : isExcel ? "Importação concluída!" : "Migração concluída!")
                         : status === "CANCELADO" ? "Execução cancelada" : "A execução falhou"}
                     </h2>
                     <p style={{ color: "var(--muted)", margin: 0 }}>
                       {status === "CONCLUIDO"
                         ? (isUnificar
-                            ? "Os bancos foram lidos e a proposta está abaixo. A gravação do banco unificado ainda não está disponível — nenhum arquivo foi gerado."
+                            ? (faseUni === "pronto"
+                                ? "Cadastro unificado, estoque e financeiro separados por empresa. Baixe o arquivo abaixo."
+                                : "Os bancos foram lidos. Confira a proposta abaixo e grave quando estiver certa — nada foi gravado ainda.")
                             : lcWebNoJob ? "Gerados o .sql padrão e o pacote LC WEB (.rar)." : "Arquivo TabelasParaImportacao.sql gerado.")
                         : "Confira o log abaixo para entender o motivo."}
                     </p>
                     <div className="dl-row">
-                      {downloadUrl && status === "CONCLUIDO" && !isUnificar && (
+                      {downloadUrl && status === "CONCLUIDO" && (!isUnificar || faseUni === "pronto") && (
                         <a className="btn btn-primary btn-lg" href={downloadUrl}>⬇️ Baixar resultado</a>
                       )}
                       <button type="button" className="btn btn-ghost" onClick={reiniciar}>↺ Nova migração</button>
                     </div>
+                  </div>
+                )}
+
+                {/* Proposta de alocação + botão de gravar (modo unificar) */}
+                {isUnificar && inspecaoUni && faseUni !== "gravando" && (
+                  <div style={{ marginTop: 18 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase", letterSpacing: ".4px" }}>
+                      Proposta de unificação
+                    </div>
+                    <div className="review">
+                      {alocacao.map((a, i) => {
+                        const filial = (inspecaoUni.filiais ?? [])[i];
+                        const dados = filial?.empresas?.[0];
+                        const p = filial?.previaDedup;
+                        return (
+                          <div className="rev-item" key={a.schemaFilial} style={{ display: "block" }}>
+                            <small>{dados ? `${dados.razaoSocial} (${dados.cnpj})` : a.schemaFilial}</small>
+                            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
+                              <label style={{ fontSize: 12.5 }}>
+                                Empresa{" "}
+                                <input type="number" min={2} value={a.idEmpresa}
+                                  disabled={faseUni === "pronto"}
+                                  onChange={(e) => ajustarAlocacao(i, "idEmpresa", Number(e.target.value))}
+                                  style={{ width: 70 }} />
+                              </label>
+                              <label style={{ fontSize: 12.5 }}>
+                                Local de estoque{" "}
+                                <input type="number" min={1} value={a.idLocalEstoque ?? ""}
+                                  disabled={faseUni === "pronto" || a.criarLocal}
+                                  placeholder={a.criarLocal ? "será criado" : ""}
+                                  onChange={(e) => ajustarAlocacao(i, "idLocalEstoque", Number(e.target.value))}
+                                  style={{ width: 90 }} />
+                              </label>
+                            </div>
+                            <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
+                              {a.motivo}
+                              {p ? ` · ${p.produtoPorBarras} produtos por código de barras, `
+                                 + `${p.produtoSoPorNome} só pelo nome, ${p.produtoNovo} novos` : ""}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {faseUni === "inspecao" && (
+                      <>
+                        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", margin: "12px 0", fontSize: 12.5 }}>
+                          <input type="checkbox" checked={dedupPorNome}
+                                 onChange={() => setDedupPorNome((v) => !v)} />
+                          <span>
+                            Juntar produtos pelo <b>nome exato</b> quando não houver código de barras.
+                            Desligue se o catálogo tiver descrições genéricas — nome exato é chave frágil.
+                          </span>
+                        </label>
+                        <button type="button" className="btn btn-orange btn-lg"
+                                onClick={gravarUnificacao} disabled={rodando}>
+                          🚀 Gravar banco unificado
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
 

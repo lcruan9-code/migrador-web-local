@@ -443,6 +443,105 @@ export async function enviarUnificacao({
   return { jobId: jobUuid, inspecao };
 }
 
+/* ─── Unificador: etapa 2 (execução) ───────────────────────────────────────
+   A inspeção só lê e propõe. Aqui o worker grava de fato: restaura os dumps de
+   novo, roda os steps por filial contra a matriz que vai crescendo e devolve o
+   `TabelasParaImportacao.sql` unificado para download.                        */
+
+export type ContagemStepUnificacao = {
+  step: string; inseridos: number; ignorados: number; erros: number; detalhe: string;
+};
+
+export type ResultadoFilialUnificacao = {
+  schema: string; arquivo: string; idEmpresa: number; idLocalEstoque: number;
+  totalInserido: number;
+  steps: ContagemStepUnificacao[];
+  amostraErros: string[];
+};
+
+export type ResultadoUnificacao = {
+  jobId?: string;
+  status?: string;
+  erro?: string;
+  arquivo?: string;
+  tamanhoBytes?: number;
+  filiais?: ResultadoFilialUnificacao[];
+};
+
+export async function executarUnificacao({
+  jobId, alocacao, dedupProdutoPorNome, tabelas, onLog, signal,
+}: {
+  jobId: string;
+  alocacao: AlocacaoProposta[];
+  dedupProdutoPorNome: boolean;
+  tabelas: string[];
+  onLog: (m: string) => void;
+  signal?: AbortSignal;
+}): Promise<ResultadoUnificacao> {
+  const resp = await fetch(urlPesada("/api/unificar/executar"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jobId,
+      filiais: alocacao.map((a) => ({
+        schema: a.schemaFilial,
+        idEmpresa: a.idEmpresa,
+        idLocalEstoque: a.idLocalEstoque ?? null,
+        criarEmpresa: a.criarEmpresa,
+        criarLocal: a.criarLocal,
+      })),
+      dedupProdutoPorNome,
+      tabelas,
+    }),
+    signal,
+  });
+  const aceite = (await resp.json()) as { erro?: string };
+  if (!resp.ok || aceite.erro) {
+    throw new Error(String(aceite.erro ?? `Unificação recusada: HTTP ${resp.status}`));
+  }
+
+  onLog("[Unificação] Pedido aceito. Restaurando os bancos e gravando (isso leva vários minutos)...");
+  return aguardarExecucao(jobId, onLog, signal);
+}
+
+async function aguardarExecucao(
+  jobId: string,
+  onLog: (m: string) => void,
+  signal?: AbortSignal,
+): Promise<ResultadoUnificacao> {
+  const ciclosPorMinuto = Math.round(60000 / POLL_INSPECAO_MS);
+  let ciclos = 0;
+  for (;;) {
+    if (signal?.aborted) throw new Error("Unificação cancelada.");
+    await new Promise((r) => setTimeout(r, POLL_INSPECAO_MS));
+
+    let corpo: (ResultadoUnificacao & { status?: string }) | null = null;
+    try {
+      const r = await fetch(urlPesada(`/api/unificar/execucao/${jobId}`), { signal });
+      // 404 = o worker não conhece este job. Esperar mais não traz resultado
+      // nenhum — só deixaria a tela em polling eterno.
+      if (r.status === 404) {
+        const j = (await r.json().catch(() => ({}))) as { erro?: string };
+        throw new Error(String(j.erro ?? "O servidor perdeu esta unificação. Reenvie os bancos."));
+      }
+      if (r.ok) corpo = await r.json();
+    } catch (e) {
+      if (e instanceof Error && e.message.includes("unificação")) throw e;
+      corpo = null;   // falha de rede pontual: o worker segue trabalhando
+    }
+
+    if (corpo && corpo.status !== "processando") {
+      if (corpo.erro) throw new Error(String(corpo.erro));
+      return corpo as ResultadoUnificacao;
+    }
+
+    ciclos += 1;
+    if (ciclos % ciclosPorMinuto === 0) {
+      onLog(`[Unificação] Ainda gravando (${ciclos / ciclosPorMinuto} min)...`);
+    }
+  }
+}
+
 const POLL_INSPECAO_MS = 5000;
 
 async function aguardarInspecao(

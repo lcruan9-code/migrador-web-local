@@ -103,6 +103,8 @@ public class AppWorker {
         server.createContext("/api/admin/cancel",     new AdminCancelHandler());
         server.createContext("/api/unificar/inspecionar", new UnificarInspecionarHandler());
         server.createContext("/api/unificar/inspecao", new UnificarInspecaoStatusHandler());
+        server.createContext("/api/unificar/executar", new UnificarExecutarHandler());
+        server.createContext("/api/unificar/execucao", new UnificarExecucaoStatusHandler());
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();
         System.out.println("[AppWorker] Rodando em http://localhost:" + PORT);
@@ -777,12 +779,15 @@ public class AppWorker {
             JobState job = JOBS.get(jobId);
 
             if (job != null && job.rarPath != null && Files.exists(job.rarPath)) {
-                byte[] rarBytes = Files.readAllBytes(job.rarPath);
-                String fn = job.rarPath.getFileName().toString();
-                ex.getResponseHeaders().add("Content-Type", "application/octet-stream");
-                ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"" + fn + "\"");
-                ex.sendResponseHeaders(200, rarBytes.length);
-                try (OutputStream os = ex.getResponseBody()) { os.write(rarBytes); }
+                enviarArquivo(ex, job.rarPath, job.rarPath.getFileName().toString());
+                return;
+            }
+
+            // Unificação: o job não passa pela fila de migração, então não existe em
+            // JOBS. O arquivo dele é registrado ao fim da execução.
+            Path unificado = UNIFICACAO_ARQUIVO.get(jobId);
+            if (unificado != null && Files.exists(unificado)) {
+                enviarArquivo(ex, unificado, "TabelasParaImportacao.sql");
                 return;
             }
 
@@ -790,11 +795,27 @@ public class AppWorker {
                 respond(ex, 404, err("Arquivo SQL não disponível. Certifique-se que a migração concluiu.")); return;
             }
 
-            byte[] bytes = Files.readAllBytes(job.sqlPath);
-            ex.getResponseHeaders().add("Content-Type", "application/octet-stream");
-            ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"TabelasParaImportacao.sql\"");
-            ex.sendResponseHeaders(200, bytes.length);
-            try (OutputStream os = ex.getResponseBody()) { os.write(bytes); }
+            enviarArquivo(ex, job.sqlPath, "TabelasParaImportacao.sql");
+        }
+    }
+
+    /**
+     * Envia um arquivo em STREAMING, nunca via {@code Files.readAllBytes}.
+     *
+     * O dump da unificação tem gigabytes — a matriz real do caso de 2026-09-05 deu
+     * 2,87 GB. Carregar isso em memória estoura o heap do worker e derruba TODOS os
+     * jobs em andamento, não só o download. {@code Files.copy} passa o arquivo em
+     * blocos, e o tamanho anunciado no cabeçalho deixa o navegador mostrar barra de
+     * progresso em vez de "tamanho desconhecido".
+     */
+    static void enviarArquivo(HttpExchange ex, Path arquivo, String nomeSaida) throws IOException {
+        long tamanho = Files.size(arquivo);
+        ex.getResponseHeaders().add("Content-Type", "application/octet-stream");
+        ex.getResponseHeaders().add("Content-Disposition",
+                "attachment; filename=\"" + nomeSaida + "\"");
+        ex.sendResponseHeaders(200, tamanho);
+        try (OutputStream os = ex.getResponseBody()) {
+            Files.copy(arquivo, os);
         }
     }
 
@@ -1141,6 +1162,10 @@ public class AppWorker {
                             }
                             prontos.add(p2.toString());
                         }
+                        // Guarda os .sql JÁ extraídos: a execução (etapa 2) usa
+                        // exatamente estes arquivos. Extrair 2,8 GB de novo custaria
+                        // minutos e não mudaria nada.
+                        UNIFICACAO_DUMPS.put(jobId, prontos);
                         UNIFICACAO_RESULTADO.put(jobId,
                             br.com.lcsistemas.syspdv.unificador.UnificadorRunner
                                 .inspecionar(jobId, prontos, log));
@@ -1161,6 +1186,143 @@ public class AppWorker {
                 respond(ex, 202, JSON.writeValueAsString(aceito));
             } catch (Exception e) {
                 StringBuilder msg = new StringBuilder("Falha na inspecao: ").append(e.getMessage());
+                synchronized (diagnostico) {
+                    for (String d : diagnostico) msg.append(" | ").append(d);
+                }
+                respond(ex, 500, err(msg.toString()));
+            }
+        }
+    }
+
+    // =========================================================================
+    //  Unificador — etapa 2 (execução)
+    // =========================================================================
+
+    /**
+     * Os {@code .sql} já extraídos de cada job, na ordem (matriz primeiro).
+     * Preenchido pela inspeção; a execução reusa em vez de extrair GBs de novo.
+     */
+    static final java.util.Map<String, List<String>> UNIFICACAO_DUMPS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Resultado da execução por jobId. Mesmo contrato da inspeção. */
+    static final java.util.Map<String, String> UNIFICACAO_EXECUCAO =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Dump unificado pronto, por jobId — servido pelo {@code DownloadHandler}. */
+    static final java.util.Map<String, Path> UNIFICACAO_ARQUIVO =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * GET /api/unificar/execucao/{jobId} — acompanha a execução disparada pelo POST.
+     *
+     * jobId desconhecido responde 404, NUNCA "processando": um job que o worker não
+     * conhece (reiniciado no meio, por exemplo) prenderia o portal em polling eterno,
+     * sem erro nenhum na tela.
+     */
+    static class UnificarExecucaoStatusHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex, 204, ""); return; }
+            String[] parts = ex.getRequestURI().getPath().split("/");
+            if (parts.length < 5) { respond(ex, 400, err("Use /api/unificar/execucao/{jobId}")); return; }
+            String jobId = parts[4];
+
+            String pronto = UNIFICACAO_EXECUCAO.get(jobId);
+            if (pronto == null) {
+                respond(ex, 404, err("Execucao nao encontrada para este job. "
+                        + "Se o servidor foi reiniciado, refaca o envio."));
+                return;
+            }
+            if (UNIFICACAO_EM_ANDAMENTO.equals(pronto)) {
+                respond(ex, 200, "{\"status\":\"processando\"}");
+                return;
+            }
+            respond(ex, 200, pronto);
+        }
+    }
+
+    /** POST /api/unificar/executar — etapa 2: grava a unificação e gera o arquivo. */
+    static class UnificarExecutarHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex, 204, ""); return; }
+            if (!"POST".equalsIgnoreCase(ex.getRequestMethod()))   { respond(ex, 405, err("Use POST")); return; }
+
+            final java.util.List<String> diagnostico =
+                    java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+            br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird.LogCallback log = msg -> {
+                System.out.println("[Unificador] " + msg);
+                if (msg != null && msg.indexOf('❌') >= 0) diagnostico.add(msg.trim());
+            };
+
+            if (!br.com.lcsistemas.syspdv.mysqldump.GerenciadorMysqlDump.dockerDisponivel(log)) {
+                respond(ex, 503, err("Docker indisponivel: o unificador precisa dele para "
+                        + "restaurar os dumps num banco temporario."));
+                return;
+            }
+
+            try {
+                com.fasterxml.jackson.databind.JsonNode body = JSON.readTree(ex.getRequestBody());
+
+                String jobId = body.path("jobId").asText("");
+                if (jobId.isEmpty()) { respond(ex, 400, err("jobId obrigatorio")); return; }
+
+                final List<String> dumps = UNIFICACAO_DUMPS.get(jobId);
+                if (dumps == null || dumps.size() < 2) {
+                    respond(ex, 404, err("Os bancos deste job nao estao mais no servidor. "
+                            + "Refaca o envio e a inspecao."));
+                    return;
+                }
+
+                final java.util.List<br.com.lcsistemas.syspdv.unificador.modelo.AlocacaoProposta> alocacao =
+                        br.com.lcsistemas.syspdv.unificador.UnificadorExecucao.lerAlocacao(body);
+                if (alocacao.size() != dumps.size() - 1) {
+                    respond(ex, 400, err("Confirme o destino de cada filial: "
+                            + (dumps.size() - 1) + " filial(is) enviada(s), "
+                            + alocacao.size() + " alocada(s)."));
+                    return;
+                }
+
+                final boolean dedupNome =
+                        br.com.lcsistemas.syspdv.unificador.UnificadorExecucao.lerDedupPorNome(body);
+                final java.util.Set<String> tabelas =
+                        br.com.lcsistemas.syspdv.unificador.UnificadorExecucao.lerTabelas(body);
+
+                Path chunkDir = CHUNK_DIRS.get(jobId);
+                Path dirSaida = (chunkDir != null ? chunkDir : LOGS_DIR.toPath());
+                Files.createDirectories(dirSaida);
+                final Path saida = dirSaida.resolve("TabelasParaImportacao.sql");
+
+                // Trabalho longo (restaurar GBs + rodar os steps + gerar o dump):
+                // responde na hora e segue em background, igual à inspeção.
+                UNIFICACAO_EXECUCAO.put(jobId, UNIFICACAO_EM_ANDAMENTO);
+                final String job = jobId;
+                Thread t = new Thread(() -> {
+                    try {
+                        br.com.lcsistemas.syspdv.unificador.modelo.ResultadoUnificacao r =
+                                br.com.lcsistemas.syspdv.unificador.UnificadorExecutor.executar(
+                                        job, dumps, alocacao, dedupNome, tabelas, saida.toFile(), log);
+                        UNIFICACAO_ARQUIVO.put(job, saida);
+                        UNIFICACAO_EXECUCAO.put(job,
+                                br.com.lcsistemas.syspdv.unificador.UnificadorExecucao.montarJson(r));
+                    } catch (Exception e) {
+                        StringBuilder msg = new StringBuilder("Falha na unificacao: ").append(e.getMessage());
+                        synchronized (diagnostico) {
+                            for (String d : diagnostico) msg.append(" | ").append(d);
+                        }
+                        UNIFICACAO_EXECUCAO.put(job, err(msg.toString()));
+                    }
+                }, "unificar-exec-" + jobId.substring(0, Math.min(8, jobId.length())));
+                t.setDaemon(true);
+                t.start();
+
+                ObjectNode aceito = JSON.createObjectNode();
+                aceito.put("jobId", jobId);
+                aceito.put("status", "processando");
+                respond(ex, 202, JSON.writeValueAsString(aceito));
+            } catch (Exception e) {
+                StringBuilder msg = new StringBuilder("Falha na unificacao: ").append(e.getMessage());
                 synchronized (diagnostico) {
                     for (String d : diagnostico) msg.append(" | ").append(d);
                 }
