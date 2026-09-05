@@ -458,7 +458,7 @@ public class AppWorker {
                     job.addLog("[Descompactador] Arquivo compactado recebido: " + filename);
                     Path escolhido = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
                         uploadPath, extractDir,
-                        java.util.Arrays.asList(".fdb", ".fbk", ".gbk", ".bak", ".mdf", ".backup", ".dump", ".sql"),
+                        br.com.lcsistemas.syspdv.util.Descompactador.EXTENSOES_ORIGEM,
                         job::addLog);
                     long escolhidoMb = 0;
                     try { escolhidoMb = Files.size(escolhido) / 1048576; } catch (Exception ignored) {}
@@ -1724,7 +1724,7 @@ public class AppWorker {
                     job.addLog("[Descompactador] Arquivo compactado recebido: " + filename);
                     Path escolhido = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
                         fdbPath, extractDir,
-                        java.util.Arrays.asList(".fdb", ".fbk", ".gbk", ".bak", ".mdf", ".backup", ".dump", ".sql"),
+                        br.com.lcsistemas.syspdv.util.Descompactador.EXTENSOES_ORIGEM,
                         job::addLog);
                     long escMb = 0;
                     try { escMb = Files.size(escolhido) / 1048576; } catch (Exception ignored) {}

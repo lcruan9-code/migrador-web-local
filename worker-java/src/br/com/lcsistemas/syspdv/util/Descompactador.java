@@ -32,6 +32,23 @@ public final class Descompactador {
     private static final int BUFFER_BYTES = 64 * 1024; // 64 KB
     private static final long TIMEOUT_MINUTOS = 60; // arquivos grandes, timeout generoso
 
+    /**
+     * Todo formato de origem que o worker sabe abrir — a lista única usada pelos
+     * dois caminhos de upload da migração. Espelha os grupos do catálogo do portal
+     * (firebird, postgres, sqlserver, mysql, access, dbf, excel); sistema novo com
+     * extensão nova entra aqui, não em cada handler.
+     *
+     * O unificador não usa esta lista: lá só entra dump MySQL.
+     */
+    public static final List<String> EXTENSOES_ORIGEM = java.util.Collections.unmodifiableList(
+        java.util.Arrays.asList(
+            ".fdb", ".fbk", ".gbk", ".gdb",              // Firebird (.gdb = base antiga)
+            ".bak", ".mdf",                              // SQL Server
+            ".backup", ".dump", ".sql",                  // Postgres / MySQL
+            ".mdb", ".accdb",                            // Access
+            ".dbf",                                      // dBase
+            ".xlsx", ".xls", ".csv"));                   // planilha
+
     private Descompactador() {
     }
 
