@@ -158,7 +158,7 @@ def analisar_dump(caminho):
     # Nomes das colunas vêm do CREATE TABLE
     for m in re.finditer(r"CREATE TABLE `(\w+)` \((.*?)\n\) ENGINE", conteudo, re.S):
         tab, corpo = m.group(1), m.group(2)
-        cols = re.findall(r"^\s*`?(\w+)`?\s+\w", corpo, re.M)
+        cols = re.findall(r"^\s*`(\w+)` ", corpo, re.M)
         if cols:
             colunas_por_tabela[tab] = cols
 

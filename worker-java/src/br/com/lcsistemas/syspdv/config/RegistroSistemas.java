@@ -76,6 +76,13 @@ public final class RegistroSistemas {
         // LC SISTEMAS: dump .sql do proprio LC. Usado pelo unificador de empresas —
         // a origem e o mesmo produto de destino, so que de outra loja.
         MAP.put("lcsistemas", new Origem("mysqldump", "", "lc_sistemas"));
+        // PROSYSTEM (farmacia/drogaria): dump .sql cria o schema "prosystem". Produto
+        // (produto+generico+estoque+estoque_lote+produto_cod_barra+tributacao)/cliente/
+        // fornecedor (empresa) + lookups (categoria/subcategoria/unidade/ncm/cest) + lote +
+        // receber (receber+total) + pagar (financeiro). Tributacao por regime (CSOSN→CST
+        // tabela B via cascata do .txt; NORMAL nao coberto pelo .txt original — ver
+        // pendencia em ProsystemCstCfopStep). Isolado em br...syspdv.prosystem.
+        MAP.put("prosystem", new Origem("mysqldump", "", "prosystem"));
 
         // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
         // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".

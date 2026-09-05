@@ -195,6 +195,19 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("prosystem".equalsIgnoreCase(sistema)) {
+            // PROSYSTEM (farmácia/drogaria) — origem MySQL via dump .sql (schema prosystem)
+            // restaurado em container 5.7. PRODUTO (produto+generico+estoque+estoque_lote+
+            // produto_cod_barra+tributacao)/FORNECEDOR/CLIENTE + RECEBER (receber+total) +
+            // PAGAR (financeiro) + lookups (CATEGORIA/SUBCATEGORIA/UNIDADE/NCM/CEST) + LOTE.
+            // Tributação por CSOSN (cascata do .txt) → CST tabela B (SIMPLES); NORMAL não
+            // coberto pelo .txt original (ver pendência em ProsystemCstCfopStep). Isolado em
+            // br.com.lcsistemas.syspdv.prosystem.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.prosystem.MigracaoProsystem(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("supermarket".equalsIgnoreCase(sistema)) {
             // SUPERMARKET / Sam System — origem MySQL via dump .sql (schema supermarketdb)
             // restaurado em container 5.7. Dump gerado do Access 97. PRODUTO (mercadorias+
@@ -324,6 +337,17 @@ public final class FabricaMigracao {
             // Isolado em pacote proprio br.com.lcsistemas.syspdv.galago.
             return Arrays.<AdaptadorMigracao>asList(
                 new br.com.lcsistemas.syspdv.galago.MigracaoGalago(ctx, listener, cancelCheck)
+            );
+        }
+
+        if ("interage".equalsIgnoreCase(sistema)) {
+            // INTERAGE Firebird — TABPRO (+ TABGRU/TABFAB/NCM/CEST/UNIDADE por clasfiscal/cest/
+            // unidade+qtdemb) / TABFOR / TABCLI + RECEBER (TITULOR em aberto/parcial) + PAGAR
+            // (TITULOP em aberto). CST/CFOP ramifica pelo REGIME (cascata própria do .txt:
+            // tabela B = SIMPLES, tabela A = NORMAL). Isolado em pacote próprio
+            // br.com.lcsistemas.syspdv.interage.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.interage.MigracaoInterage(ctx, listener, cancelCheck)
             );
         }
 
