@@ -25,3 +25,5 @@ nbproject/private/
 # um "bin/" generico apagaria worker-java/FIREBIRD/*/bin, que sao os binarios do
 # Firebird embedded e PRECISAM continuar versionados.
 /worker-java/bin/
+
+# gabaritos: gerados a partir do arquivo de migracoes (tools/gerar_gabaritos.py)
