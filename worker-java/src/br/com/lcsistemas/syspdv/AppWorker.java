@@ -1025,6 +1025,14 @@ public class AppWorker {
     static final java.util.Map<String, String> UNIFICACAO_RESULTADO = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
+     * Valor enquanto a inspecao roda. Existir no mapa e' o que separa "ainda
+     * trabalhando" de "nunca ouvi falar deste job" — sem essa marca, um jobId
+     * desconhecido (worker reiniciado no meio, por exemplo) responderia
+     * "processando" para sempre e o portal ficaria preso sem erro nenhum.
+     */
+    static final String UNIFICACAO_EM_ANDAMENTO = " processando";
+
+    /**
      * GET /api/unificar/inspecao/{jobId} — acompanha a inspecao disparada pelo POST.
      * Enquanto roda devolve {"status":"processando"}; no fim, o JSON da inspecao
      * (ou o erro). O portal faz polling: uma resposta so' no fim nao sobreviveria
@@ -1039,6 +1047,11 @@ public class AppWorker {
             String jobId = parts[4];
             String pronto = UNIFICACAO_RESULTADO.get(jobId);
             if (pronto == null) {
+                respond(ex, 404, err("Inspecao nao encontrada para este job. "
+                        + "Se o servidor foi reiniciado, refaca o envio."));
+                return;
+            }
+            if (UNIFICACAO_EM_ANDAMENTO.equals(pronto)) {
                 respond(ex, 200, "{\"status\":\"processando\"}");
                 return;
             }
@@ -1104,7 +1117,7 @@ public class AppWorker {
                 }
 
                 // A partir daqui e' trabalho longo: responde ja e segue em background.
-                UNIFICACAO_RESULTADO.remove(jobId);
+                UNIFICACAO_RESULTADO.put(jobId, UNIFICACAO_EM_ANDAMENTO);
                 final List<String> arqs = arquivos;
                 final Path dirDoJob = chunkDir;
                 Thread t = new Thread(() -> {

@@ -29,7 +29,55 @@ import {
   buscarCidades, buscarEstados, buscarStatus, cancelarJob,
   enviarMigracaoBanco, enviarPlanilhas, enviarUnificacao, urlDownload,
   type Cidade, type Estado, type JobStatus, type LinhasPlanilha,
+  type InspecaoUnificacao,
 } from "@/lib/migracaoApi";
+
+/**
+ * Traduz a inspeção do unificador para o log, no mesmo formato "[Etapa] frase"
+ * das outras migrações. O JSON inteiro tem centenas de linhas e enterra o que o
+ * operador precisa decidir: em qual empresa a filial entra e quanto será
+ * aproveitado do cadastro que já existe.
+ */
+function resumoInspecao(insp: InspecaoUnificacao): string[] {
+  const n = (v: number) => v.toLocaleString("pt-BR");
+  const linhas: string[] = ["[Inspeção] Leitura concluída."];
+
+  const matriz = insp.matriz;
+  if (matriz) {
+    for (const e of matriz.empresas ?? []) {
+      const vazia = e.estado === "CADASTRADA_VAZIA" ? " — cadastrada e sem movimento" : "";
+      linhas.push(`[Matriz] Empresa ${e.id}: ${e.razaoSocial} (${e.cnpj})${vazia}`);
+      if (e.totalMovimento > 0) {
+        linhas.push(`[Matriz]   ${n(e.produtos)} produtos · ${n(e.receber)} a receber · ${n(e.pagar)} a pagar`);
+      }
+    }
+  }
+
+  for (const f of insp.filiais ?? []) {
+    const e = (f.empresas ?? [])[0];
+    if (e) {
+      linhas.push(`[Filial] ${e.razaoSocial} (${e.cnpj})`);
+      linhas.push(`[Filial]   ${n(e.produtos)} produtos · ${n(e.receber)} a receber · ${n(e.pagar)} a pagar`);
+    }
+    const p = f.previaDedup;
+    if (p) {
+      linhas.push(`[Dedup] Produtos: ${n(p.produtoPorBarras)} por código de barras, `
+        + `${n(p.produtoSoPorNome)} só pelo nome, ${n(p.produtoNovo)} novos`);
+      linhas.push(`[Dedup] Clientes: ${n(p.clientePorDocumento)} já existem, ${n(p.clienteNovo)} novos`);
+      linhas.push(`[Dedup] Fornecedores: ${n(p.fornecedorPorDocumento)} já existem, ${n(p.fornecedorNovo)} novos`);
+    }
+  }
+
+  for (const a of insp.alocacao ?? []) {
+    linhas.push(`[Proposta] A filial entra como empresa ${a.idEmpresa}, `
+      + `estoque no local ${a.idLocalEstoque} — ${a.motivo}.`);
+    if (a.criarEmpresa) linhas.push("[Proposta]   A empresa será criada.");
+    if (a.criarLocal) linhas.push("[Proposta]   O local de estoque será criado.");
+  }
+
+  linhas.push("[Inspeção] Nada foi gravado: esta etapa só lê e propõe.");
+  return linhas;
+}
 
 /* ─── Etapas ──────────────────────────────────────────────────────────────── */
 const ETAPAS_BANCO = ["Sistema", "Empresa", "Arquivo", "Tabelas", "Revisão", "Migração"];
@@ -407,8 +455,10 @@ export default function AssistenteMigracao() {
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
           signal: controller.signal,
         });
-        setLogs((l) => [...l, "[Portal] Inspeção concluída.",
-          JSON.stringify(inspecao, null, 2)]);
+        // Resumo, não o JSON inteiro: o log é para o operador ler, e despejar
+        // centenas de linhas de objeto esconde justamente o que importa.
+
+        setLogs((l) => [...l, ...resumoInspecao(inspecao)]);
         setUploadInfo("");
         setStatus("CONCLUIDO");
         setEnviando(false);
@@ -1072,16 +1122,19 @@ export default function AssistenteMigracao() {
                       {status === "CONCLUIDO" ? "✓" : status === "CANCELADO" ? "■" : "!"}
                     </div>
                     <h2 style={{ margin: "0 0 6px" }}>
-                      {status === "CONCLUIDO" ? (isExcel ? "Importação concluída!" : "Migração concluída!")
+                      {status === "CONCLUIDO"
+                        ? (isUnificar ? "Inspeção concluída!" : isExcel ? "Importação concluída!" : "Migração concluída!")
                         : status === "CANCELADO" ? "Execução cancelada" : "A execução falhou"}
                     </h2>
                     <p style={{ color: "var(--muted)", margin: 0 }}>
                       {status === "CONCLUIDO"
-                        ? (lcWebNoJob ? "Gerados o .sql padrão e o pacote LC WEB (.rar)." : "Arquivo TabelasParaImportacao.sql gerado.")
+                        ? (isUnificar
+                            ? "Os bancos foram lidos e a proposta está abaixo. A gravação do banco unificado ainda não está disponível — nenhum arquivo foi gerado."
+                            : lcWebNoJob ? "Gerados o .sql padrão e o pacote LC WEB (.rar)." : "Arquivo TabelasParaImportacao.sql gerado.")
                         : "Confira o log abaixo para entender o motivo."}
                     </p>
                     <div className="dl-row">
-                      {downloadUrl && status === "CONCLUIDO" && (
+                      {downloadUrl && status === "CONCLUIDO" && !isUnificar && (
                         <a className="btn btn-primary btn-lg" href={downloadUrl}>⬇️ Baixar resultado</a>
                       )}
                       <button type="button" className="btn btn-ghost" onClick={reiniciar}>↺ Nova migração</button>

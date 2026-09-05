@@ -339,7 +339,37 @@ export async function enviarPlanilhas({
    a inspeção. O worker devolve o que encontrou em cada banco + a proposta de
    alocação de empresas.                                                      */
 
-export type InspecaoUnificacao = Record<string, unknown>;
+export type EmpresaInspecionada = {
+  id: number; razaoSocial: string; cnpj: string; estado: string;
+  produtos: number; saldos: number; receber: number; pagar: number;
+  vendas: number; totalMovimento: number;
+};
+
+export type PreviaDedup = {
+  produtoPorBarras: number; produtoSoPorNome: number; produtoNovo: number;
+  clientePorDocumento: number; clienteNovo: number;
+  fornecedorPorDocumento: number; fornecedorNovo: number;
+};
+
+export type DumpInspecionado = {
+  papel: string; schema: string; arquivo: string;
+  empresas: EmpresaInspecionada[];
+  previaDedup?: PreviaDedup;
+};
+
+export type AlocacaoProposta = {
+  schemaFilial: string; idEmpresa: number; idLocalEstoque: number;
+  criarEmpresa: boolean; criarLocal: boolean; motivo: string;
+};
+
+export type InspecaoUnificacao = {
+  jobId?: string;
+  status?: string;
+  erro?: string;
+  matriz?: DumpInspecionado;
+  filiais?: DumpInspecionado[];
+  alocacao?: AlocacaoProposta[];
+};
 
 /**
  * Mesma regra do ChunkAuxHandler no worker (AppWorker.java): o nome recebido é
@@ -420,7 +450,10 @@ async function aguardarInspecao(
   onLog: (m: string) => void,
   signal?: AbortSignal,
 ): Promise<InspecaoUnificacao> {
-  let minutos = 0;
+  // Conta CICLOS (inteiro), não minutos acumulados em float: somar 5000/60000
+  // doze vezes não dá exatamente 1, e a mensagem de progresso sumia.
+  const ciclosPorMinuto = Math.round(60000 / POLL_INSPECAO_MS);
+  let ciclos = 0;
   for (;;) {
     if (signal?.aborted) throw new Error("Inspeção cancelada.");
     await new Promise((r) => setTimeout(r, POLL_INSPECAO_MS));
@@ -428,8 +461,15 @@ async function aguardarInspecao(
     let corpo: (InspecaoUnificacao & { status?: string }) | null = null;
     try {
       const r = await fetch(urlPesada(`/api/unificar/inspecao/${jobId}`), { signal });
+      // 404 = o worker não conhece este job (foi reiniciado, por exemplo).
+      // Esperar mais não traz resultado nenhum — só deixaria a tela parada.
+      if (r.status === 404) {
+        const j = (await r.json().catch(() => ({}))) as { erro?: string };
+        throw new Error(String(j.erro ?? "O servidor perdeu esta inspeção. Reenvie os bancos."));
+      }
       if (r.ok) corpo = await r.json();
-    } catch {
+    } catch (e) {
+      if (e instanceof Error && e.message.includes("inspeção")) throw e;
       // Falha de rede pontual não cancela o acompanhamento: o worker segue
       // trabalhando e a próxima tentativa reencontra o resultado.
       corpo = null;
@@ -440,9 +480,10 @@ async function aguardarInspecao(
       return corpo as InspecaoUnificacao;
     }
 
-    minutos += POLL_INSPECAO_MS / 60000;
-    if (Number.isInteger(minutos)) {
-      onLog(`[Portal] Ainda restaurando e inspecionando (${minutos} min)...`);
+    ciclos += 1;
+    if (ciclos % ciclosPorMinuto === 0) {
+      const min = ciclos / ciclosPorMinuto;
+      onLog(`[Portal] Ainda restaurando e inspecionando (${min} min)...`);
     }
   }
 }
