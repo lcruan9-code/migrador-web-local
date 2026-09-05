@@ -33,7 +33,7 @@ public class GalagoPagarStep extends GalagoStepBase {
             st = fb.createStatement();
             rs = st.executeQuery(
                 "SELECT FORNECEDOR, NCOMPRA, LANCAMENTO, VENCIMENTO, VALOR " +
-                "FROM PAGAR WHERE DTPAGTO IS NULL AND SITUACAO = 'EM ABERTO' AND FORNECEDOR > 0");
+                "FROM PAGAR WHERE DTPAGTO IS NULL AND UPPER(TRIM(SITUACAO)) = 'EM ABERTO' AND FORNECEDOR > 0");
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.pagar(id_fornecedor, id_usuario, id_empresa, id_pagamento, " +
                 "id_planocontas, id_contamovimento, tipo, status, documento, numero_nf, lancamento, emissao, " +

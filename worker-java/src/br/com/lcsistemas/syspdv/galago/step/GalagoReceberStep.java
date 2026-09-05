@@ -33,10 +33,28 @@ public class GalagoReceberStep extends GalagoStepBase {
         int ins = 0, err = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
+            // Diagnostico: mostra como a SITUACAO esta gravada de fato. O .txt foi escrito
+            // para MySQL (comparacao case-insensitive); no Firebird ela e' sensivel, entao
+            // um 'EM ABERTO' gravado diferente do esperado zeraria o step em silencio.
+            Statement diag = null; ResultSet rd = null;
+            try {
+                diag = fb.createStatement();
+                rd = diag.executeQuery(
+                    "SELECT SITUACAO, COUNT(*) QTD FROM RECEBER GROUP BY SITUACAO");
+                StringBuilder sb = new StringBuilder();
+                while (rd.next()) {
+                    if (sb.length() > 0) sb.append(" | ");
+                    sb.append("'").append(sCol(rd, "SITUACAO")).append("'=").append(rd.getInt("QTD"));
+                }
+                LOG.info("[ReceberStep] SITUACAO na origem: " + sb);
+                guardarAmostraErro(ctx, "[diag] SITUACAO na origem: " + sb);
+            } catch (SQLException ignored) {
+            } finally { close(rd); close(diag); }
+
             st = fb.createStatement();
             rs = st.executeQuery(
                 "SELECT CLIENTE, PORTADOR, NRO_DOCUMENTO, DT_LANCAMENTO, DT_VENCIMENTO, VR_PARCELA, OBSERVACAO " +
-                "FROM RECEBER WHERE SITUACAO = 'em aberto'");
+                "FROM RECEBER WHERE UPPER(TRIM(SITUACAO)) = 'EM ABERTO'");
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.receber(id_cliente, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_empresa, id_pagamento, id_planocontas, id_contamovimento, id_convenio, tipo, status, documento, " +
