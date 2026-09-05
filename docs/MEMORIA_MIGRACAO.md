@@ -154,3 +154,30 @@ No catálogo (`sistemasCatalogados.ts`), `status` tem três valores:
 
 Ao concluir um sistema, mude o `status` para `"ok"` — é o que tira a tarja e o aviso de
 script manual na tela.
+
+---
+
+## 7. Restaurar dump num schema escolhido (pegadinha do `USE`)
+
+Passar o schema alvo na linha de comando do `mysql` **não garante** que o dump caia
+nele. Dump do LC (e de qualquer mysqldump com `--databases`) começa assim:
+
+```sql
+CREATE DATABASE IF NOT EXISTS lc_sistemas;
+USE lc_sistemas;
+```
+
+O `USE` sobrepõe o banco default e **tudo** vai para `lc_sistemas`. Na unificação isso
+é destrutivo em silêncio: matriz e filial caem no mesmo schema e a segunda sobrescreve
+a primeira. Só apareceu como erro (`Table 'matriz.empresa' doesn't exist`) por sorte —
+o inspetor foi ler no schema certo e o achou vazio. Tivesse lido em `lc_sistemas`,
+teria devolvido números de dados misturados sem erro nenhum.
+
+`GerenciadorMysqlDump.restaurarEm` corta as duas linhas do stream, ancoradas em linha
+inteira (`/^USE[ \`][^;]*;$/Id`) para não pegar dado dentro de `INSERT`.
+
+**Ao restaurar em schema nomeado, sempre confira depois** que a tabela esperada existe
+lá — `SHOW TABLES FROM <schema>` — em vez de confiar no exit code do cliente `mysql`.
+
+Medido no caso real (MDV COMERCIAL, 2026-09-05): matriz `.rar` de 180 MB → `.sql` de
+2,87 GB (16×). Compactar vale muito no upload; a restauração é a etapa cara.
