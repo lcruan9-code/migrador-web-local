@@ -1051,6 +1051,20 @@ public class AppWorker {
                         respond(ex, 400, err("Arquivo nao encontrado: " + nomeInformado));
                         return;
                     }
+
+                    // .zip/.rar → extrai antes de inspecionar. Cada arquivo ganha sua
+                    // propria pasta: dois compactados com "dump.sql" dentro se
+                    // sobrescreveriam se dividissem o destino.
+                    if (br.com.lcsistemas.syspdv.util.Descompactador.ehCompactado(p.getFileName().toString())) {
+                        Path destino = chunkDir.resolve("extraido-uni").resolve(String.valueOf(arquivos.size()));
+                        log.log("Arquivo compactado recebido: " + p.getFileName());
+                        p = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
+                                p, destino,
+                                java.util.Arrays.asList(".sql", ".dump"),
+                                log::log);
+                        log.log("Arquivo escolhido: " + p.getFileName());
+                    }
+
                     arquivos.add(p.toString());
                 }
                 if (arquivos.size() < 2) {

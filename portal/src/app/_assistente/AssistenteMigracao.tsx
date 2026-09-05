@@ -758,13 +758,13 @@ export default function AssistenteMigracao() {
 
                     <div className="uni-slot">
                       <div className="uni-slot-cab"><span className="uni-tag">Matriz</span><span>1 arquivo</span></div>
-                      <input ref={inputMatrizRef} type="file" style={{ display: "none" }} accept=".sql,.zip"
+                      <input ref={inputMatrizRef} type="file" style={{ display: "none" }} accept=".sql,.zip,.rar"
                         onChange={(e) => { const f = e.target.files?.[0]; if (f) setArqMatriz(f); e.target.value = ""; }} />
                       {!arqMatriz ? (
                         <div className="drop" onClick={() => inputMatrizRef.current?.click()}>
                           <div className="up-ic">⬆️</div>
                           <b>Clique para escolher o banco da matriz</b>
-                          <p>Formato esperado: .sql / .zip</p>
+                          <p>Formato esperado: .sql / .zip / .rar</p>
                         </div>
                       ) : (
                         <div className="file-chip">
@@ -780,7 +780,7 @@ export default function AssistenteMigracao() {
                         <span className="uni-tag">Filiais</span>
                         <span>{arqFiliais.length === 0 ? "nenhuma ainda" : `${arqFiliais.length} na fila`}</span>
                       </div>
-                      <input ref={inputFiliaisRef} type="file" style={{ display: "none" }} accept=".sql,.zip" multiple
+                      <input ref={inputFiliaisRef} type="file" style={{ display: "none" }} accept=".sql,.zip,.rar" multiple
                         onChange={(e) => {
                           const novos = Array.from(e.target.files ?? []);
                           if (novos.length) setArqFiliais((atual) => [...atual, ...novos]);
