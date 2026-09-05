@@ -169,26 +169,26 @@ export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket"]);
 
 /** Extensões por grupo — usado só para os sistemas catalogados (sem contrato). */
 const EXTENSOES_POR_GRUPO: Record<string, string> = {
-  firebird:  ".fdb,.fbk,.gbk",
-  postgres:  ".backup,.dump,.sql",
-  sqlserver: ".bak,.mdf,.ldf",
-  mysql:     ".sql,.zip",
-  excel:     ".xlsx,.xls,.csv",
-  access:    ".mdb,.accdb",
+  firebird:  ".fdb,.fbk,.gbk,.zip,.rar",
+  postgres:  ".backup,.dump,.sql,.zip,.rar",
+  sqlserver: ".bak,.mdf,.ldf,.zip,.rar",
+  mysql:     ".sql,.zip,.rar",
+  excel:     ".xlsx,.xls,.csv,.zip,.rar",
+  access:    ".mdb,.accdb,.zip,.rar",
   dbf:       ".dbf,.zip,.rar",
 };
 
 /** Extensões aceitas no input de arquivo, por sistema. */
 export function accitaExtensoes(sistema: string): string {
   // Sistemas implementados: comportamento idêntico ao de sempre (contrato).
-  if (SISTEMAS_SQLSERVER.has(sistema)) return ".bak,.mdf,.ldf";
-  if (SISTEMAS_POSTGRES.has(sistema))  return ".backup,.dump,.sql";
-  if (SISTEMAS_MYSQLDUMP.has(sistema)) return ".sql";
-  if (SISTEMAS_MYSQL.has(sistema))     return ".zip";
+  if (SISTEMAS_SQLSERVER.has(sistema)) return ".bak,.mdf,.ldf,.zip,.rar";
+  if (SISTEMAS_POSTGRES.has(sistema))  return ".backup,.dump,.sql,.zip,.rar";
+  if (SISTEMAS_MYSQLDUMP.has(sistema)) return ".sql,.zip,.rar";
+  if (SISTEMAS_MYSQL.has(sistema))     return ".zip,.rar";
   // Catalogado: o grupo do catálogo diz o tipo de arquivo esperado.
   const cat = SISTEMA_POR_VALUE[sistema];
   if (cat && cat.status !== "ok") return EXTENSOES_POR_GRUPO[cat.grupo] ?? "";
-  return ".fdb,.fbk";
+  return ".fdb,.fbk,.zip,.rar";
 }
 
 /** SQL Server aceita par .MDF + .LDF (upload de 2 arquivos). */

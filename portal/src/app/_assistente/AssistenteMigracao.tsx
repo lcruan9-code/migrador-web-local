@@ -817,6 +817,7 @@ export default function AssistenteMigracao() {
                       <p>{aceitaMultiplos(sistema)
                         ? "Selecione o .MDF e o .LDF juntos (ou um .BAK)"
                         : `Formato esperado: ${sistemaSel?.arquivo ?? "—"}`}</p>
+                      <p className="d">Pode enviar compactado em .zip ou .rar — o servidor extrai sozinho.</p>
                     </div>
                     {arquivo && (
                       <div className="file-chip">
