@@ -191,8 +191,13 @@ export default function AssistenteMigracao() {
   const carrosseisRef = useRef<HTMLDivElement | null>(null);
 
   const isExcel = sistema === "excel";
-  const [modoLc, setModoLc] = useState<"migrar" | "unificar">("migrar");
+  // LC Sistemas nao tem "migracao simples": trazer um banco LC para outro LC e'
+  // sempre uma das duas operacoes abaixo. Unificar e' o padrao por ser a mais usada.
+  const [modoLc, setModoLc] = useState<"unificar" | "extrair">("unificar");
   const isUnificar = sistema === "lcsistemas" && modoLc === "unificar";
+  // Ainda nao implementado. Sem esta marca, escolher "extrair" cairia no fluxo da
+  // migracao comum sem avisar ninguem, e o operador so' descobriria pelo resultado.
+  const isExtrair  = sistema === "lcsistemas" && modoLc === "extrair";
   const etapas = isUnificar ? ETAPAS_UNIFICAR : isExcel ? ETAPAS_EXCEL : ETAPAS_BANCO;
   const rodando = status === "PENDENTE" || status === "FILA" || status === "PROCESSANDO" || enviando;
 
@@ -481,6 +486,9 @@ export default function AssistenteMigracao() {
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
           signal: controller.signal,
         });
+      } else if (isExtrair) {
+        throw new Error("A extração para novo CNPJ ainda está em construção. "
+          + "Use 'Unificar empresas' ou avise o suporte.");
       } else if (isUnificar) {
         if (!arqMatriz) throw new Error("Selecione o banco da matriz.");
         if (arqFiliais.length === 0) throw new Error("Adicione ao menos um banco de filial.");
@@ -805,18 +813,19 @@ export default function AssistenteMigracao() {
                 {sistema === "lcsistemas" && (
                   <div className="lcw-modos">
                     <h3>O que você quer fazer com este banco?</h3>
-                    <label className={modoLc === "migrar" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
-                      <input type="radio" name="modoLc" value="migrar"
-                             checked={modoLc === "migrar"}
-                             onChange={() => setModoLc("migrar")} />
-                      <span><b>Migração simples</b> — trazer este banco para um LC novo.</span>
-                    </label>
                     <label className={modoLc === "unificar" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
                       <input type="radio" name="modoLc" value="unificar"
                              checked={modoLc === "unificar"}
                              onChange={() => setModoLc("unificar")} />
                       <span><b>Unificar empresas</b> — juntar a matriz e as filiais num banco só,
                             com cadastro unificado e estoque e financeiro separados por empresa.</span>
+                    </label>
+                    <label className={modoLc === "extrair" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
+                      <input type="radio" name="modoLc" value="extrair"
+                             checked={modoLc === "extrair"}
+                             onChange={() => setModoLc("extrair")} />
+                      <span><b>Extrair para novo CNPJ</b> — sanear este banco para começar
+                            noutro CNPJ, mantendo as empresas, o estoque e o financeiro em aberto.</span>
                     </label>
                   </div>
                 )}

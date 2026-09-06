@@ -58,6 +58,8 @@ public final class FabricaMigracao {
         String sistema = ctx.getConfig().getSistema();
         LOG.info("[FabricaMigracao] Montando estratégias para: " + versao + " | sistema=" + sistema);
 
+        recusarSeNaoValidado(sistema);
+
         // Roteia pelo sistema de origem configurado
         if ("hotline".equalsIgnoreCase(sistema)) {
             return Arrays.<AdaptadorMigracao>asList(
@@ -394,5 +396,33 @@ public final class FabricaMigracao {
                     new MigracaoSyspdv(ctx, listener, cancelCheck)
                 );
         }
+    }
+
+    /**
+     * Sistemas que JÁ têm steps escritos, mas que nunca rodaram contra um banco
+     * real do cliente.
+     *
+     * Ter código não é o mesmo que estar pronto: os steps foram traduzidos do
+     * script manual e conferidos por leitura, sem nenhuma execução com dados de
+     * verdade. Deixá-los passar entregaria uma migração com cara de bem-sucedida
+     * e conteúdo não verificado — pior que recusar, porque ninguém iria conferir.
+     *
+     * O catálogo do portal mostra estes com a tarja "mapeado", e a recusa aqui é
+     * o que mantém as duas pontas dizendo a mesma coisa.
+     *
+     * <b>Ao validar um deles com banco real:</b> tire daqui e mude o status para
+     * "ok" em portal/src/lib/sistemasCatalogados.ts — as duas coisas juntas.
+     */
+    private static final java.util.Set<String> SEM_VALIDACAO_EM_BANCO_REAL =
+        new java.util.HashSet<>(Arrays.asList("interage", "prosystem"));
+
+    private static void recusarSeNaoValidado(String sistema) {
+        String sis = (sistema == null) ? "" : sistema.trim().toLowerCase();
+        if (!SEM_VALIDACAO_EM_BANCO_REAL.contains(sis)) return;
+        throw new IllegalStateException(
+            "Sistema \"" + sis + "\" está no catálogo do portal com mapeamento escrito, mas "
+            + "ainda NÃO foi validado contra um banco real — a migração automática dele "
+            + "continua bloqueada. Use o script manual e acione o setor de migração para "
+            + "validar a origem.");
     }
 }
