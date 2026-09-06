@@ -27,9 +27,11 @@ import {
 } from "@/lib/catalogoSistemas";
 import {
   buscarCidades, buscarEstados, buscarStatus, cancelarJob,
-  enviarMigracaoBanco, enviarPlanilhas, enviarUnificacao, executarUnificacao, urlDownload,
+  enviarMigracaoBanco, enviarPlanilhas, enviarUnificacao, executarUnificacao,
+  enviarExtracao, executarExtracao, urlDownload,
   type Cidade, type Estado, type JobStatus, type LinhasPlanilha,
   type InspecaoUnificacao, type AlocacaoProposta, type ResultadoUnificacao,
+  type ResultadoExtracao,
 } from "@/lib/migracaoApi";
 
 /**
@@ -104,10 +106,35 @@ function resumoUnificacao(r: ResultadoUnificacao): string[] {
   return linhas;
 }
 
+/**
+ * Mesma ideia para a extração: "[Etapa] frase", nunca o JSON cru. O que o
+ * operador precisa saber é quantas empresas saíram, o que cada step fez e se
+ * sobrou erro — não a forma do objeto que o worker devolveu.
+ */
+function resumoExtracao(r: ResultadoExtracao): string[] {
+  const n = (v: number) => v.toLocaleString("pt-BR");
+  const linhas: string[] = [];
+
+  for (const e of r.empresas ?? []) {
+    linhas.push(`[Empresa] Empresa ${e.idEmpresa} → estoque no local ${e.idLocalEstoque}.`);
+  }
+  for (const s of r.steps ?? []) {
+    const detalhe = s.detalhe ? ` — ${s.detalhe}` : "";
+    linhas.push(`[Step] ${s.step}: ${n(s.inseridos)} registro(s), `
+      + `${n(s.ignorados)} descartado(s), ${n(s.erros)} erro(s)${detalhe}`);
+  }
+  for (const e of r.amostraErros ?? []) linhas.push(`[Erro] ${e}`);
+
+  const mb = (r.tamanhoBytes ?? 0) / 1048576;
+  linhas.push(`[Extração] Arquivo gerado: ${r.arquivo} (${mb.toFixed(0)} MB).`);
+  return linhas;
+}
+
 /* ─── Etapas ──────────────────────────────────────────────────────────────── */
 const ETAPAS_BANCO = ["Sistema", "Empresa", "Arquivo", "Tabelas", "Revisão", "Migração"];
 const ETAPAS_EXCEL = ["Sistema", "Empresa", "Planilhas", "Mapeamento", "Revisão", "Importação"];
 const ETAPAS_UNIFICAR = ["Sistema", "Empresa", "Bancos", "Tabelas", "Revisão", "Unificação"];
+const ETAPAS_EXTRAIR = ["Sistema", "Empresa", "Banco", "Tabelas", "Revisão", "Extração"];
 
 const ETAPA_FINAL = 5;
 const STATUS_FINAIS: JobStatus[] = ["CONCLUIDO", "ERRO", "CANCELADO"];
@@ -195,10 +222,12 @@ export default function AssistenteMigracao() {
   // sempre uma das duas operacoes abaixo. Unificar e' o padrao por ser a mais usada.
   const [modoLc, setModoLc] = useState<"unificar" | "extrair">("unificar");
   const isUnificar = sistema === "lcsistemas" && modoLc === "unificar";
-  // Ainda nao implementado. Sem esta marca, escolher "extrair" cairia no fluxo da
-  // migracao comum sem avisar ninguem, e o operador so' descobriria pelo resultado.
+  // Um banco so', pelo mesmo campo de arquivo da migracao comum — o que muda e' o
+  // que o worker faz com ele: sanear em vez de converter.
   const isExtrair  = sistema === "lcsistemas" && modoLc === "extrair";
-  const etapas = isUnificar ? ETAPAS_UNIFICAR : isExcel ? ETAPAS_EXCEL : ETAPAS_BANCO;
+  const etapas = isUnificar ? ETAPAS_UNIFICAR
+               : isExtrair ? ETAPAS_EXTRAIR
+               : isExcel ? ETAPAS_EXCEL : ETAPAS_BANCO;
   const rodando = status === "PENDENTE" || status === "FILA" || status === "PROCESSANDO" || enviando;
 
   /* ── Carrega estados (e checa se o worker responde) ── */
@@ -487,8 +516,33 @@ export default function AssistenteMigracao() {
           signal: controller.signal,
         });
       } else if (isExtrair) {
-        throw new Error("A extração para novo CNPJ ainda está em construção. "
-          + "Use 'Unificar empresas' ou avise o suporte.");
+        if (!arquivo) throw new Error("Selecione o banco a extrair.");
+        const { jobId: jobIdExt, nomeNoServidor } = await enviarExtracao({
+          banco: arquivo,
+          onLog: (m) => setLogs((l) => [...l, m]),
+          onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
+          signal: controller.signal,
+        });
+        // De proposito NAO usa setJobId: aquele estado dispara o polling de
+        // /api/status, que so' conhece jobs da fila de migracao. A extracao nao
+        // passa por ela, entao o poller responderia "job nao encontrado" e
+        // marcaria ERRO por cima de uma rodada que esta indo bem.
+        setUploadInfo("");
+        setStatus("PROCESSANDO");
+        setLogs((l) => [...l, "[Extração] Saneando o banco para o CNPJ novo..."]);
+
+        const r = await executarExtracao({
+          jobId: jobIdExt,
+          arquivo: nomeNoServidor,
+          tabelas: tabelasEfetivas,
+          onLog: (m) => setLogs((l) => [...l, m]),
+          signal: controller.signal,
+        });
+        setLogs((l) => [...l, ...resumoExtracao(r)]);
+        setDownloadUrl(urlDownload(jobIdExt));
+        setStatus("CONCLUIDO");
+        setEnviando(false);
+        return;
       } else if (isUnificar) {
         if (!arqMatriz) throw new Error("Selecione o banco da matriz.");
         if (arqFiliais.length === 0) throw new Error("Adicione ao menos um banco de filial.");
@@ -1193,7 +1247,8 @@ export default function AssistenteMigracao() {
                 <div className="card-head">
                   <div className="num">6</div>
                   <div>
-                    <h2>{isUnificar ? "Unificação" : isExcel ? "Importação" : "Migração"}</h2>
+                    <h2>{isUnificar ? "Unificação" : isExtrair ? "Extração"
+                        : isExcel ? "Importação" : "Migração"}</h2>
                     <p>{status === "CONCLUIDO" ? "Finalizado."
                       : status === "ERRO" ? "A execução falhou."
                       : status === "CANCELADO" ? "Cancelado pelo usuário."

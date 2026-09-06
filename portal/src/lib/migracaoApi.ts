@@ -586,3 +586,121 @@ async function aguardarInspecao(
     }
   }
 }
+
+/* ─── Extração para novo CNPJ ──────────────────────────────────────────────
+   Um banco só. O worker restaura, sanea (estoque por empresa, financeiro em
+   aberto, tributação) e devolve o `.zip` com as 18 tabelas de entrega.        */
+
+export type ContagemStepExtracao = {
+  step: string; inseridos: number; ignorados: number; erros: number; detalhe: string;
+};
+
+export type EmpresaExtracao = { idEmpresa: number; idLocalEstoque: number };
+
+export type ResultadoExtracao = {
+  jobId?: string;
+  status?: string;
+  erro?: string;
+  arquivo?: string;
+  tamanhoBytes?: number;
+  empresas?: EmpresaExtracao[];
+  steps?: ContagemStepExtracao[];
+  amostraErros?: string[];
+};
+
+export async function enviarExtracao({
+  banco, onProgresso, onLog, signal,
+}: {
+  banco: File;
+  onProgresso: (p: { pct: number; texto: string }) => void;
+  onLog: (m: string) => void;
+  signal?: AbortSignal;
+}): Promise<{ jobId: string; nomeNoServidor: string }> {
+  const mb = (n: number) => (n / 1048576).toFixed(0);
+  const jobUuid = safeUuid();
+  const partes = Math.max(1, Math.ceil(banco.size / CHUNK_BANCO));
+
+  onLog(`[Portal] Enviando o banco: ${banco.name} (${mb(banco.size)} MB) em ${partes} parte(s)...`);
+  for (let i = 0; i < partes; i++) {
+    const ini = i * CHUNK_BANCO;
+    const fim = Math.min(ini + CHUNK_BANCO, banco.size);
+    const r = await xhrUpload(
+      urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(banco.name)}/${i}`),
+      banco.slice(ini, fim),
+      (loaded) => onProgresso({
+        pct: Math.round(((ini + loaded) / banco.size) * 100),
+        texto: `${banco.name} · ${mb(ini + loaded)} / ${mb(banco.size)} MB`,
+      }),
+      signal, "application/octet-stream",
+    );
+    if (!r.ok) throw new Error(`Envio de ${banco.name} (parte ${i + 1}) falhou: HTTP ${r.status}`);
+  }
+
+  onProgresso({ pct: 100, texto: "Banco enviado. Preparando a extração…" });
+  // O nome vai sanitizado: o ChunkAuxHandler grava com [^\w.-] trocado por "_",
+  // então "BANCO 2026 1310.rar" está em disco como "BANCO_2026_1310.rar".
+  // Mandar o nome original aqui daria "arquivo não encontrado".
+  return { jobId: jobUuid, nomeNoServidor: nomeNoServidor(banco.name) };
+}
+
+export async function executarExtracao({
+  jobId, arquivo, tabelas, onLog, signal,
+}: {
+  jobId: string;
+  arquivo: string;
+  tabelas: string[];
+  onLog: (m: string) => void;
+  signal?: AbortSignal;
+}): Promise<ResultadoExtracao> {
+  const resp = await fetch(urlPesada("/api/extrair/executar"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jobId, arquivo, tabelas }),
+    signal,
+  });
+  const aceite = (await resp.json()) as { erro?: string };
+  if (!resp.ok || aceite.erro) {
+    throw new Error(String(aceite.erro ?? `Extração recusada: HTTP ${resp.status}`));
+  }
+
+  onLog("[Extração] Pedido aceito. Restaurando o banco e saneando (isso leva vários minutos)...");
+  return aguardarExtracao(jobId, onLog, signal);
+}
+
+async function aguardarExtracao(
+  jobId: string,
+  onLog: (m: string) => void,
+  signal?: AbortSignal,
+): Promise<ResultadoExtracao> {
+  const ciclosPorMinuto = Math.round(60000 / POLL_INSPECAO_MS);
+  let ciclos = 0;
+  for (;;) {
+    if (signal?.aborted) throw new Error("Extração cancelada.");
+    await new Promise((r) => setTimeout(r, POLL_INSPECAO_MS));
+
+    let corpo: (ResultadoExtracao & { status?: string }) | null = null;
+    try {
+      const r = await fetch(urlPesada(`/api/extrair/execucao/${jobId}`), { signal });
+      // 404 = o worker não conhece este job. Esperar mais não traz resultado
+      // nenhum — só deixaria a tela em polling eterno.
+      if (r.status === 404) {
+        const j = (await r.json().catch(() => ({}))) as { erro?: string };
+        throw new Error(String(j.erro ?? "O servidor perdeu esta extração. Reenvie o banco."));
+      }
+      if (r.ok) corpo = await r.json();
+    } catch (e) {
+      if (e instanceof Error && e.message.includes("extração")) throw e;
+      corpo = null;   // falha de rede pontual: o worker segue trabalhando
+    }
+
+    if (corpo && corpo.status !== "processando") {
+      if (corpo.erro) throw new Error(String(corpo.erro));
+      return corpo as ResultadoExtracao;
+    }
+
+    ciclos += 1;
+    if (ciclos % ciclosPorMinuto === 0) {
+      onLog(`[Extração] Ainda saneando (${ciclos / ciclosPorMinuto} min)...`);
+    }
+  }
+}
