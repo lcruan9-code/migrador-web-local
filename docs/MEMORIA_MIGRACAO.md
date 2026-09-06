@@ -181,3 +181,36 @@ lá — `SHOW TABLES FROM <schema>` — em vez de confiar no exit code do client
 
 Medido no caso real (MDV COMERCIAL, 2026-09-05): matriz `.rar` de 180 MB → `.sql` de
 2,87 GB (16×). Compactar vale muito no upload; a restauração é a etapa cara.
+
+---
+
+## 8. Os dois ambientes (não confunda)
+
+| Pasta | Papel |
+|---|---|
+| `C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local` | **Sandbox.** Onde se desenvolve e se sobe local para testar antes. |
+| `C:\migrador-worker` | **Produção de fato** — é o que vai ao ar e o que vai para a VPS. |
+| `C:\actions-runner-migrador` | O runner que espelha sandbox → produção a cada push. |
+
+**O `Publicar-Producao.ps1` usa `C:\migrador-worker` sempre que ela existe** (e
+`MIGRADOR_HOME` sobrepõe o caminho); só cai no repositório se ela não existir.
+Subir o worker do repositório à mão para testar **não** é o que o site serve.
+
+### Deploy falho não passa mais em silêncio
+
+O workflow roda os smokes ANTES de reiniciar o worker: código quebrado não sobe e
+a versão boa continua servindo. A trava sempre esteve certa — faltava avisar.
+
+Em 2026-09-06 o `GuardaCatalogoSmoke` reprovou **seis pushes seguidos** desde o dia
+anterior, e nada apontou isso: produção ficou no bin de 05/09 enquanto tudo era
+testado no sandbox.
+
+Agora, ao falhar, o workflow grava `DEPLOY-FALHOU.txt` na pasta de produção, e o
+`RECONECTAR.bat` mostra um alerta grande ao encontrá-lo. O arquivo some sozinho no
+primeiro deploy que passar. Para conferir na mão:
+
+```bash
+gh run list --repo lcruan9-code/migrador-web-local --limit 3
+```
+
+O remote do repositório chama-se `backup`, não `origin`.

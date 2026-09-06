@@ -131,3 +131,45 @@ jobs:
           }
           if (-not $ok) { throw 'O worker nao voltou a responder em /health apos o deploy.' }
           Write-Host 'Worker no ar com a versao nova.'
+
+      # ── Aviso de deploy ──────────────────────────────────────────────────
+      # A trava acima (smokes antes de reiniciar) impede subir codigo quebrado,
+      # e isso e' bom. O que faltava era AVISAR: em 2026-09-06 seis deploys
+      # seguidos falharam e ninguem viu, com producao dois dias atras do que
+      # estava sendo testado. Quem olha a aba Actions e' quem ja desconfia.
+      #
+      # O arquivo fica na pasta de PRODUCAO, e o RECONECTAR.bat grita ao ve-lo.
+      - name: Marcar deploy que falhou
+        if: failure()
+        shell: pwsh
+        run: |
+          $destino = if ($env:MIGRADOR_HOME) { $env:MIGRADOR_HOME } else { 'C:\migrador-worker' }
+          New-Item -ItemType Directory -Force -Path $destino | Out-Null
+          $url = 'https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+          $linhas = @(
+            'DEPLOY FALHOU',
+            '',
+            ('Quando: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')),
+            ('Commit: ' + '${{ github.sha }}'),
+            '',
+            'O worker em PRODUCAO continua na versao ANTERIOR - que funciona, mas',
+            'NAO tem o que foi enviado agora. O que voce testar no site nao e o',
+            'codigo novo.',
+            '',
+            ('Motivo: ' + $url),
+            '',
+            'Este arquivo some sozinho no proximo deploy que passar.'
+          )
+          Set-Content -Path (Join-Path $destino 'DEPLOY-FALHOU.txt') -Value $linhas -Encoding utf8
+          Write-Host ('Aviso gravado em ' + $destino + '\DEPLOY-FALHOU.txt')
+
+      - name: Limpar aviso de falha
+        if: success()
+        shell: pwsh
+        run: |
+          $destino = if ($env:MIGRADOR_HOME) { $env:MIGRADOR_HOME } else { 'C:\migrador-worker' }
+          $aviso = Join-Path $destino 'DEPLOY-FALHOU.txt'
+          if (Test-Path $aviso) {
+            Remove-Item $aviso -Force
+            Write-Host 'Deploy voltou a passar - aviso de falha removido.'
+          }

@@ -90,5 +90,26 @@ echo.
 echo  Se o site ainda disser "Servidor offline", de Ctrl+Shift+R na pagina:
 echo  o navegador costuma guardar o endereco antigo em cache.
 echo.
+
+REM --- Producao esta atrasada? -------------------------------------------------
+REM O deploy automatico para quando um smoke reprova — de proposito, para nao
+REM subir codigo quebrado. Mas em 2026-09-06 isso passou SEIS pushes em silencio,
+REM com producao dois dias atras do que estava sendo testado. Agora grita aqui.
+set "AVISO=C:\migrador-worker\DEPLOY-FALHOU.txt"
+if defined MIGRADOR_HOME set "AVISO=%MIGRADOR_HOME%\DEPLOY-FALHOU.txt"
+if not exist "%AVISO%" goto sem_pendencia
+
+color 0E
+echo  ############################################################
+echo  #                                                          #
+echo  #   ATENCAO: O ULTIMO DEPLOY FALHOU                        #
+echo  #   A producao esta rodando uma versao ANTIGA.             #
+echo  #                                                          #
+echo  ############################################################
+echo.
+type "%AVISO%"
+echo.
+
+:sem_pendencia
 pause
 endlocal
