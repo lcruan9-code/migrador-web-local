@@ -56,20 +56,36 @@ public class PreviaDedupCalculador {
         // documento com mascaras diferentes: medido em 2026-09-03, a matriz tinha 43
         // fornecedores so com digitos e a filial 57 todos com pontuacao. Comparar cru
         // casaria zero e a previa reportaria todos como novos.
+        // Os clientes de balcao (ids 1 e 2 da filial) ficam de fora da conta inteira:
+        // a execucao nao os migra, entao conta-los como "novos" prometeria cadastros
+        // que nunca aparecem.
+        String semBalcao = " AND e.id NOT IN (1,2) ";
+
         String docCliente = String.format(DOC_VALIDO, "e.cpf_cnpj", "e.cpf_cnpj");
         long clienteCasa = umNumero(
                 "SELECT COUNT(DISTINCT e.id) FROM `" + filial + "`.cliente e "
               + "JOIN `" + matriz + "`.cliente l ON " + semPontuacao("l.cpf_cnpj")
               + " = " + semPontuacao("e.cpf_cnpj") + " "
-              + "WHERE " + docCliente);
-        long totalCliente = umNumero("SELECT COUNT(*) FROM `" + filial + "`.cliente");
+              + "WHERE " + docCliente + semBalcao);
+        long totalCliente = umNumero(
+                "SELECT COUNT(*) FROM `" + filial + "`.cliente e WHERE 1=1" + semBalcao);
 
+        // Fornecedor casa em CASCATA — documento e, para quem sobrou, NOME. E' o que
+        // a execucao faz (MapaFornecedorStep), e e' o que resolve PADRAO / AJUSTE DE
+        // ESTOQUE, que existem dos dois lados com documento zerado. Contar so' o
+        // documento subestimava o reaproveitamento: na MDV a previa dizia 27 e a
+        // execucao criava 29 — o operador decidia com um numero que nao acontecia.
         String docForn = String.format(DOC_VALIDO, "e.cnpj_cpf", "e.cnpj_cpf");
+        String casaPorDoc =
+                "EXISTS (SELECT 1 FROM `" + matriz + "`.fornecedor l WHERE "
+              + semPontuacao("l.cnpj_cpf") + " = " + semPontuacao("e.cnpj_cpf")
+              + " AND " + docForn + ")";
+        String casaPorNome =
+                "EXISTS (SELECT 1 FROM `" + matriz + "`.fornecedor l "
+              + "WHERE l.nome = e.nome AND LENGTH(IFNULL(e.nome,'')) >= 1)";
         long fornCasa = umNumero(
-                "SELECT COUNT(DISTINCT e.id) FROM `" + filial + "`.fornecedor e "
-              + "JOIN `" + matriz + "`.fornecedor l ON " + semPontuacao("l.cnpj_cpf")
-              + " = " + semPontuacao("e.cnpj_cpf") + " "
-              + "WHERE " + docForn);
+                "SELECT COUNT(*) FROM `" + filial + "`.fornecedor e "
+              + "WHERE " + casaPorDoc + " OR " + casaPorNome);
         long totalForn = umNumero("SELECT COUNT(*) FROM `" + filial + "`.fornecedor");
 
         return new PreviaDedup(

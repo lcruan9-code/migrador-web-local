@@ -94,8 +94,13 @@ class UnificadorRunnerIntegracaoTest {
         assertEquals(1, previa.path("produtoNovo").asInt());
         assertEquals(1, previa.path("clientePorDocumento").asInt());
         assertEquals(2, previa.path("clienteNovo").asInt());
-        assertEquals(1, previa.path("fornecedorPorDocumento").asInt());
-        assertEquals(1, previa.path("fornecedorNovo").asInt());
+        // Fornecedor casa em cascata: documento e, para quem sobrou, NOME. No fixture
+        // ACME casa pelo CNPJ e PADRAO casa pelo nome — os dois lados o têm com
+        // documento zerado, que nunca serve de chave. Por isso 2 reaproveitados e
+        // nenhum novo: é o mesmo resultado que o MapaFornecedorStep produz na
+        // execução, e a prévia não pode prometer um cadastro que não vai nascer.
+        assertEquals(2, previa.path("fornecedorPorDocumento").asInt());
+        assertEquals(0, previa.path("fornecedorNovo").asInt());
 
         assertEquals(1, previa.path("amostraNome").size());
         assertEquals("SERROTE", previa.path("amostraNome").get(0).path("nomeOrigem").asText());

@@ -165,11 +165,34 @@ public abstract class StepUnificacaoBase implements UnificadorStep {
     /** Tolerância da conferência de estoque, conforme a spec. */
     public static final BigDecimal TOLERANCIA = new BigDecimal("0.0001");
 
+    /**
+     * Confere QUANTIDADE (estoque), onde a diferença precisa ser praticamente nula.
+     */
     protected static void exigirValorIgual(BigDecimal esperado, BigDecimal obtido, String oQue)
             throws ConferenciaException {
         BigDecimal a = (esperado == null) ? BigDecimal.ZERO : esperado;
         BigDecimal b = (obtido   == null) ? BigDecimal.ZERO : obtido;
         exigir(a.subtract(b).abs().compareTo(TOLERANCIA) <= 0,
+               oQue + ": esperado " + a.toPlainString() + ", encontrado " + b.toPlainString() + ".");
+    }
+
+    /**
+     * Confere DINHEIRO comparando os totais arredondados ao centavo, como faz o
+     * script validado (<code>ROUND(SUM(valor_original), 2)</code> dos dois lados).
+     *
+     * Comparar dinheiro na precisão cheia acusa divergência que não existe: as
+     * colunas de valor da origem e do destino nem sempre têm as mesmas casas
+     * decimais, e a diferença de truncamento aparece a partir da terceira casa.
+     * Na rodada real da MDV isso reprovou o passo por 0,0004 num total de
+     * R$ 54.491,93 — nenhum centavo havia se perdido.
+     */
+    protected static void exigirDinheiroIgual(BigDecimal esperado, BigDecimal obtido, String oQue)
+            throws ConferenciaException {
+        BigDecimal a = ((esperado == null) ? BigDecimal.ZERO : esperado)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal b = ((obtido == null) ? BigDecimal.ZERO : obtido)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        exigir(a.compareTo(b) == 0,
                oQue + ": esperado " + a.toPlainString() + ", encontrado " + b.toPlainString() + ".");
     }
 }

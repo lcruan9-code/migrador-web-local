@@ -212,7 +212,7 @@ public class FinanceiroStep extends StepUnificacaoBase {
         String naEmpresa = " WHERE id_empresa = " + ctx.getIdEmpresaDestino();
 
         exigirIgual(esperado, inseridos, "titulos de " + tab + " inseridos");
-        exigirValorIgual(valorEsperado, umValor(ctx,
+        exigirDinheiroIgual(valorEsperado, umValor(ctx,
                 "SELECT IFNULL(SUM(valor_original),0) FROM "
               + tabela(ctx.getSchemaMatriz(), tab) + naEmpresa),
                 "soma de valor_original em " + tab);
