@@ -1,6 +1,7 @@
 package br.com.lcsistemas.syspdv.extracao.step;
 
 import br.com.lcsistemas.syspdv.extracao.ExtracaoContexto;
+import br.com.lcsistemas.syspdv.extracao.ResumoEstoque;
 import br.com.lcsistemas.syspdv.extracao.SaldoPorEmpresa;
 import br.com.lcsistemas.syspdv.extracao.modelo.EmpresaAlvo;
 
@@ -41,9 +42,12 @@ public class EstoqueStep extends StepExtracaoBase {
     private static final String SO_PRODUTO = "UPPER(TRIM(IFNULL(tipo_produto,''))) = 'PRODUTO'";
 
     private final List<EmpresaAlvo> plano;
+    private final ResumoEstoque     resumo;
 
-    public EstoqueStep(List<EmpresaAlvo> plano) {
-        this.plano = plano;
+    /** @param resumo onde anotar o que foi gravado, para o ConferenciaStep cobrar depois */
+    public EstoqueStep(List<EmpresaAlvo> plano, ResumoEstoque resumo) {
+        this.plano  = plano;
+        this.resumo = resumo;
     }
 
     @Override public String nome() { return "Estoque"; }
@@ -149,6 +153,8 @@ public class EstoqueStep extends StepExtracaoBase {
                 "total de estoquesaldo da empresa " + empresa);
         exigirValorIgual(somaColuna, somar(ctx, schema, "estoque", empresa),
                 "total de estoque da empresa " + empresa);
+
+        if (resumo != null) resumo.registrar(empresa, gravados, somaColuna, totalEsperado);
 
         long foraDoTrio = agregado.size() - esperado;
         ctx.log("[Estoque] Empresa " + empresa + " -> local " + local + ": " + gravados
