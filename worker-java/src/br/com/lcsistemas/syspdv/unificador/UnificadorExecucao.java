@@ -73,7 +73,9 @@ public final class UnificadorExecucao {
         ObjectNode raiz = JSON.createObjectNode();
         raiz.put("jobId",   r.getJobId());
         raiz.put("status",  "CONCLUIDO");
-        raiz.put("arquivo", "TabelasParaImportacao.sql");
+        // O nome real do que foi gerado — hoje o .zip. Fixar ".sql" aqui fazia o
+        // portal anunciar um arquivo com extensao diferente da que baixa.
+        raiz.put("arquivo", new java.io.File(r.getCaminhoArquivo()).getName());
         raiz.put("tamanhoBytes", r.getTamanhoBytes());
 
         ArrayNode filiais = raiz.putArray("filiais");

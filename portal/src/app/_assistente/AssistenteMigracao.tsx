@@ -496,11 +496,14 @@ export default function AssistenteMigracao() {
         setLogs((l) => [...l, ...resumoInspecao(inspecao)]);
         setJobUni(jobIdUni);
         setInspecaoUni(inspecao);
-        setAlocacao(inspecao.alocacao ?? []);
-        setFaseUni("inspecao");
+        const alocacaoProposta = inspecao.alocacao ?? [];
+        setAlocacao(alocacaoProposta);
         setUploadInfo("");
-        setStatus("CONCLUIDO");
-        setEnviando(false);
+
+        // Segue direto para a gravação: a inspeção já traz a proposta pronta e
+        // parar aqui só obrigava um clique a mais. Se algo estiver errado, o passo
+        // seguinte falha com o motivo — não é preciso conferir antes para saber.
+        await gravarUnificacao(jobIdUni, alocacaoProposta, controller);
         return;
       } else {
         if (!arquivo) throw new Error("Selecione o arquivo de backup.");
@@ -529,11 +532,19 @@ export default function AssistenteMigracao() {
   };
 
   /* ── Etapa 2 do unificador: grava e entrega o arquivo ──
-     Só roda depois que o operador confere a proposta. O worker recusa apontar uma
-     filial para empresa em uso, ou duas filiais para a mesma empresa. */
-  const gravarUnificacao = async () => {
-    if (!jobUni) return;
-    const controller = new AbortController();
+     Encadeada logo depois da inspeção (o operador não precisa confirmar), mas
+     continua chamável sozinha pelo botão quando ele ajusta a proposta e refaz.
+     O worker recusa apontar uma filial para empresa em uso, ou duas filiais para
+     a mesma empresa — o erro volta com o motivo. */
+  const gravarUnificacao = async (
+    jobIdArg?: string,
+    alocacaoArg?: AlocacaoProposta[],
+    controllerArg?: AbortController,
+  ) => {
+    const job = jobIdArg ?? jobUni;
+    const alvo = alocacaoArg ?? alocacao;
+    if (!job) return;
+    const controller = controllerArg ?? new AbortController();
     abortRef.current = controller;
 
     setErro(null);
@@ -544,15 +555,15 @@ export default function AssistenteMigracao() {
 
     try {
       const r = await executarUnificacao({
-        jobId: jobUni,
-        alocacao,
+        jobId: job,
+        alocacao: alvo,
         dedupProdutoPorNome: dedupPorNome,
         tabelas: tabelasEfetivas,
         onLog: (m) => setLogs((l) => [...l, m]),
         signal: controller.signal,
       });
       setLogs((l) => [...l, ...resumoUnificacao(r)]);
-      setDownloadUrl(urlDownload(jobUni));
+      setDownloadUrl(urlDownload(job));
       setFaseUni("pronto");
       setStatus("CONCLUIDO");
     } catch (err) {
@@ -1281,7 +1292,7 @@ export default function AssistenteMigracao() {
                           </span>
                         </label>
                         <button type="button" className="btn btn-orange btn-lg"
-                                onClick={gravarUnificacao} disabled={rodando}>
+                                onClick={() => gravarUnificacao()} disabled={rodando}>
                           🚀 Gravar banco unificado
                         </button>
                       </>

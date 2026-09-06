@@ -46,6 +46,22 @@ import java.util.Set;
  */
 public final class UnificadorExecutor {
 
+    /**
+     * O que vai no arquivo entregue — as mesmas tabelas que uma migração normal
+     * escreve, na ordem em que o pessoal do LC as confere.
+     *
+     * Exportar o schema inteiro produzia 2,6 GB carregando venda, NF-e e histórico
+     * que ninguém importa: o destino é um banco LC novo, que recebe cadastro,
+     * estoque e financeiro. O resto é peso morto no download.
+     */
+    public static final java.util.List<String> TABELAS_ENTREGA =
+        java.util.Collections.unmodifiableList(java.util.Arrays.asList(
+            "produto", "unidade", "categoria", "subcategoria", "fabricante",
+            "cst", "ncm", "cest", "grupotributacao",
+            "fornecedor", "cliente",
+            "ajusteestoque", "estoquesaldo", "estoque",
+            "receber", "pagar"));
+
     /** Ordem validada em 2026-09-03. Não reordene sem refazer a conferência. */
     private static List<UnificadorStep> steps() {
         List<UnificadorStep> lista = new ArrayList<UnificadorStep>();
@@ -141,13 +157,31 @@ public final class UnificadorExecutor {
                 Mapas.remover(conn, "matriz");
             }
 
-            if (!gerenciador.exportarSchema("matriz", saida, log)) {
+            if (!gerenciador.exportarSchema("matriz", saida, TABELAS_ENTREGA, log)) {
                 throw new IllegalStateException("Falha ao gerar o dump da matriz unificada.");
             }
+            log.log("[Unificador] Dump gerado: " + (saida.length() / 1_048_576) + " MB.");
 
-            log.log("[Unificador] Arquivo pronto: " + saida.getName()
-                    + " (" + (saida.length() / 1_048_576) + " MB).");
-            return new ResultadoUnificacao(jobId, saida.getAbsolutePath(), saida.length(), resultados);
+            // Entrega compactada: o .sql do caso real deu 2,6 GB e um dump de texto
+            // encolhe muito (o backup de origem veio 16x menor em .rar). Baixar 2,6 GB
+            // por um tunel domestico e' o gargalo do processo, nao gerar o arquivo.
+            File zip = new File(saida.getParentFile(), "TabelasParaImportacao.zip");
+            Compactador.zipar(saida, "TabelasParaImportacao.sql", zip, log::log);
+            long mbSql = saida.length() / 1_048_576;
+            long mbZip = zip.length() / 1_048_576;
+            if (!saida.delete()) saida.deleteOnExit();   // o .sql cru so' ocupa espaco
+
+            // Os .sql extraidos dos backups nao servem para mais nada depois daqui, e
+            // sao o maior peso do job: no caso real a matriz sozinha rende 2,8 GB.
+            // O .rar enviado fica, para reprocessar sem novo upload se preciso.
+            long liberadoMb = apagarExtraidos(caminhosArquivos, log);
+            if (liberadoMb > 0) {
+                log.log("[Unificador] Limpeza: " + liberadoMb + " MB de arquivos de trabalho removidos.");
+            }
+
+            log.log("[Unificador] Arquivo pronto: " + zip.getName() + " (" + mbZip
+                    + " MB compactado, " + mbSql + " MB de SQL).");
+            return new ResultadoUnificacao(jobId, zip.getAbsolutePath(), zip.length(), resultados);
 
         } finally {
             gerenciador.encerrar(log);
@@ -197,5 +231,26 @@ public final class UnificadorExecutor {
         return new ResultadoFilial(schema, arquivo, alvo.getIdEmpresa(), idLocal,
                 new ArrayList<ContagemStep>(ctx.getContagens().values()),
                 ctx.getAmostraErros());
+    }
+
+    /** Remove os .sql extraidos do compactado. Devolve quantos MB liberou. */
+    private static long apagarExtraidos(List<String> caminhos, LogCallback log) {
+        long mb = 0;
+        if (caminhos == null) return 0;
+        for (String caminho : caminhos) {
+            File f = new File(caminho);
+            try {
+                if (f == null || !f.isFile()) continue;
+                // So' apaga o que foi extraido por nos; o backup enviado fica.
+                String pai = (f.getParentFile() != null && f.getParentFile().getParentFile() != null)
+                        ? f.getParentFile().getParentFile().getName() : "";
+                if (!"extraido-uni".equals(pai)) continue;
+                long tam = f.length();
+                if (f.delete()) mb += tam / 1_048_576L;
+            } catch (Exception e) {
+                if (log != null) log.log("[Unificador] Nao consegui apagar " + f + ": " + e.getMessage());
+            }
+        }
+        return mb;
     }
 }

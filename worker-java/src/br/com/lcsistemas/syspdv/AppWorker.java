@@ -143,6 +143,60 @@ public class AppWorker {
         }, "postgres-cleanup");
         pgCleanup.setDaemon(true);
         pgCleanup.start();
+
+        Thread faxina = new Thread(() -> limparTemporariosAntigos(), "faxina-temp");
+        faxina.setDaemon(true);
+        faxina.start();
+    }
+
+    /** Um dia — tempo de sobra para o operador baixar o resultado antes da faxina. */
+    private static final long VALIDADE_TEMP_MS = 24L * 60 * 60 * 1000;
+
+    /**
+     * Apaga as pastas de trabalho de jobs velhos ({@code chunks-*} e {@code mig-*}).
+     *
+     * Cada unificação deixa em disco o backup enviado, os .sql extraídos dele e o
+     * arquivo entregue — no caso real da MDV isso passa de 6 GB por rodada. Sem
+     * faxina o disco lota em poucos testes, e quando lota o Docker começa a
+     * responder erro 500 e a migração falha por um motivo que não parece ser disco.
+     */
+    static void limparTemporariosAntigos() {
+        try {
+            java.io.File base = resolverWorkDir().toFile();
+            java.io.File[] pastas = base.listFiles(f -> f.isDirectory()
+                    && (f.getName().startsWith("chunks-") || f.getName().startsWith("mig-")));
+            if (pastas == null) return;
+
+            long limite = System.currentTimeMillis() - VALIDADE_TEMP_MS;
+            long liberadoMb = 0;
+            int apagadas = 0;
+            for (java.io.File pasta : pastas) {
+                if (pasta.lastModified() >= limite) continue;   // ainda pode estar em uso
+                long mb = tamanhoMb(pasta);
+                if (apagarRecursivo(pasta)) { apagadas++; liberadoMb += mb; }
+            }
+            if (apagadas > 0) {
+                System.out.println("[AppWorker] Faxina: " + apagadas + " pasta(s) de job antiga(s) removida(s), "
+                        + liberadoMb + " MB liberados.");
+            }
+        } catch (Exception e) {
+            System.out.println("[AppWorker] Faxina de temporarios ignorada: " + e.getMessage());
+        }
+    }
+
+    private static long tamanhoMb(java.io.File f) {
+        long bytes = 0;
+        java.io.File[] filhos = f.listFiles();
+        if (filhos != null) for (java.io.File c : filhos) {
+            bytes += c.isDirectory() ? tamanhoMb(c) * 1_048_576L : c.length();
+        }
+        return bytes / 1_048_576L;
+    }
+
+    private static boolean apagarRecursivo(java.io.File f) {
+        java.io.File[] filhos = f.listFiles();
+        if (filhos != null) for (java.io.File c : filhos) apagarRecursivo(c);
+        return f.delete();
     }
 
     private static int resolvePort() {
@@ -787,7 +841,9 @@ public class AppWorker {
             // JOBS. O arquivo dele é registrado ao fim da execução.
             Path unificado = UNIFICACAO_ARQUIVO.get(jobId);
             if (unificado != null && Files.exists(unificado)) {
-                enviarArquivo(ex, unificado, "TabelasParaImportacao.sql");
+                // Nome real do arquivo: a unificacao entrega .zip, e servir um zip
+                // com extensao .sql faz o Windows abrir o programa errado.
+                enviarArquivo(ex, unificado, unificado.getFileName().toString());
                 return;
             }
 

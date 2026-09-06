@@ -241,6 +241,42 @@ public class GerenciadorMysqlDump {
         return true;
     }
 
+    /** Abertura no formato do dump do LC (MySQL Administrator 1.4). */
+    private static void escreverCabecalhoLc(File destino) throws java.io.IOException {
+        StringBuilder h = new StringBuilder();
+        h.append("-- MySQL Administrator dump 1.4\n");
+        h.append("--\n");
+        h.append("-- ------------------------------------------------------\n");
+        h.append("-- Server version\t5.5.38\n\n\n");
+        h.append("/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;\n");
+        h.append("/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;\n");
+        h.append("/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;\n");
+        h.append("/*!40101 SET NAMES utf8 */;\n\n");
+        h.append("/*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;\n");
+        h.append("/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;\n");
+        h.append("/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;\n\n\n");
+        h.append("--\n-- Create schema ").append(BANCO_LC).append("\n--\n\n");
+        h.append("CREATE DATABASE IF NOT EXISTS ").append(BANCO_LC).append(";\n");
+        h.append("USE ").append(BANCO_LC).append(";\n\n");
+        java.nio.file.Files.write(destino.toPath(),
+                h.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /** Fechamento no padrao do LC: devolve as variaveis de sessao que o cabecalho trocou. */
+    private static void escreverRodapeLc(File destino) throws java.io.IOException {
+        StringBuilder r = new StringBuilder();
+        r.append("\n\n");
+        r.append("/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;\n");
+        r.append("/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;\n");
+        r.append("/*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;\n");
+        r.append("/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;\n");
+        r.append("/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;\n");
+        r.append("/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;\n");
+        java.nio.file.Files.write(destino.toPath(),
+                r.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                java.nio.file.StandardOpenOption.APPEND);
+    }
+
     /** Para e remove o container desta instância (se foi iniciado por este gerenciador). */
     public void encerrar(LogCallback log) {
         if (!iniciado) return;
@@ -322,7 +358,34 @@ public class GerenciadorMysqlDump {
      *
      * @return true se o arquivo foi gerado e não ficou vazio
      */
+    /**
+     * Nome do banco escrito no dump entregue. O schema no container é "matriz", mas
+     * quem recebe o arquivo espera restaurar em {@code lc_sistemas} — é o nome que o
+     * dump de origem traz e o que o LC procura.
+     */
+    public static final String BANCO_LC = "lc_sistemas";
+
     public boolean exportarSchema(String schema, File destino, LogCallback log) {
+        return exportarSchema(schema, destino, null, log);
+    }
+
+    /**
+     * Exporta o schema no MESMO formato do dump que o LC produz e consome.
+     *
+     * O mysqldump cru entrega um arquivo que se identifica como
+     * "MySQL dump 10.13 Distrib 5.7.44, for Linux" e sem {@code CREATE DATABASE} —
+     * o dump do LC é "MySQL Administrator dump 1.4", declara {@code SET NAMES utf8}
+     * e abre com {@code CREATE DATABASE IF NOT EXISTS lc_sistemas; USE lc_sistemas;}.
+     * Entregar o formato do LC é o que faz o arquivo ser restaurável do jeito que o
+     * pessoal já conhece, sem passo manual nenhum.
+     *
+     * O charset acompanha o cabeçalho: se o arquivo declara utf8, os dados precisam
+     * sair em utf8, senão acento vira lixo na restauração.
+     *
+     * @param tabelas quais exportar; {@code null} ou vazio exporta o schema inteiro.
+     */
+    public boolean exportarSchema(String schema, File destino, java.util.List<String> tabelas,
+                                  LogCallback log) {
         if (!iniciado) {
             if (log != null) log.log("[MysqlDump] exportarSchema antes de prepararInstancia — abortando.");
             return false;
@@ -332,17 +395,36 @@ public class GerenciadorMysqlDump {
             return false;
         }
 
-        if (log != null) log.log("[MysqlDump] Gerando o dump de " + schema + " — pode levar minutos...");
+        if (log != null) {
+            log.log("[MysqlDump] Gerando o dump de " + schema
+                    + (tabelas == null || tabelas.isEmpty()
+                        ? " (schema inteiro)" : " (" + tabelas.size() + " tabelas)")
+                    + " — pode levar minutos...");
+        }
         File erros = new File(destino.getAbsolutePath() + ".err");
         try {
-            ProcessBuilder pb = new ProcessBuilder(
+            escreverCabecalhoLc(destino);
+
+            List<String> cmd = new ArrayList<>(java.util.Arrays.asList(
                     "docker", "exec", containerName,
                     "mysqldump", "-uroot", "-p" + senhaRoot,
-                    "--default-character-set=latin1",
+                    "--default-character-set=utf8",
                     "--single-transaction", "--skip-lock-tables",
                     "--no-tablespaces", "--set-gtid-purged=OFF",
-                    schema);
-            pb.redirectOutput(destino);
+                    "--skip-comments",          // o cabeçalho é o nosso, não o do mysqldump
+                    "--skip-set-charset",       // idem: o SET NAMES já está no cabeçalho
+                    schema));
+            if (tabelas != null && !tabelas.isEmpty()) {
+                for (String t : tabelas) {
+                    if (!t.matches("[A-Za-z0-9_]{1,64}")) {
+                        if (log != null) log.log("[MysqlDump] Nome de tabela invalido: " + t);
+                        return false;
+                    }
+                    cmd.add(t);
+                }
+            }
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(destino));
             pb.redirectError(erros);
             Process p = pb.start();
             boolean done = p.waitFor(TIMEOUT_RESTORE, TimeUnit.SECONDS);
@@ -360,6 +442,7 @@ public class GerenciadorMysqlDump {
                 if (log != null) log.log("[MysqlDump] ❌ O dump gerado ficou vazio.");
                 return false;
             }
+            escreverRodapeLc(destino);
             if (log != null) {
                 log.log("[MysqlDump] ✅ Dump de " + schema + " gerado ("
                         + (destino.length() / 1_048_576) + " MB).");
