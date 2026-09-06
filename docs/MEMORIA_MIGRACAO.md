@@ -214,3 +214,34 @@ gh run list --repo lcruan9-code/migrador-web-local --limit 3
 ```
 
 O remote do repositório chama-se `backup`, não `origin`.
+
+---
+
+## 9. O que ainda falta validar (e o que trava sozinho)
+
+Três coisas estão escritas e testadas, mas **nunca rodaram contra o banco do
+cliente**. Não é o mesmo que estar pronto — e o worker recusa cada uma até que
+esteja.
+
+| O que | Como está | O que falta |
+|---|---|---|
+| **PROSYSTEM** | steps escritos, compilando | um `.sql` real de cliente |
+| **INTERAGE** | steps escritos, compilando | um `.FDB` real de cliente |
+| **Extração p/ novo CNPJ** | validada com dump real de **uma** empresa | um banco com **duas ou mais** empresas |
+
+### Como promover um sistema
+
+Os dois lados mudam **juntos**, sempre:
+
+1. tirar o nome de `SEM_VALIDACAO_EM_BANCO_REAL`, em `adaptador/FabricaMigracao.java`;
+2. mudar `status` para `"ok"` em `portal/src/lib/sistemasCatalogados.ts`.
+
+O `GuardaCatalogoSmoke` compara os dois e **reprova o deploy** se divergirem. Foi
+posto ali porque as duas fontes são separadas: promover num lugar e esquecer do
+outro faz o portal anunciar migração automática enquanto o worker recusa — e quem
+descobre é o operador, no meio do trabalho.
+
+O multiempresa da extração tem cobertura automática
+(`ExtracaoMultiempresaIntegracaoTest`), com um fixture que repete a armadilha da
+MDV: empresa 2 usando os locais 3 e 4. Isso reduz o risco, mas não substitui um
+banco de verdade — o fixture tem o schema que a extração toca, não os 236 do LC.

@@ -416,6 +416,11 @@ public final class FabricaMigracao {
     private static final java.util.Set<String> SEM_VALIDACAO_EM_BANCO_REAL =
         new java.util.HashSet<>(Arrays.asList("interage", "prosystem"));
 
+    /** Quais sistemas seguem bloqueados. Usado pelo GuardaCatalogoSmoke. */
+    public static java.util.Set<String> sistemasSemValidacaoEmBancoReal() {
+        return java.util.Collections.unmodifiableSet(SEM_VALIDACAO_EM_BANCO_REAL);
+    }
+
     private static void recusarSeNaoValidado(String sistema) {
         String sis = (sistema == null) ? "" : sistema.trim().toLowerCase();
         if (!SEM_VALIDACAO_EM_BANCO_REAL.contains(sis)) return;
