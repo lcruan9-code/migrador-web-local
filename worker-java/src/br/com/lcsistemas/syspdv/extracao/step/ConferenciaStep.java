@@ -2,7 +2,6 @@ package br.com.lcsistemas.syspdv.extracao.step;
 
 import br.com.lcsistemas.syspdv.extracao.ExtracaoContexto;
 import br.com.lcsistemas.syspdv.extracao.ResumoEstoque;
-import br.com.lcsistemas.syspdv.extracao.modelo.EmpresaAlvo;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -18,11 +17,9 @@ import java.util.Map;
  */
 public class ConferenciaStep extends StepExtracaoBase {
 
-    private final List<EmpresaAlvo> plano;
     private final ResumoEstoque     resumo;
 
-    public ConferenciaStep(List<EmpresaAlvo> plano, ResumoEstoque resumo) {
-        this.plano  = plano;
+    public ConferenciaStep(ResumoEstoque resumo) {
         this.resumo = resumo;
     }
 
@@ -42,38 +39,19 @@ public class ConferenciaStep extends StepExtracaoBase {
                 + "so titulo em aberto com documento zerado, nenhuma coluna de trabalho restante.");
     }
 
-    /** O estoque gravado pelo EstoqueStep continua de pé, empresa por empresa. */
+    /** O estoque gravado pelo EstoqueStep continua de pé, e nos mesmos locais. */
     private void conferirEstoque(ExtracaoContexto ctx, String schema) throws Exception {
-        if (resumo == null || resumo.getLinhas().isEmpty()) return;   // estoque fora do escopo
+        if (resumo == null || resumo.getLinhas() == 0) return;   // estoque fora do escopo
 
-        for (Map.Entry<Integer, Long> e : resumo.getLinhas().entrySet()) {
-            int empresa = e.getKey().intValue();
-            exigirIgual(e.getValue().longValue(),
-                    umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "estoquesaldo")
-                            + " WHERE id_empresa = " + empresa),
-                    "linhas de estoquesaldo da empresa " + empresa);
+        exigirIgual(resumo.getLinhas(),
+                umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "estoquesaldo")),
+                "linhas de estoquesaldo");
+        exigirValorIgual(resumo.getTotal(),
+                umValor(ctx, "SELECT IFNULL(SUM(quantidade),0) FROM " + tabela(schema, "estoquesaldo")),
+                "total do estoquesaldo");
 
-            BigDecimal esperado = resumo.getGravado().get(e.getKey());
-            exigirValorIgual(esperado,
-                    umValor(ctx, "SELECT IFNULL(SUM(quantidade),0) FROM "
-                            + tabela(schema, "estoquesaldo") + " WHERE id_empresa = " + empresa),
-                    "total de estoquesaldo da empresa " + empresa);
-
-            ctx.log("[Conferencia] Empresa " + empresa + ": " + e.getValue()
-                    + " saldo(s), total " + esperado.toPlainString()
-                    + " (origem somava " + resumo.getOrigem().get(e.getKey()).toPlainString() + ").");
-        }
-
-        // Nenhum saldo em empresa que não estava no plano: a extração preserva as
-        // empresas da origem, não inventa nem perde nenhuma.
-        StringBuilder doPlano = new StringBuilder();
-        for (EmpresaAlvo alvo : plano) {
-            if (doPlano.length() > 0) doPlano.append(", ");
-            doPlano.append(alvo.getIdEmpresa());
-        }
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "estoquesaldo")
-                        + " WHERE id_empresa NOT IN (" + doPlano + ")"),
-                "saldo de estoque em empresa fora do plano");
+        ctx.log("[Conferencia] Estoque: " + resumo.getLinhas() + " saldo(s), total "
+                + resumo.getTotal().toPlainString() + ", nos locais de origem.");
     }
 
     private void conferirTitulos(ExtracaoContexto ctx, String schema) throws Exception {
@@ -106,17 +84,17 @@ public class ConferenciaStep extends StepExtracaoBase {
     }
 
     /**
-     * Nenhuma coluna de trabalho sobrou.
+     * Nenhuma coluna de trabalho sobrou em produto.
      *
-     * É a última linha de defesa do que a spec chama de andaime: uma
-     * {@code estoque2} esquecida entra no {@code CREATE TABLE produto} do arquivo e
-     * quebra a importação no LC do cliente, que não conhece essa coluna.
+     * A extração atual não cria nenhuma — os saldos ficam nos locais de origem e o
+     * trio é regravado direto do estoquesaldo. A checagem fica de pé mesmo assim:
+     * uma coluna extra em produto entra no CREATE TABLE do arquivo e quebra a
+     * importação no LC do cliente, que não a conhece. É barato conferir.
      */
     private void conferirAndaimes(ExtracaoContexto ctx, String schema) throws Exception {
-        for (EmpresaAlvo alvo : plano) {
-            if (!alvo.isColunaDeTrabalho()) continue;
-            exigir(!temColuna(ctx, schema, "produto", alvo.getColunaEstoque()),
-                   "a coluna de trabalho " + alvo.getColunaEstoque() + " sobrou em produto");
+        for (String coluna : new String[]{ "estoque2", "estoque3", "estoque4", "estoque_ajuste" }) {
+            exigir(!temColuna(ctx, schema, "produto", coluna),
+                   "a coluna de trabalho " + coluna + " sobrou em produto");
         }
     }
 }

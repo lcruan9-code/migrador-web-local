@@ -1,6 +1,5 @@
 package br.com.lcsistemas.syspdv.extracao;
 
-import br.com.lcsistemas.syspdv.extracao.modelo.EmpresaAlvo;
 import br.com.lcsistemas.syspdv.extracao.modelo.ResultadoExtracao;
 import br.com.lcsistemas.syspdv.unificador.step.ContagemStep;
 
@@ -64,12 +63,10 @@ public final class ExtracaoExecucao {
         raiz.put("arquivo", new java.io.File(r.getCaminhoArquivo()).getName());
         raiz.put("tamanhoBytes", r.getTamanhoBytes());
 
+        // So' os ids: os locais de cada empresa ficam como estavam, entao nao ha'
+        // alocacao a informar.
         ArrayNode empresas = raiz.putArray("empresas");
-        for (EmpresaAlvo e : r.getEmpresas()) {
-            ObjectNode n = empresas.addObject();
-            n.put("idEmpresa",      e.getIdEmpresa());
-            n.put("idLocalEstoque", e.getIdLocalEstoque());
-        }
+        for (Integer id : r.getEmpresas()) empresas.add(id.intValue());
 
         ArrayNode steps = raiz.putArray("steps");
         for (ContagemStep c : r.getSteps()) {

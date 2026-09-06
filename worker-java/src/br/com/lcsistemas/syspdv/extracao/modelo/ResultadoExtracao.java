@@ -13,11 +13,11 @@ public class ResultadoExtracao {
     private final String caminhoArquivo;
     private final long   tamanhoBytes;
     private final List<ContagemStep> steps;
-    private final List<EmpresaAlvo>  empresas;
+    private final List<Integer>      empresas;
     private final List<String>       amostraErros;
 
     public ResultadoExtracao(String jobId, String caminhoArquivo, long tamanhoBytes,
-                             List<ContagemStep> steps, List<EmpresaAlvo> empresas,
+                             List<ContagemStep> steps, List<Integer> empresas,
                              List<String> amostraErros) {
         this.jobId          = jobId;
         this.caminhoArquivo = caminhoArquivo;
@@ -36,6 +36,6 @@ public class ResultadoExtracao {
     public String getCaminhoArquivo() { return caminhoArquivo; }
     public long   getTamanhoBytes()   { return tamanhoBytes; }
     public List<ContagemStep> getSteps()        { return steps; }
-    public List<EmpresaAlvo>  getEmpresas()     { return empresas; }
+    public List<Integer>      getEmpresas()     { return empresas; }
     public List<String>       getAmostraErros() { return amostraErros; }
 }

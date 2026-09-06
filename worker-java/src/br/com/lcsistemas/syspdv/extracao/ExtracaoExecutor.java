@@ -3,7 +3,6 @@ package br.com.lcsistemas.syspdv.extracao;
 import br.com.lcsistemas.syspdv.config.MigracaoConfig;
 import br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird.LogCallback;
 import br.com.lcsistemas.syspdv.mysqldump.GerenciadorMysqlDump;
-import br.com.lcsistemas.syspdv.extracao.modelo.EmpresaAlvo;
 import br.com.lcsistemas.syspdv.extracao.modelo.ResultadoExtracao;
 import br.com.lcsistemas.syspdv.extracao.step.ConferenciaStep;
 import br.com.lcsistemas.syspdv.extracao.step.EstoqueStep;
@@ -65,21 +64,21 @@ public final class ExtracaoExecutor {
      * Ordem do gabarito. Preparo antes de tudo (os gatilhos de preço tornariam a
      * reescrita do produto lentíssima) e Conferência por último, com o banco pronto.
      */
-    static List<ExtracaoStep> steps(List<EmpresaAlvo> plano, ResumoEstoque resumo) {
+    static List<ExtracaoStep> steps(ResumoEstoque resumo) {
         List<ExtracaoStep> lista = new ArrayList<ExtracaoStep>();
         lista.add(new PreparoStep());
-        lista.add(new EstoqueStep(plano, resumo));
+        lista.add(new EstoqueStep(resumo));
         lista.add(new ReceberStep());
         lista.add(new PagarStep());
         lista.add(new TributacaoStep());
-        lista.add(new ConferenciaStep(plano, resumo));
+        lista.add(new ConferenciaStep(resumo));
         return lista;
     }
 
     /** Os nomes dos steps na ordem em que rodam — o que a tela mostra. */
     public static List<String> nomesDosSteps() {
         List<String> nomes = new ArrayList<String>();
-        for (ExtracaoStep s : steps(new ArrayList<EmpresaAlvo>(), new ResumoEstoque())) {
+        for (ExtracaoStep s : steps(new ResumoEstoque())) {
             nomes.add(s.nome());
         }
         return nomes;
@@ -117,23 +116,26 @@ public final class ExtracaoExecutor {
                        + "/?useSSL=false&allowPublicKeyRetrieval=true";
 
             List<ContagemStep> contagens;
-            List<EmpresaAlvo>  plano;
+            List<Integer>      empresasDoBanco;
             List<String>       amostraErros;
 
             try (Connection conn = DriverManager.getConnection(url,
                     config.getMysqlOrigemUsuario(), config.getMysqlOrigemSenha())) {
 
-                plano = PlanoEmpresas.montar(lerEmpresas(conn));
-                if (plano.isEmpty()) {
+                List<Integer> empresas = lerEmpresas(conn);
+                empresasDoBanco = empresas;
+                if (empresas.isEmpty()) {
                     throw new IllegalStateException("O banco enviado nao tem nenhuma empresa "
                             + "cadastrada. Confira se o dump e' de um LC completo.");
                 }
-                log.log("[Extracao] " + plano.size() + " empresa(s) no banco: " + plano + ".");
+                // As empresas so' entram no log: a estrutura delas (e a dos locais) e'
+                // preservada como esta', entao nao ha' nada a alocar ou remapear.
+                log.log("[Extracao] " + empresas.size() + " empresa(s) no banco: " + empresas + ".");
 
                 ResumoEstoque    resumo = new ResumoEstoque();
                 ExtracaoContexto ctx    = new ExtracaoContexto(conn, SCHEMA, tabelas, log);
 
-                rodarSteps(conn, ctx, plano, resumo, log);
+                rodarSteps(conn, ctx, resumo, log);
 
                 contagens    = new ArrayList<ContagemStep>(ctx.getContagens().values());
                 amostraErros = ctx.getAmostraErros();
@@ -159,7 +161,7 @@ public final class ExtracaoExecutor {
             log.log("[Extracao] Arquivo pronto: " + zip.getName() + " (" + mbZip
                     + " MB compactado, " + mbSql + " MB de SQL).");
             return new ResultadoExtracao(jobId, zip.getAbsolutePath(), zip.length(),
-                    contagens, plano, amostraErros);
+                    contagens, empresasDoBanco, amostraErros);
 
         } finally {
             gerenciador.encerrar(log);
@@ -173,9 +175,9 @@ public final class ExtracaoExecutor {
      * rodada. Nada de arquivo parcial oferecido para download.
      */
     private static void rodarSteps(Connection conn, ExtracaoContexto ctx,
-                                   List<EmpresaAlvo> plano, ResumoEstoque resumo,
+                                   ResumoEstoque resumo,
                                    LogCallback log) throws Exception {
-        for (ExtracaoStep step : steps(plano, resumo)) {
+        for (ExtracaoStep step : steps(resumo)) {
             conn.setAutoCommit(false);
             try {
                 step.executar(ctx);
