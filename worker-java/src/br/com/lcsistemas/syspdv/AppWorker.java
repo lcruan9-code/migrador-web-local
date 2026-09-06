@@ -105,6 +105,8 @@ public class AppWorker {
         server.createContext("/api/unificar/inspecao", new UnificarInspecaoStatusHandler());
         server.createContext("/api/unificar/executar", new UnificarExecutarHandler());
         server.createContext("/api/unificar/execucao", new UnificarExecucaoStatusHandler());
+        server.createContext("/api/extrair/executar",  new ExtrairExecutarHandler());
+        server.createContext("/api/extrair/execucao",  new ExtrairExecucaoStatusHandler());
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();
         System.out.println("[AppWorker] Rodando em http://localhost:" + PORT);
@@ -1412,6 +1414,160 @@ public class AppWorker {
                 respond(ex, 202, JSON.writeValueAsString(aceito));
             } catch (Exception e) {
                 StringBuilder msg = new StringBuilder("Falha na unificacao: ").append(e.getMessage());
+                synchronized (diagnostico) {
+                    for (String d : diagnostico) msg.append(" | ").append(d);
+                }
+                respond(ex, 500, err(msg.toString()));
+            }
+        }
+    }
+
+    // =========================================================================
+    //  Extracao para novo CNPJ
+    // =========================================================================
+
+    /** Resultado da extracao por jobId. Mesmo contrato da execucao do unificador. */
+    static final java.util.Map<String, String> EXTRACAO_EXECUCAO =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * GET /api/extrair/execucao/{jobId} - acompanha a extracao disparada pelo POST.
+     *
+     * jobId desconhecido responde 404, NUNCA "processando": um job que o worker nao
+     * conhece (reiniciado no meio, por exemplo) prenderia o portal em polling eterno,
+     * sem erro nenhum na tela.
+     */
+    static class ExtrairExecucaoStatusHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex, 204, ""); return; }
+            String[] parts = ex.getRequestURI().getPath().split("/");
+            if (parts.length < 5) { respond(ex, 400, err("Use /api/extrair/execucao/{jobId}")); return; }
+            String jobId = parts[4];
+
+            String pronto = EXTRACAO_EXECUCAO.get(jobId);
+            if (pronto == null) {
+                respond(ex, 404, err("Extracao nao encontrada para este job. "
+                        + "Se o servidor foi reiniciado, refaca o envio."));
+                return;
+            }
+            if (UNIFICACAO_EM_ANDAMENTO.equals(pronto)) {
+                respond(ex, 200, "{\"status\":\"processando\"}");
+                return;
+            }
+            respond(ex, 200, pronto);
+        }
+    }
+
+    /** POST /api/extrair/executar - sanea o banco enviado e gera o arquivo do CNPJ novo. */
+    static class ExtrairExecutarHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { respond(ex, 204, ""); return; }
+            if (!"POST".equalsIgnoreCase(ex.getRequestMethod()))   { respond(ex, 405, err("Use POST")); return; }
+
+            // Guarda as linhas de diagnostico (as com X) para devolve-las ao portal se
+            // algo falhar: sem isso o motivo real (Docker fora, sem porta, MySQL nao
+            // ficou pronto a tempo) fica preso no console do worker.
+            final java.util.List<String> diagnostico =
+                    java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+            br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird.LogCallback log = msg -> {
+                System.out.println("[Extracao] " + msg);
+                if (msg != null && msg.indexOf('\u274c') >= 0) diagnostico.add(msg.trim());
+            };
+
+            if (!br.com.lcsistemas.syspdv.mysqldump.GerenciadorMysqlDump.dockerDisponivel(log)) {
+                respond(ex, 503, err("Docker indisponivel: a extracao precisa dele para "
+                        + "restaurar o banco num MySQL temporario."));
+                return;
+            }
+
+            try {
+                com.fasterxml.jackson.databind.JsonNode body = JSON.readTree(ex.getRequestBody());
+
+                String jobId = body.path("jobId").asText("");
+                if (jobId.isEmpty()) { respond(ex, 400, err("jobId obrigatorio")); return; }
+
+                Path chunkDir = CHUNK_DIRS.get(jobId);
+                if (chunkDir == null) {
+                    respond(ex, 404, err("Sessao de upload nao encontrada: " + jobId));
+                    return;
+                }
+
+                // Nome de arquivo, nunca caminho: o cliente so escolhe DENTRO do
+                // diretorio do proprio job, mesmo padrao do FinalizeHandler.
+                String nomeInformado =
+                        br.com.lcsistemas.syspdv.extracao.ExtracaoExecucao.lerArquivo(body);
+                if (nomeInformado.isEmpty()) {
+                    respond(ex, 400, err("Informe o banco a extrair."));
+                    return;
+                }
+                Path enviado = br.com.lcsistemas.syspdv.unificador.CaminhoSeguro
+                        .resolverDentroDe(chunkDir, nomeInformado);
+                if (enviado == null) {
+                    respond(ex, 400, err("Nome de arquivo invalido: " + nomeInformado));
+                    return;
+                }
+                if (!Files.isRegularFile(enviado)) {
+                    respond(ex, 400, err("Arquivo nao encontrado: " + nomeInformado));
+                    return;
+                }
+
+                final java.util.Set<String> tabelas =
+                        br.com.lcsistemas.syspdv.extracao.ExtracaoExecucao.lerTabelas(body);
+
+                // Diretorio PREVISIVEL por job, nao a pasta temporaria do upload: o
+                // caminho do arquivo entregue vive num mapa em memoria, entao um
+                // restart do worker deixava o download orfao com o arquivo em disco.
+                Path dirSaida = pastaEntrega(jobId);
+                Files.createDirectories(dirSaida);
+                final Path saida = dirSaida.resolve("TabelasParaImportacao.sql");
+
+                // Trabalho longo (extrair o compactado + restaurar + rodar os steps +
+                // gerar o dump): responde na hora e segue em background.
+                EXTRACAO_EXECUCAO.put(jobId, UNIFICACAO_EM_ANDAMENTO);
+                final String job = jobId;
+                final Path arquivoEnviado = enviado;
+                final Path dirDoJob = chunkDir;
+                Thread t = new Thread(() -> {
+                    try {
+                        // .zip/.rar sao extraidos aqui, e nao no POST: um .rar de
+                        // 172 MB rende GBs e leva minutos - a resposta HTTP nao espera.
+                        Path sql = arquivoEnviado;
+                        if (br.com.lcsistemas.syspdv.util.Descompactador.ehCompactado(
+                                sql.getFileName().toString())) {
+                            log.log("Arquivo compactado recebido: " + sql.getFileName());
+                            sql = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
+                                    sql, dirDoJob.resolve("extraido-ext").resolve("0"),
+                                    java.util.Arrays.asList(".sql", ".dump"), log::log);
+                            log.log("Arquivo escolhido: " + sql.getFileName());
+                        }
+                        br.com.lcsistemas.syspdv.extracao.modelo.ResultadoExtracao r =
+                                br.com.lcsistemas.syspdv.extracao.ExtracaoExecutor.executar(
+                                        job, sql.toString(), tabelas, saida.toFile(), log);
+                        // O caminho que o executor DEVOLVE, nao o que planejamos: ele
+                        // entrega o .zip e apaga o .sql cru. Registrar o .sql deixava
+                        // o download apontando para arquivo que nao existe mais.
+                        UNIFICACAO_ARQUIVO.put(job, java.nio.file.Paths.get(r.getCaminhoArquivo()));
+                        EXTRACAO_EXECUCAO.put(job,
+                                br.com.lcsistemas.syspdv.extracao.ExtracaoExecucao.montarJson(r));
+                    } catch (Exception e) {
+                        StringBuilder msg = new StringBuilder("Falha na extracao: ").append(e.getMessage());
+                        synchronized (diagnostico) {
+                            for (String d : diagnostico) msg.append(" | ").append(d);
+                        }
+                        EXTRACAO_EXECUCAO.put(job, err(msg.toString()));
+                    }
+                }, "extrair-exec-" + jobId.substring(0, Math.min(8, jobId.length())));
+                t.setDaemon(true);
+                t.start();
+
+                ObjectNode aceito = JSON.createObjectNode();
+                aceito.put("jobId", jobId);
+                aceito.put("status", "processando");
+                respond(ex, 202, JSON.writeValueAsString(aceito));
+            } catch (Exception e) {
+                StringBuilder msg = new StringBuilder("Falha na extracao: ").append(e.getMessage());
                 synchronized (diagnostico) {
                     for (String d : diagnostico) msg.append(" | ").append(d);
                 }
