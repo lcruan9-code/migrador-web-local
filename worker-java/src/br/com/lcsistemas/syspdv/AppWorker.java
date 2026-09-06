@@ -149,6 +149,29 @@ public class AppWorker {
         faxina.start();
     }
 
+    /** Onde fica o arquivo entregue de um job de unificação. */
+    static Path pastaEntrega(String jobId) {
+        String seguro = jobId.replaceAll("[^A-Za-z0-9_-]", "_");
+        return resolverWorkDir().resolve("entregas").resolve(seguro);
+    }
+
+    /** Procura o arquivo entregue em disco, para o caso de o mapa ter se perdido. */
+    static Path procurarEntrega(String jobId) {
+        try {
+            java.io.File dir = pastaEntrega(jobId).toFile();
+            java.io.File[] arquivos = dir.listFiles(f -> f.isFile()
+                    && (f.getName().endsWith(".zip") || f.getName().endsWith(".sql")));
+            if (arquivos == null || arquivos.length == 0) return null;
+            java.io.File escolhido = arquivos[0];
+            for (java.io.File f : arquivos) {          // o .zip tem prioridade
+                if (f.getName().endsWith(".zip")) { escolhido = f; break; }
+            }
+            return escolhido.toPath();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** Um dia — tempo de sobra para o operador baixar o resultado antes da faxina. */
     private static final long VALIDADE_TEMP_MS = 24L * 60 * 60 * 1000;
 
@@ -838,8 +861,12 @@ public class AppWorker {
             }
 
             // Unificação: o job não passa pela fila de migração, então não existe em
-            // JOBS. O arquivo dele é registrado ao fim da execução.
+            // JOBS. O arquivo dele é registrado ao fim da execução — e, se o worker
+            // reiniciou desde então, procurado na pasta de entrega do job.
             Path unificado = UNIFICACAO_ARQUIVO.get(jobId);
+            if (unificado == null || !Files.exists(unificado)) {
+                unificado = procurarEntrega(jobId);
+            }
             if (unificado != null && Files.exists(unificado)) {
                 // Nome real do arquivo: a unificacao entrega .zip, e servir um zip
                 // com extensao .sql faz o Windows abrir o programa errado.
@@ -1345,8 +1372,11 @@ public class AppWorker {
                 final java.util.Set<String> tabelas =
                         br.com.lcsistemas.syspdv.unificador.UnificadorExecucao.lerTabelas(body);
 
-                Path chunkDir = CHUNK_DIRS.get(jobId);
-                Path dirSaida = (chunkDir != null ? chunkDir : LOGS_DIR.toPath());
+                // Diretorio PREVISIVEL por job, nao a pasta temporaria do upload: o
+                // caminho do arquivo entregue vive num mapa em memoria, entao um
+                // restart do worker deixava o download orfao ("arquivo nao
+                // disponivel") com o arquivo ali, intacto, em disco.
+                Path dirSaida = pastaEntrega(jobId);
                 Files.createDirectories(dirSaida);
                 final Path saida = dirSaida.resolve("TabelasParaImportacao.sql");
 
@@ -1359,7 +1389,10 @@ public class AppWorker {
                         br.com.lcsistemas.syspdv.unificador.modelo.ResultadoUnificacao r =
                                 br.com.lcsistemas.syspdv.unificador.UnificadorExecutor.executar(
                                         job, dumps, alocacao, dedupNome, tabelas, saida.toFile(), log);
-                        UNIFICACAO_ARQUIVO.put(job, saida);
+                        // O caminho que o executor DEVOLVE, nao o que planejamos: ele
+                        // entrega o .zip e apaga o .sql cru. Registrar o .sql deixava
+                        // o download apontando para arquivo que nao existe mais.
+                        UNIFICACAO_ARQUIVO.put(job, java.nio.file.Paths.get(r.getCaminhoArquivo()));
                         UNIFICACAO_EXECUCAO.put(job,
                                 br.com.lcsistemas.syspdv.unificador.UnificadorExecucao.montarJson(r));
                     } catch (Exception e) {
