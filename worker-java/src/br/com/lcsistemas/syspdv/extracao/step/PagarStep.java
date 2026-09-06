@@ -44,6 +44,14 @@ public class PagarStep extends StepExtracaoBase {
         long descartados = executar(ctx, "DELETE FROM " + pagar + " WHERE IFNULL(status,'') <> 'CA'");
         descartados += executar(ctx, "DELETE FROM " + pagar + " WHERE IFNULL(tipo,'') = 'PC'");
 
+        // Título sem fornecedor é APAGADO — decisão do Ruan em 2026-09-06.
+        //
+        // É exceção deliberada à regra §3.5 da MEMORIA_MIGRACAO ("registro que não casa
+        // FK vai para o padrão, não some"). Ali a regra protege cadastro; aqui é
+        // financeiro, e apontar um título para o fornecedor padrão criaria uma dívida
+        // no nome de quem não deve. O LC também recusaria a linha na importação.
+        //
+        // Sai contado e registrado na amostra de erro, nunca em silêncio.
         long orfaos = executar(ctx, "DELETE FROM " + pagar
                 + " WHERE id_fornecedor NOT IN (SELECT id FROM " + tabela(schema, "fornecedor") + ")");
         if (orfaos > 0) {

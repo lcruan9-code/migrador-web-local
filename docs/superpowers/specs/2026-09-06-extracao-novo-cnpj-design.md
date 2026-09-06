@@ -44,35 +44,27 @@ existia para descartar a segunda empresa; aqui apagaria dados de propósito.
 A troca fica com o suporte, direto no LC. A extração só sanea os dados. O nome da
 funcionalidade descreve o caso de uso, não uma alteração que ela faça.
 
-### Local de estoque = número da empresa
+### Locais de estoque preservados
 
-Empresa 1 → local 1, empresa 2 → local 2. O banco de saída é **normalizado**, e a
-`localestoque` é ajustada para que o local N pertença à empresa N.
+Ver "Estoque fica nos locais de origem", mais abaixo — esta decisão foi revista
+durante a implementação e é a que vale.
 
-Isto difere da unificação de propósito. Lá o destino é um banco vivo, cuja
-numeração precisa ser respeitada — na MDV a empresa 2 usava o local 3, e assumir
-local = empresa gravaria estoque no lugar errado. Aqui o destino é um banco novo,
-onde normalizar é o resultado desejado.
+### `produto.estoque` é da empresa 1
 
-### `produto.estoque` é da empresa 1; as outras usam coluna de trabalho
-
-`produto.estoque` é um número só por produto e representa a empresa 1 — é o que o
-LC lê. Para cada empresa além da primeira, o step cria uma coluna temporária
-(`estoque2`, `estoque3`…), preenche com o saldo daquela empresa, gera o trio de
-estoque e **dropa a coluna antes de exportar**.
-
-São andaime, como o `mig_id_origem` da unificação: não aparecem no arquivo
-entregue.
+`produto.estoque` é um número só por produto, e o LC o lê como o estoque da
+empresa 1. Recebe o saldo do **local 1 da empresa 1**, como no script manual.
+Produto sem saldo ali fica zerado — a verdade por empresa e local vive em
+`estoquesaldo`.
 
 ## Steps
 
-Em `unificador/extracao/step/`. Cada um em transação própria, com conferência
+Em `syspdv/extracao/step/`. Cada um em transação própria, com conferência
 antes do commit; a primeira falha faz rollback e para tudo.
 
 | # | Step | Regra |
 |---|---|---|
 | 1 | `PreparoStep` | Remove os triggers `AtualizaProdutoBuscaPreco` e `AdicionaProdutoBuscaPreco`; carimba `produto.obs` e `datahora_alteracao` com a data da extração |
-| 2 | `EstoqueStep` | Por empresa: coluna temporária a partir do `estoquesaldo`, negativos zerados, reconstrói `ajusteestoque` → `estoque` → `estoquesaldo` em empresa N / local N; normaliza `localestoque`; dropa as temporárias |
+| 2 | `EstoqueStep` | Congela o `estoquesaldo` (só positivo, só `tipo_produto = 'PRODUTO'`) e regrava `ajusteestoque` → `estoque` → `estoquesaldo` **preservando empresa e local de origem**; atualiza `produto.estoque` com o saldo da empresa 1 / local 1 |
 | 3 | `ReceberStep` | Mantém só `status='CA'`, descarta `tipo='CC'`; `n_documento = documento` **antes** de `documento='00'`; `tipo='FD'`, cobrador/vendedor/operador zerados, `id_planocontas=29`, `id_contamovimento=1`, obs carimbada; renumera ids a partir de 1 |
 | 4 | `PagarStep` | Mantém só `status='CA'`, descarta `tipo='PC'`; obs recebe Documento e NF-e **antes** de `documento='00'`; `tipo='FP'`, `id_planocontas=109`, `id_contamovimento=1`; renumera ids |
 | 5 | `TributacaoStep` | Aplica o `grupotributacao` sobre o produto com os defaults do guia; PIS vazio → `'07'`, COFINS = PIS; `id_cst` 1 → 14; CFOP por CST (10 e 21 → 355, demais → 289) |
@@ -87,12 +79,46 @@ não vai no arquivo. Mantido, apontaria para registro inexistente.
 
 ## Conferências que travam
 
-- Soma do `estoquesaldo` por empresa igual à da origem
+- Contagem e soma do `estoquesaldo` iguais às do saldo de partida
+- Nenhum saldo em empresa ou local diferente do que tinha na origem
 - Nenhum título fora de `status='CA'`
 - Nenhum `documento` diferente de `'00'`
 - Nenhum produto apontando para `grupotributacao` inexistente
 - Nenhum título órfão em receber ou pagar
-- Nenhuma coluna de trabalho (`estoque2`…) sobrando no arquivo
+- Nenhuma coluna de trabalho (`estoque2`…, `estoque_ajuste`) sobrando em `produto`
+
+## Decisões tomadas durante a implementação
+
+### Estoque fica nos locais de origem
+
+Revisto em 2026-09-06, depois do primeiro teste: **não** há normalização
+(empresa N → local N) nem soma entre locais. Se a empresa 1 tem os locais 1, 2 e 3,
+ela continua com os três, e cada saldo fica onde estava.
+
+A ideia de normalizar vinha do unificador, onde faz sentido porque a filial que
+chega precisa de um destino. Aqui é o mesmo banco sendo saneado: mudar a lotação do
+estoque inventaria uma reorganização que ninguém pediu, e quem confere o estoque por
+loja veria divergência. Uma conferência reprova o step se qualquer saldo mudar de
+empresa ou de local.
+
+Como consequência, as colunas de trabalho `estoque2`/`estoque3` deixaram de existir —
+não há mais o que agregar. `produto.estoque` continua espelhando empresa 1 / local 1.
+
+### Nada é apagado por empresa
+
+O banco sai com todas as empresas. A segunda empresa é criada depois, no LC de
+destino, e passa a usar o `.sql` normalmente. Por isso `localestoque` não precisa ir
+no arquivo.
+
+### Título órfão é apagado
+
+Receber ou pagar que aponte para cliente/fornecedor inexistente é **removido**,
+contado e registrado na amostra de erro.
+
+É exceção deliberada à regra §3.5 da `MEMORIA_MIGRACAO` ("registro que não casa FK vai
+para o padrão, não some"). Ali a regra protege cadastro; aqui é financeiro, e apontar
+um título para o cliente ou fornecedor padrão criaria cobrança ou dívida no nome de
+quem não deve. O LC também recusaria a linha na importação.
 
 ## Fora do escopo
 
@@ -120,5 +146,4 @@ Terceira opção do LC Sistemas, hoje `Unificar empresas` · `Extrair para novo 
 duas). Trilha: **Sistema · Empresa · Banco · Tabelas · Extração**, um banco só.
 Passo único, como a unificação — upload, executa, entrega o `.zip`.
 
-Enquanto não estiver implementado, escolher a opção falha com aviso explícito, em
-vez de cair no fluxo da migração comum sem avisar.
+Implementada e validada com um dump real de cliente em 2026-09-06.

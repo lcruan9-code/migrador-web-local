@@ -54,8 +54,14 @@ public class ReceberStep extends StepExtracaoBase {
         long descartados = executar(ctx, "DELETE FROM " + receber + " WHERE IFNULL(status,'') <> 'CA'");
         descartados += executar(ctx, "DELETE FROM " + receber + " WHERE IFNULL(tipo,'') = 'CC'");
 
-        // Título sem cliente não tem como ser importado — o LC recusaria a linha. Sai
-        // aqui, contado e registrado, em vez de reprovar a rodada inteira na conferência.
+        // Título sem cliente é APAGADO — decisão do Ruan em 2026-09-06.
+        //
+        // É exceção deliberada à regra §3.5 da MEMORIA_MIGRACAO ("registro que não casa
+        // FK vai para o padrão, não some"). Ali a regra protege cadastro; aqui é
+        // financeiro, e apontar um título para o cliente padrão criaria uma cobrança
+        // no nome de quem não deve. O LC também recusaria a linha na importação.
+        //
+        // Sai contado e registrado na amostra de erro, nunca em silêncio.
         long orfaos = executar(ctx, "DELETE FROM " + receber
                 + " WHERE id_cliente NOT IN (SELECT id FROM " + tabela(schema, "cliente") + ")");
         if (orfaos > 0) {
