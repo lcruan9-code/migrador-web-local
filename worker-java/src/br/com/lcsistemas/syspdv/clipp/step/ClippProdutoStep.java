@@ -167,7 +167,10 @@ public class ClippProdutoStep extends StepBase {
                     pst.setDouble(23, qtdAtual);
                     pst.setInt(24, idCfopVal);
                     if (idCstVal!= null) pst.setInt(25, idCstVal); else pst.setNull(25, Types.INTEGER);
-                    pst.setString(26, aliqIcms);
+                    // trib_icmsaliqsaida é DOUBLE: string vazia dá "Data conversion error" e
+                    // derrubava TODOS os produtos. A origem do Clipp não traz alíquota aqui —
+                    // vai NULL e o AjusteGeral normaliza para 0.000 (como o AJUTES 3.2.1 faz).
+                    pst.setNull(26, Types.DOUBLE);
                     if (idForn  != null) pst.setInt(27, idForn);  else pst.setNull(27, Types.INTEGER);
                     pst.executeUpdate(); ins++;
                 } catch (SQLException e) {

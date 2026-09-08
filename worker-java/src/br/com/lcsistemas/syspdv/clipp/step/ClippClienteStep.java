@@ -118,10 +118,14 @@ public class ClippClienteStep extends StepBase {
                     ie      = pj[2] != null ? pj[2].trim() : "";
                 }
                 if (pf != null) {
+                    // O array de TB_CLI_PF tem 5 posições: {CPF, IDENTIDADE, DT_NASCTO, NOME_PAI, NOME_MAE}.
+                    // Os índices estavam deslocados em 1: 'pai' lia a mãe e 'mae' lia fora do array
+                    // (ArrayIndexOutOfBounds, que abortava a migração inteira).
                     if (cpfCnpj.isEmpty()) cpfCnpj = pf[0] != null ? pf[0].trim() : "";
                     rg   = pf[1] != null ? pf[1].trim() : "";
-                    pai  = pf[4] != null ? pf[4].trim() : "";
-                    mae  = pf[5] != null ? pf[5].trim() : "";
+                    dtNasc = parseDataOrigem(pf[2]);   // estava sendo descartada
+                    pai  = pf[3] != null ? pf[3].trim() : "";
+                    mae  = pf[4] != null ? pf[4].trim() : "";
                 }
 
                 String obs = "TEL: " + tel + "\nMIGRACAO CLIPP";
@@ -136,7 +140,8 @@ public class ClippClienteStep extends StepBase {
                     pst.setString(9, num   != null ? num.trim()  : "");
                     pst.setString(10, cmp  != null ? cmp.trim()  : "");
                     pst.setDouble(11, lim); pst.setString(12, rg); pst.setString(13, ie);
-                    pst.setNull(14, Types.DATE); // dtNasc
+                    if (dtNasc != null) pst.setDate(14, dtNasc);
+                    else pst.setNull(14, Types.DATE);
                     pst.setString(15, pai); pst.setString(16, mae);
                     pst.setString(17, tipo);
                     pst.setString(18, email != null ? email.trim() : "");
@@ -159,6 +164,18 @@ public class ClippClienteStep extends StepBase {
 
         ctx.setMapaCliente(mapaCliente);
         contarInseridos(ctx, ins); contarErros(ctx, err);
+    }
+
+    /**
+     * DT_NASCTO vem como texto do Firebird ("aaaa-mm-dd", às vezes com hora).
+     * Data inválida ou vazia vira null — nascimento em branco é melhor que data errada.
+     */
+    private static Date parseDataOrigem(String v) {
+        if (v == null) return null;
+        String t = v.trim();
+        if (t.length() < 10) return null;
+        try { return Date.valueOf(t.substring(0, 10)); }
+        catch (IllegalArgumentException e) { return null; }
     }
 
     @Override

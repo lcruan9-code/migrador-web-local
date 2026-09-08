@@ -68,6 +68,22 @@ public final class FabricaMigracao {
         }
 
         if ("clipp".equals(sistema)) {
+            // CLIPP legado x CLIPP STORE/CLIP PRO têm schema quase igual e o arquivo se chama
+            // CLIPP.FDB nos dois. Se o banco tem as tabelas exclusivas do Pro, seguir com o
+            // adaptador legado deixaria contas a receber/pagar e lotes de fora sem avisar —
+            // então corrigimos a estratégia e dizemos no log por quê.
+            java.util.List<String> marcasPro =
+                DetectorClipp.tabelasExclusivasPresentes(ctx.getOrigemConn());
+            if (!marcasPro.isEmpty()) {
+                String aviso = "[Clipp] Este banco tem " + marcasPro + " — é CLIPP STORE / CLIP PRO, "
+                    + "não o Clipp legado. Trocando a estratégia para MigracaoClipPro "
+                    + "(o legado deixaria contas a receber/pagar e lotes de fora).";
+                LOG.info(aviso);
+                if (listener != null) listener.onLog(aviso);
+                return Arrays.<AdaptadorMigracao>asList(
+                    new br.com.lcsistemas.syspdv.clipppro.MigracaoClipPro(ctx, listener, cancelCheck)
+                );
+            }
             return Arrays.<AdaptadorMigracao>asList(
                 new br.com.lcsistemas.syspdv.clipp.MigracaoClipp(ctx, listener, cancelCheck)
             );
@@ -76,6 +92,18 @@ public final class FabricaMigracao {
         if ("clippro".equalsIgnoreCase(sistema)) {
             // CLIP PRO / CLIPP STORE Firebird — sistema SEPARADO do clipp legado.
             // Produto via ponte TB_EST_IDENTIFICADOR + contas a receber/pagar + lotes.
+            // Caminho inverso do detector: banco sem as tabelas do Pro é Clipp legado, e o Pro
+            // quebraria nas tabelas que não existem.
+            if (DetectorClipp.tabelasExclusivasPresentes(ctx.getOrigemConn()).isEmpty()) {
+                String aviso = "[Clip Pro] Este banco NÃO tem as tabelas do Clip Pro "
+                    + "(TB_EST_IDENTIFICADOR, TB_CONTA_RECEBER, TB_CONTA_PAGAR, TB_LOTE) — "
+                    + "é o Clipp legado. Trocando a estratégia para MigracaoClipp.";
+                LOG.info(aviso);
+                if (listener != null) listener.onLog(aviso);
+                return Arrays.<AdaptadorMigracao>asList(
+                    new br.com.lcsistemas.syspdv.clipp.MigracaoClipp(ctx, listener, cancelCheck)
+                );
+            }
             return Arrays.<AdaptadorMigracao>asList(
                 new br.com.lcsistemas.syspdv.clipppro.MigracaoClipPro(ctx, listener, cancelCheck)
             );

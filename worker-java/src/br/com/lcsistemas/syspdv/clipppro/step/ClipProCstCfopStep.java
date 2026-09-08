@@ -41,7 +41,7 @@ public class ClipProCstCfopStep extends StepBase {
         Statement stCfop = null; ResultSet rsCfop = null;
         try {
             stCfop = my.createStatement();
-            rsCfop = stCfop.executeQuery("SELECT id, cfop FROM lc_sistemas.cfop");
+            rsCfop = stCfop.executeQuery("SELECT id, codigocfop FROM lc_sistemas.cfop");
             while (rsCfop.next()) {
                 try { mapaCfop.put(Integer.parseInt(rsCfop.getString(2).trim()), rsCfop.getInt(1)); }
                 catch (NumberFormatException ignored) {}

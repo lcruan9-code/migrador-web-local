@@ -437,6 +437,7 @@ public abstract class StepBase implements MigracaoStep {
                         new String[]{rs.getString(2), rs.getString(3), null});
                 } catch (SQLException e2) {
                     LOG.warning("[" + stepNome + "] TB_MUNICIPIO não encontrada: " + e2.getMessage());
+                    LOG.warning("[" + stepNome + "] " + candidatosDeCidade(fb));
                 }
             }
         } catch (SQLException e) {
@@ -444,6 +445,34 @@ public abstract class StepBase implements MigracaoStep {
         } finally { close(rs); close(st); }
         LOG.info("[" + stepNome + "] TB_MUNICIPIO: " + mapa.size() + " registros");
         return mapa;
+    }
+
+    /**
+     * Quando a tabela de município esperada não existe, lista o que a origem TEM com cara de
+     * cidade. Sem isso o job só diz "não encontrada", todo mundo cai na cidade padrão do portal e
+     * ninguém descobre o nome certo — a próxima rodada já vem com a resposta no log.
+     */
+    public static String candidatosDeCidade(Connection fb) {
+        StringBuilder sb = new StringBuilder();
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = fb.createStatement();
+            rs = st.executeQuery(
+                "SELECT TRIM(RDB$RELATION_NAME) FROM RDB$RELATIONS "
+                + "WHERE RDB$SYSTEM_FLAG = 0 AND ("
+                + "  RDB$RELATION_NAME LIKE '%MUNIC%' OR RDB$RELATION_NAME LIKE '%CIDAD%' "
+                + "  OR RDB$RELATION_NAME LIKE '%CITY%' OR RDB$RELATION_NAME LIKE '%IBGE%') "
+                + "ORDER BY 1");
+            while (rs.next()) {
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(rs.getString(1));
+            }
+        } catch (SQLException e) {
+            return "não foi possível listar tabelas de cidade da origem: " + e.getMessage();
+        } finally { close(rs); close(st); }
+        return sb.length() == 0
+            ? "a origem não tem NENHUMA tabela com cara de cidade — cidade/estado vão para o padrão do portal"
+            : "tabelas de cidade que a origem TEM: " + sb + " (mapear uma delas)";
     }
 
     /**
