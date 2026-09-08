@@ -436,8 +436,19 @@ public abstract class StepBase implements MigracaoStep {
                     while (rs.next()) mapa.put(rs.getInt(1),
                         new String[]{rs.getString(2), rs.getString(3), null});
                 } catch (SQLException e2) {
-                    LOG.warning("[" + stepNome + "] TB_MUNICIPIO não encontrada: " + e2.getMessage());
-                    LOG.warning("[" + stepNome + "] " + candidatosDeCidade(fb));
+                    // Clipp Store / Clip Pro chama a tabela de TB_CIDADE_SIS e o ID_CIDADE dela
+                    // JÁ é o código IBGE — a ponte por TB_MUNICIPIO é de versões antigas, em que
+                    // ID_CIDADE era um id interno. Sem a ponte, o ID_CIDADE do cliente é usado
+                    // direto como IBGE, que é o certo aqui. Conferido no banco real: as 16 cidades
+                    // dos 88 clientes saíram corretas (47 Piraúba, 8 Guarani, 7 Astolfo Dutra…).
+                    close(rs);
+                    if (existeTabela(fb, "TB_CIDADE_SIS")) {
+                        LOG.info("[" + stepNome + "] sem TB_MUNICIPIO; esta versão usa TB_CIDADE_SIS, "
+                            + "onde ID_CIDADE já é o código IBGE — resolvendo direto pelo IBGE.");
+                    } else {
+                        LOG.warning("[" + stepNome + "] TB_MUNICIPIO não encontrada: " + e2.getMessage());
+                        LOG.warning("[" + stepNome + "] " + candidatosDeCidade(fb));
+                    }
                 }
             }
         } catch (SQLException e) {
@@ -445,6 +456,21 @@ public abstract class StepBase implements MigracaoStep {
         } finally { close(rs); close(st); }
         LOG.info("[" + stepNome + "] TB_MUNICIPIO: " + mapa.size() + " registros");
         return mapa;
+    }
+
+    /** Existe a tabela na origem Firebird? (consulta o catálogo, não tenta e falha) */
+    protected static boolean existeTabela(Connection fb, String tabela) {
+        PreparedStatement ps = null; ResultSet rs = null;
+        try {
+            ps = fb.prepareStatement(
+                "SELECT 1 FROM RDB$RELATIONS WHERE RDB$SYSTEM_FLAG = 0 "
+                + "AND TRIM(RDB$RELATION_NAME) = ?");
+            ps.setString(1, tabela);
+            rs = ps.executeQuery();
+            return rs.next();
+        } catch (SQLException e) {
+            return false;
+        } finally { close(rs); close(ps); }
     }
 
     /**
