@@ -55,6 +55,19 @@ public final class GtinValidator {
         if (!comprimentoValido(len)) return false;
 
         // 3. dígito verificador (mód-10 GS1)
+        if (!digitoVerificadorOk(barras)) return false;
+
+        // 4. prefixo (3 primeiros dígitos) na lista GS1
+        if (len < 3) return false;
+        return PREFIXOS.contains(barras.substring(0, 3));
+    }
+
+    /**
+     * Regra 3 isolada: dígito verificador mód-10 GS1. Assume que {@code barras} já
+     * passou pelas regras 1 (só dígitos) e 2 (comprimento).
+     */
+    private static boolean digitoVerificadorOk(String barras) {
+        int len = barras.length();
         int checkInformado = barras.charAt(len - 1) - '0';
         int soma = 0;
         for (int i = 0; i <= len - 2; i++) {
@@ -68,12 +81,101 @@ public final class GtinValidator {
             soma += digito * peso;
         }
         int arredonda = ((soma + 9) / 10) * 10;   // menor múltiplo de 10 >= soma
-        int checkCalc = arredonda - soma;
-        if (checkCalc != checkInformado) return false;
+        return (arredonda - soma) == checkInformado;
+    }
 
-        // 4. prefixo (3 primeiros dígitos) na lista GS1
-        if (len < 3) return false;
-        return PREFIXOS.contains(barras.substring(0, 3));
+    // =========================================================================
+    //  ESCANEÁVEL — regras 1 a 3, sem a lista de prefixos
+    // =========================================================================
+    /**
+     * True se {@code barras} é um GTIN <b>escaneável</b>: passa nas regras 1 (só
+     * dígitos), 2 (comprimento 8/12/13/14) e 3 (dígito verificador mód-10 GS1) —
+     * mas <b>sem</b> a regra 4 ({@linkplain #valido(String) lista fixa de prefixos}).
+     *
+     * <p>É este o critério usado pelo {@code AjusteGeralStep} para decidir se o
+     * código <b>fica</b> em {@code produto.codigo_barras}. Motivo: a lista de
+     * prefixos do legado envelhece (faixas GS1 novas, prefixos de circulação
+     * restrita, EAN-8 de uso interno), e um código com comprimento e DV corretos
+     * escaneia no PDV independentemente de o prefixo constar da lista. Reprovar
+     * por prefixo tirava do campo código que funciona — decisão do Ruan (set/2026).
+     *
+     * <p>{@link #valido(String)} continua sendo a porta fiel das 4 regras do
+     * {@code VALIDADOR_GTIN.jar} e serve para relatório/classificação.
+     */
+    public static boolean escaneavel(String barras) {
+        if (barras == null) return false;
+        int len = barras.length();
+        if (len == 0) return false;
+        for (int i = 0; i < len; i++) {
+            char ch = barras.charAt(i);
+            if (ch < '0' || ch > '9') return false;
+        }
+        if (!comprimentoValido(len)) return false;
+        return digitoVerificadorOk(barras);
+    }
+
+    // =========================================================================
+    //  NORMALIZAÇÃO DE ZEROS DE ENCHIMENTO
+    // =========================================================================
+    /**
+     * Remove os zeros de <b>enchimento</b> à esquerda que sistemas antigos gravavam
+     * para completar todo código até um comprimento fixo (tipicamente 13), sem
+     * apagar os zeros que fazem parte do GTIN de verdade.
+     *
+     * <p><b>Por que não dá para usar o dígito verificador:</b> no mód-10 da GS1 o
+     * peso é aplicado da direita para a esquerda, e zero vezes qualquer peso é zero.
+     * Logo um GTIN válido <i>continua válido</i> depois de receber zeros à esquerda —
+     * o DV não distingue enchimento de zero real e não serve como critério.
+     *
+     * <p><b>Critério que funciona — comprimento físico do símbolo.</b> Um leitor só
+     * devolve 8 (EAN-8), 12 (UPC-A) ou 13 (EAN-13) dígitos. Então conta-se os dígitos
+     * significativos {@code n} (o valor sem nenhum zero à esquerda) e arredonda-se
+     * {@code n} <i>para cima</i> no comprimento válido mais próximo; os zeros que
+     * sobram até lá são reais, o resto era enchimento:
+     * <pre>
+     *   n = 13    -> 13   0007891234567895 nao ocorre; 7891234567895 fica intacto
+     *   n = 9..12 -> 12   0095188878572 -> 095188878572   (SUCO TAMPICO, UPC-A)
+     *   n = 8     ->  8   0000078942653 -> 78942653       (LM FIRST, EAN-8)
+     *   n = 1..7  -> cru  0000000000017 -> 17             (id interno: nao e GTIN,
+     *                                                      cai na realocação do
+     *                                                      AjusteGeralStep)
+     *   n = 0     -> ""   0000000000000 -> ""             (sem código de barras)
+     * </pre>
+     *
+     * <p>Só age quando o valor é <b>todo numérico</b>, tem comprimento de enchimento
+     * (12, 13 ou 14) e <b>começa com zero</b> — qualquer outra coisa volta intacta.
+     * É idempotente: aplicar de novo no resultado não muda nada.
+     *
+     * @param barras valor cru de {@code produto.codigo_barras} (pode ser nulo)
+     * @return o mesmo GTIN no comprimento físico correto, ou o valor original
+     *         quando não há enchimento a remover
+     */
+    public static String normalizar(String barras) {
+        if (barras == null) return "";
+        String s = barras.trim();
+        if (s.isEmpty()) return "";
+
+        int len = s.length();
+        // só comprimentos que o enchimento produz; e enchimento sempre começa com '0'
+        if (len != 12 && len != 13 && len != 14) return s;
+        if (s.charAt(0) != '0') return s;
+        for (int i = 0; i < len; i++) {
+            char ch = s.charAt(i);
+            if (ch < '0' || ch > '9') return s;   // não é numérico: não é enchimento
+        }
+
+        int z = 0;
+        while (z < len && s.charAt(z) == '0') z++;
+        String nucleo = s.substring(z);
+        int n = nucleo.length();
+
+        if (n == 0) return "";                    // era só zero: não tem código
+        if (n <= 7) return nucleo;                // não existe símbolo com < 8 dígitos
+
+        int alvo = (n <= 8) ? 8 : (n <= 12) ? 12 : (n <= 13) ? 13 : 14;
+        StringBuilder sb = new StringBuilder(alvo);
+        for (int i = n; i < alvo; i++) sb.append('0');
+        return sb.append(nucleo).toString();
     }
 
     private static Set<String> carregarPrefixos() {

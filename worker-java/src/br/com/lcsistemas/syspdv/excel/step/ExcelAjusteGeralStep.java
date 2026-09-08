@@ -210,7 +210,14 @@ public class ExcelAjusteGeralStep extends StepBase {
      */
     private void corrigirGtinMem(Map<String,Object> p) {
         String barras = safeStr(p.get("codigo_barras")).replace("'", "").replace(" ", "").trim();
-        if (barras.isEmpty() || GtinValidator.valido(barras)) return;
+        // Antes de julgar, tira os zeros de ENCHIMENTO que o sistema de origem gravava
+        // para completar o campo (ver GtinValidator.normalizar):
+        //   0095188878572 -> 095188878572 (UPC-A)   0000078942653 -> 78942653 (EAN-8)
+        String norm = GtinValidator.normalizar(barras);
+        if (!norm.equals(barras)) { p.put("codigo_barras", norm); barras = norm; }
+        // Fica no campo se ESCANEIA (dígitos + comprimento + DV). Prefixo GS1 fora
+        // da lista do legado não condena mais — ver GtinValidator.escaneavel.
+        if (barras.isEmpty() || GtinValidator.escaneavel(barras)) return;
         if (safeStr(p.get("codigo")).isEmpty()) {
             p.put("codigo", barras);
         } else if (safeStr(p.get("referencia")).isEmpty()) {
@@ -232,8 +239,10 @@ public class ExcelAjusteGeralStep extends StepBase {
                 int id = rs.getInt(1);
                 String cod = rs.getString(2), ref = rs.getString(3), bar = rs.getString(4);
                 String barras = bar == null ? "" : bar.replace("'", "").replace(" ", "").trim();
-                if (barras.isEmpty() || GtinValidator.valido(barras)) continue;
-                pend.add(new Object[]{ id, cod, ref, barras });
+                // Zeros de enchimento saem antes do julgamento (ver GtinValidator.normalizar).
+                String norm = GtinValidator.normalizar(barras);
+                if (norm.equals(barras) && (barras.isEmpty() || GtinValidator.escaneavel(barras))) continue;
+                pend.add(new Object[]{ id, cod, ref, norm });
             }
         } catch (java.sql.SQLException e) {
             LOG.warning("[ExcelAjusteGeral] corrigirGtinSql scan: " + e.getMessage());
@@ -242,9 +251,16 @@ public class ExcelAjusteGeralStep extends StepBase {
         for (Object[] u : pend) {
             int id = (Integer) u[0];
             String cod = (String) u[1], ref = (String) u[2];
-            String barras = ((String) u[3]).replace("'", "''");
+            String norm = (String) u[3];
+            String barras = norm.replace("'", "''");
             String sql;
-            if (cod == null || cod.isEmpty()) {
+            if (norm.isEmpty()) {
+                // era so zeros: nao havia codigo de barras nenhum
+                sql = "UPDATE " + tabela + " SET codigo_barras='' WHERE id=" + id;
+            } else if (GtinValidator.escaneavel(norm)) {
+                // so perdeu o enchimento: continua GTIN valido, fica no campo certo
+                sql = "UPDATE " + tabela + " SET codigo_barras='" + barras + "' WHERE id=" + id;
+            } else if (cod == null || cod.isEmpty()) {
                 sql = "UPDATE " + tabela + " SET codigo='" + barras + "', codigo_barras='' WHERE id=" + id;
             } else if (ref == null || ref.isEmpty()) {
                 sql = "UPDATE " + tabela + " SET referencia='" + barras + "', codigo_barras='' WHERE id=" + id;

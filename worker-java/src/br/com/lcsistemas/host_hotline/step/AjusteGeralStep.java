@@ -3,6 +3,7 @@ package br.com.lcsistemas.host_hotline.step;
 import br.com.lcsistemas.host_hotline.core.MigracaoContext;
 import br.com.lcsistemas.host_hotline.core.MigracaoException;
 import br.com.lcsistemas.host_hotline.sql.SqlMemoryStore;
+import br.com.lcsistemas.syspdv.step.GtinValidator;   // núcleo compartilhado
 import java.sql.Connection;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -282,6 +283,16 @@ public class AjusteGeralStep extends StepBase {
             p.put("referencia", ref);
             p.put("codigo", cod);
             p.put("codigo_barras", codBar);
+
+            // Zeros de ENCHIMENTO do sistema de origem (ver GtinValidator.normalizar):
+            //   0095188878572 -> 095188878572 (UPC-A)   0000078942653 -> 78942653 (EAN-8)
+            // Este pacote é isolado e não tem o corretor/realocador de GTIN do
+            // AjusteGeralStep do syspdv, então aqui só troca quando o resultado
+            // continua um GTIN válido — nunca piora o dado.
+            String barrasNorm = GtinValidator.normalizar(codBar);
+            if (!barrasNorm.equals(codBar) && GtinValidator.escaneavel(barrasNorm)) {
+                p.put("codigo_barras", barrasNorm);
+            }
 
             // String nulls to ''
             if (isNull(p.get("nome"))) p.put("nome", "");
