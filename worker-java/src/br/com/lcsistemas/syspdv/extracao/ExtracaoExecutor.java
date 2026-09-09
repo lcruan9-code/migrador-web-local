@@ -7,6 +7,7 @@ import br.com.lcsistemas.syspdv.extracao.modelo.ResultadoExtracao;
 import br.com.lcsistemas.syspdv.extracao.step.ConferenciaStep;
 import br.com.lcsistemas.syspdv.extracao.step.EstoqueStep;
 import br.com.lcsistemas.syspdv.extracao.step.ExtracaoStep;
+import br.com.lcsistemas.syspdv.extracao.step.NivelamentoStep;
 import br.com.lcsistemas.syspdv.extracao.step.PagarStep;
 import br.com.lcsistemas.syspdv.extracao.step.PreparoStep;
 import br.com.lcsistemas.syspdv.extracao.step.ReceberStep;
@@ -66,6 +67,9 @@ public final class ExtracaoExecutor {
      */
     static List<ExtracaoStep> steps(ResumoEstoque resumo) {
         List<ExtracaoStep> lista = new ArrayList<ExtracaoStep>();
+        // Antes de tocar em dado: acerta o schema do backup com a versao atual, para que um
+        // backup de versao antiga nao mate um step la na frente por coluna inexistente.
+        lista.add(new NivelamentoStep());
         lista.add(new PreparoStep());
         lista.add(new EstoqueStep(resumo));
         lista.add(new ReceberStep());

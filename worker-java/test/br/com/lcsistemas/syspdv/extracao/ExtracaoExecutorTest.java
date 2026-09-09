@@ -22,7 +22,12 @@ class ExtracaoExecutorTest {
     @Test
     void os_steps_rodam_na_ordem_do_gabarito() {
         List<String> nomes = ExtracaoExecutor.nomesDosSteps();
+        // Nivelamento vem primeiro de proposito: ele acerta o schema do backup com a versao
+        // atual antes de qualquer step tocar em dado. Um backup de versao antiga sem ele mata
+        // um step la na frente por coluna inexistente (foi o caso do FELY MOTOS, 09/09/2026:
+        // "Unknown column id_naturezaoperacao" no Estoque).
         assertEquals(java.util.Arrays.asList(
-                "Preparo", "Estoque", "Receber", "Pagar", "Tributacao", "Conferencia"), nomes);
+                "Nivelamento", "Preparo", "Estoque", "Receber", "Pagar", "Tributacao",
+                "Conferencia"), nomes);
     }
 }
