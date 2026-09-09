@@ -1,0 +1,265 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   Estilos exclusivos do portal admin (/admin).
+
+   Mesma regra do assistente: no App Router todo CSS importado é GLOBAL, então
+   TUDO aqui está escopado em `.lcw` e reaproveita as variáveis declaradas em
+   `_assistente/assistente.css` (que esta página importa antes). Nada aqui pode
+   vazar para as telas do cliente.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+.lcw.lcw-admin .wrap { max-width: 1320px; }
+
+/* ─── Login ─── */
+.lcw .login-area { display: grid; place-items: center; padding: 60px 22px; }
+.lcw .card.login { width: 100%; max-width: 380px; padding: 30px 28px; display: flex; flex-direction: column; gap: 12px; }
+.lcw .card.login h1 { margin: 0; font-size: 20px; letter-spacing: -.3px; }
+.lcw .card.login p { margin: 0; color: var(--muted); font-size: 13px; }
+.lcw .card.login input {
+  height: 44px; padding: 0 14px; border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--text); outline: none;
+}
+.lcw .card.login input:focus { border-color: var(--lc-purple); box-shadow: 0 0 0 3px var(--lc-purple-100); }
+.lcw .card.login .btn { justify-content: center; margin-top: 4px; }
+
+/* ─── Abas ─── */
+.lcw .abas { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+.lcw .aba {
+  height: 38px; padding: 0 18px; border-radius: 999px; font-weight: 700; font-size: 13px;
+  background: var(--surface); color: var(--muted); border: 1px solid var(--border-strong);
+  transition: .15s;
+}
+.lcw .aba:hover { color: var(--text); border-color: var(--lc-purple-200); }
+.lcw .aba.on { background: var(--lc-purple); color: #fff; border-color: var(--lc-purple); box-shadow: 0 4px 14px rgba(110,63,166,.24); }
+
+/* ─── Blocos ─── */
+.lcw .bloco { padding: 18px 20px; margin-bottom: 16px; }
+.lcw .bloco-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.lcw .bloco-head h3 { margin: 0; font-size: 15px; letter-spacing: -.2px; flex: 1; min-width: 180px; }
+.lcw .legenda { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.lcw .legenda i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; margin-left: 6px; }
+.lcw .legenda-txt { font-size: 11.5px; color: var(--faint); }
+.lcw .ajuda { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
+.lcw .vazio { padding: 16px 4px; font-size: 12.5px; color: var(--faint); text-align: center; }
+.lcw .ok-txt { font-size: 12px; color: var(--green); font-weight: 600; }
+.lcw .erro-txt { font-size: 12px; color: var(--red); font-weight: 600; }
+.lcw .corta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 1px; }
+
+.lcw .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 980px) { .lcw .grid-2 { grid-template-columns: 1fr; } }
+
+/* ─── Alertas ─── */
+.lcw .alerta {
+  border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text);
+  border-radius: var(--radius-sm); padding: 11px 14px; font-size: 12.5px; margin-bottom: 14px;
+}
+.lcw .alerta.erro { background: #fdecea; border-color: #f3b5ae; color: #a3352a; }
+.lcw .alerta.atencao { background: var(--amber-100); border-color: #f3d9a6; color: #7a5410; }
+
+/* ─── Botões pequenos ─── */
+.lcw .btn-sm {
+  height: 34px; padding: 0 14px; border-radius: var(--radius-sm); font-weight: 700; font-size: 12.5px;
+  border: 1px solid transparent; display: inline-flex; align-items: center; gap: 7px; transition: .15s;
+  white-space: nowrap;
+}
+.lcw .btn-sm.ghost { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+.lcw .btn-sm.ghost:hover { background: var(--surface-2); }
+.lcw .btn-sm.primario { background: var(--lc-purple); color: #fff; }
+.lcw .btn-sm.primario:hover { background: var(--lc-purple-600); }
+.lcw .btn-sm.perigo { background: var(--surface); color: var(--red); border-color: #f3b5ae; }
+.lcw .btn-sm.perigo:hover { background: #fdecea; }
+.lcw .btn-sm.excel { background: var(--green); color: #fff; }
+.lcw .btn-sm.excel:hover { filter: brightness(1.05); }
+.lcw .btn-sm:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ─── KPIs ─── */
+.lcw .kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr));
+  gap: 12px; margin-bottom: 16px;
+}
+.lcw .kpi {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px;
+  border-top: 3px solid var(--lc-purple-200);
+}
+.lcw .kpi.ok { border-top-color: var(--green); }
+.lcw .kpi.erro { border-top-color: var(--red); }
+.lcw .kpi-rotulo { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; }
+.lcw .kpi-valor { font-size: 23px; font-weight: 800; letter-spacing: -.6px; margin-top: 3px; }
+.lcw .kpi.erro .kpi-valor { color: var(--red); }
+.lcw .kpi.ok .kpi-valor { color: var(--green); }
+.lcw .kpi-sub { font-size: 11.5px; color: var(--faint); }
+
+/* ─── Filtros ─── */
+.lcw .card.filtros { padding: 16px 20px; margin-bottom: 16px; }
+.lcw .chips { display: flex; gap: 7px; margin-bottom: 12px; flex-wrap: wrap; }
+.lcw .chip {
+  height: 30px; padding: 0 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+}
+.lcw .chip:hover { color: var(--text); }
+.lcw .chip.on { background: var(--lc-purple-100); color: var(--lc-purple); border-color: var(--lc-purple-200); }
+.lcw .filtro-campos { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.lcw .filtro-campos label { display: flex; flex-direction: column; gap: 5px; }
+.lcw .filtro-campos label span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.lcw .filtro-campos input, .lcw .filtro-campos select {
+  height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); outline: none; min-width: 140px;
+}
+.lcw .filtro-campos input:focus, .lcw .filtro-campos select:focus {
+  border-color: var(--lc-purple); box-shadow: 0 0 0 3px var(--lc-purple-100);
+}
+.lcw .filtro-acoes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.lcw .filtro-nota { margin-top: 12px; font-size: 11.5px; color: var(--faint); }
+.lcw .filtro-nota b { color: var(--muted); }
+
+/* ─── Gráfico: colunas empilhadas ─── */
+.lcw .graf-colunas { display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+.lcw .graf-colunas .col { flex: 1 0 22px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.lcw .graf-colunas .col-valor { font-size: 10px; color: var(--faint); font-weight: 700; }
+.lcw .graf-colunas .col-pilha {
+  width: 100%; max-width: 34px; display: flex; flex-direction: column-reverse;
+  justify-content: flex-start; background: var(--surface-2); border-radius: 5px; overflow: hidden;
+}
+.lcw .graf-colunas .col-fatia { width: 100%; transition: height .2s; }
+.lcw .graf-colunas .col-rotulo { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+/* ─── Gráfico: barras horizontais ─── */
+.lcw .graf-barras { display: flex; flex-direction: column; gap: 7px; }
+.lcw .barra-linha { display: grid; grid-template-columns: minmax(90px, 210px) 1fr auto; gap: 10px; align-items: center; }
+.lcw .barra-rotulo {
+  font-size: 12.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lcw .barra-trilha { height: 16px; background: var(--surface-2); border-radius: 5px; overflow: hidden; display: block; }
+.lcw .barra-preenche { display: block; height: 100%; border-radius: 5px; min-width: 3px; transition: width .25s; }
+.lcw .barra-preenche.empilhada { display: flex; }
+.lcw .barra-preenche.empilhada i { display: block; height: 100%; }
+.lcw .barra-valor { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.lcw .barra-valor em { font-style: normal; font-weight: 500; color: var(--faint); margin-left: 7px; font-size: 11px; }
+
+/* ─── Gráfico: uso por hora ─── */
+.lcw .graf-horas { display: flex; align-items: flex-end; gap: 3px; height: 116px; }
+.lcw .graf-horas .hora { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 3px; }
+.lcw .graf-horas .hora-barra { width: 100%; background: var(--lc-orange); border-radius: 4px 4px 0 0; min-height: 3px; }
+.lcw .graf-horas .hora-rotulo { font-size: 9.5px; color: var(--faint); }
+
+/* ─── Tabelas ─── */
+.lcw .tabela-rolagem { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lcw table.tabela { border-collapse: collapse; width: 100%; font-size: 12.5px; table-layout: fixed; }
+.lcw table.tabela th {
+  background: var(--surface-2); color: var(--muted); font-weight: 700; text-align: left;
+  padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.lcw table.tabela td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.lcw table.tabela tbody tr:last-child td { border-bottom: none; }
+.lcw table.tabela tbody tr:hover { background: var(--lc-purple-100); cursor: default; }
+.lcw table.tabela .num { text-align: right; }
+.lcw table.tabela code { font-size: 11.5px; color: var(--muted); }
+
+.lcw .tag-sis {
+  display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase;
+  color: var(--lc-purple); background: var(--lc-purple-100); border: 1px solid var(--lc-purple-200);
+  border-radius: 999px; padding: 2px 8px; white-space: nowrap;
+}
+.lcw .tag-st {
+  display: inline-block; font-size: 10px; font-weight: 700; border-radius: 999px;
+  padding: 2px 8px; white-space: nowrap; border: 1px solid transparent;
+}
+.lcw .tag-st.st-ok { background: var(--green-100); color: #116b47; border-color: #bee8d4; }
+.lcw .tag-st.st-erro { background: #fdecea; color: #a3352a; border-color: #f3b5ae; }
+.lcw .tag-st.st-cancel { background: var(--surface-2); color: var(--muted); border-color: var(--border-strong); }
+.lcw .tag-st.st-andamento { background: var(--blue-100); color: #1e4e96; border-color: #bcd4f2; }
+.lcw .st-ok { color: #116b47; }
+.lcw .st-erro { color: var(--red); }
+
+/* ─── Detalhe da migração ─── */
+.lcw .detalhe-grade {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px;
+}
+.lcw .detalhe-grade > div { display: flex; flex-direction: column; gap: 2px; }
+.lcw .detalhe-grade span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+.lcw .detalhe-grade b { font-size: 13px; font-weight: 600; word-break: break-word; }
+.lcw .detalhe-tabelas { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+.lcw .detalhe-tabelas span { font-weight: 700; }
+
+/* ─── Fila ─── */
+.lcw .fila-secao {
+  font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .7px;
+  font-weight: 700; margin: 14px 0 8px;
+}
+.lcw .fila-bloco { margin-bottom: 8px; }
+.lcw .fila-linha {
+  display: flex; align-items: center; gap: 10px; background: var(--surface-2);
+  border: 1px solid var(--border); border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-sm); padding: 9px 12px; margin-bottom: 8px;
+}
+.lcw .fila-linha.rodando { border-left-color: var(--lc-purple); cursor: pointer; }
+.lcw .fila-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lcw .fila-info > span { font-size: 13px; font-weight: 600; }
+.lcw .fila-info em { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.lcw .fila-pos { width: 24px; text-align: center; font-weight: 800; color: var(--lc-purple); flex: none; }
+.lcw .seta { color: var(--faint); font-size: 12px; width: 12px; flex: none; }
+
+/* ─── Histórico ─── */
+.lcw .hist-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lcw .hist-acoes input {
+  height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); outline: none; min-width: 240px;
+}
+.lcw .hist-acoes input:focus { border-color: var(--lc-purple); box-shadow: 0 0 0 3px var(--lc-purple-100); }
+.lcw .hist-lista { display: flex; flex-direction: column; gap: 8px; }
+.lcw .hist-item { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.lcw .hist-item.aberto { border-color: var(--lc-purple-200); }
+.lcw .hist-topo {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 9px 12px; background: var(--surface-2); border: none;
+}
+.lcw .hist-topo:hover { background: var(--lc-purple-100); }
+.lcw .hist-nome { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcw .hist-meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.lcw .hist-corpo { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.lcw .hist-rodape { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lcw .hist-rodape .legenda-txt { margin-left: auto; }
+.lcw pre.log {
+  margin: 0; background: #1b1830; color: #d9d4ee; border-radius: var(--radius-sm); padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; line-height: 1.55;
+  max-height: 430px; overflow: auto; white-space: pre; width: 100%; box-sizing: border-box;
+}
+
+/* ─── Portal de API ─── */
+.lcw .linha-criar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.lcw .linha-criar input {
+  height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); outline: none; flex: 1; min-width: 240px;
+}
+.lcw .linha-criar input:focus { border-color: var(--lc-purple); box-shadow: 0 0 0 3px var(--lc-purple-100); }
+.lcw .token-novo { margin-top: 10px; }
+.lcw .copiavel {
+  display: inline-flex; align-items: center; gap: 8px; background: var(--surface);
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 6px 10px;
+  max-width: 100%;
+}
+.lcw .copiavel:hover { border-color: var(--lc-purple); }
+.lcw .copiavel code { color: var(--text); word-break: break-all; text-align: left; }
+.lcw .copiavel span { font-size: 10.5px; font-weight: 700; color: var(--lc-purple); text-transform: uppercase; letter-spacing: .5px; white-space: nowrap; }
+.lcw .cabecalho-auth { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.lcw .cabecalho-auth > span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.lcw .endpoints { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.lcw .endpoint { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; background: var(--surface-2); }
+.lcw .ep-head { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; flex-wrap: wrap; }
+.lcw .ep-metodo {
+  font-size: 10px; font-weight: 800; color: #116b47; background: var(--green-100);
+  border: 1px solid #bee8d4; border-radius: 5px; padding: 2px 7px;
+}
+.lcw .ep-caminho { font-size: 12px; color: var(--lc-purple); font-weight: 700; word-break: break-all; }
+.lcw .endpoint p { margin: 0 0 7px; font-size: 12.5px; color: var(--muted); }
+.lcw .ep-params { font-size: 11.5px; color: var(--faint); }
+.lcw .ep-params span { font-weight: 700; }
+.lcw .ep-params code { color: var(--muted); }
+.lcw .exemplo { margin-bottom: 12px; }
+.lcw .exemplo > span { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 5px; }
+.lcw .exemplo pre, .lcw pre.resposta {
+  margin: 0; background: #1b1830; color: #d9d4ee; border-radius: var(--radius-sm); padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; line-height: 1.6;
+  overflow-x: auto; white-space: pre; width: 100%; box-sizing: border-box;
+}
+.lcw pre.resposta { max-height: 340px; overflow: auto; }

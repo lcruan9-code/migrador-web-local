@@ -1,6 +1,7 @@
 package br.com.lcsistemas.syspdv;
 
 import br.com.lcsistemas.syspdv.config.MigracaoConfig;
+import br.com.lcsistemas.syspdv.relatorio.*;
 import br.com.lcsistemas.syspdv.engine.MigracaoEngine;
 import br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird;
 import br.com.lcsistemas.syspdv.sql.ReferenceData;
@@ -99,6 +100,11 @@ public class AppWorker {
         server.createContext("/api/admin/config",    new AdminConfigHandler());
         server.createContext("/api/admin/jobs",      new AdminJobsHandler());
         server.createContext("/api/admin/historico", new AdminHistoricoHandler());
+        server.createContext("/api/admin/tokens",    new AdminTokensHandler());
+        server.createContext("/api/relatorio/resumo",    new RelatorioResumoHandler());
+        server.createContext("/api/relatorio/migracoes", new RelatorioMigracoesHandler());
+        server.createContext("/api/relatorio/migracao",  new RelatorioMigracaoHandler());
+        server.createContext("/api/relatorio/status",     new RelatorioStatusHandler());
         server.createContext("/api/cancel",           new CancelHandler());
         server.createContext("/api/admin/cancel",     new AdminCancelHandler());
         server.createContext("/api/unificar/inspecionar", new UnificarInspecionarHandler());
@@ -2472,10 +2478,246 @@ public class AppWorker {
         }
     }
 
+    // =========================================================================
+    //  RELATÓRIOS  — /api/relatorio/*
+    //  Autorização: senha do admin (X-Admin-Senha) OU token do portal de API.
+    //  Os dados vêm dos próprios logs de logs-migracoes/ (fonte única de verdade).
+    // =========================================================================
+
+    /** Índice derivado dos logs; cada arquivo é relido só quando muda. */
+    static final IndiceRelatorio INDICE_RELATORIO = new IndiceRelatorio(LOGS_DIR);
+
+    /**
+     * Autorização dos relatórios: senha do admin ou token de API
+     * ({@code X-Api-Token} ou {@code Authorization: Bearer ...}).
+     *
+     * <p>Token só em header — de propósito. Em query string ele fica no log do proxy, no
+     * histórico do navegador e no Referer.
+     */
+    private static boolean relatorioOk(HttpExchange ex) {
+        if (adminOk(ex)) return true;
+        String t = ex.getRequestHeaders().getFirst("X-Api-Token");
+        if (t == null || t.trim().isEmpty()) {
+            String auth = ex.getRequestHeaders().getFirst("Authorization");
+            if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7)) t = auth.substring(7).trim();
+        }
+        return TokensApi.valido(t);
+    }
+
+    /** Trata o preflight do CORS. @return true quando a requisição já foi respondida. */
+    private static boolean preflight(HttpExchange ex) throws IOException {
+        if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { ex.sendResponseHeaders(204, -1); return true; }
+        return false;
+    }
+
+    private static FiltroRelatorio filtroDaRequisicao(HttpExchange ex) {
+        final String q = ex.getRequestURI().getQuery();
+        return FiltroRelatorio.daQuery(new FiltroRelatorio.Leitor() {
+            @Override public String valor(String chave) { return queryParam(q, chave); }
+        });
+    }
+
+    // ── GET /api/relatorio/resumo — os números do dashboard ──────────────────
+
+    static class RelatorioResumoHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if (preflight(ex)) return;
+            if (!relatorioOk(ex)) { respond(ex, 401, err("Não autorizado")); return; }
+
+            FiltroRelatorio f = filtroDaRequisicao(ex);
+            java.util.List<RegistroMigracao> regs = INDICE_RELATORIO.filtrar(f);
+            ObjectNode r = ResumoRelatorio.calcular(regs, f);
+            ArrayNode sis = r.putArray("sistemasDisponiveis");
+            for (String s : INDICE_RELATORIO.sistemas()) sis.add(s);
+            ObjectNode agora = r.putObject("agora");
+            agora.put("rodando",         RODANDO.get());
+            agora.put("aguardando",      FILA.size());
+            agora.put("concorrencia",    ConfigRuntime.getConcorrencia());
+            agora.put("mediaDuracaoSeg", mediaDuracaoSeg());
+            respond(ex, 200, JSON.writeValueAsString(r));
+        }
+    }
+
+    // ── GET /api/relatorio/migracoes — lista; formato=json|csv|xlsx ──────────
+
+    static class RelatorioMigracoesHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if (preflight(ex)) return;
+            if (!relatorioOk(ex)) { respond(ex, 401, err("Não autorizado")); return; }
+
+            String q = ex.getRequestURI().getQuery();
+            FiltroRelatorio f = filtroDaRequisicao(ex);
+            java.util.List<RegistroMigracao> regs = INDICE_RELATORIO.filtrar(f);
+            String formato = queryParam(q, "formato");
+            if (formato == null || formato.trim().isEmpty()) formato = "json";
+
+            if ("xlsx".equalsIgnoreCase(formato) || "excel".equalsIgnoreCase(formato)) {
+                byte[] bytes;
+                try {
+                    bytes = ExportadorRelatorio.xlsx(regs, ResumoRelatorio.calcular(regs, f));
+                } catch (Exception e) {
+                    respond(ex, 500, err("Falha ao gerar a planilha: " + e.getMessage()));
+                    return;
+                }
+                enviarArquivo(ex, bytes,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "migracoes_" + selo() + ".xlsx");
+                return;
+            }
+            if ("csv".equalsIgnoreCase(formato)) {
+                enviarArquivo(ex, ExportadorRelatorio.csv(regs),
+                    "text/csv; charset=utf-8", "migracoes_" + selo() + ".csv");
+                return;
+            }
+
+            int limite = inteiroDaQuery(q, "limite", 200);
+            int offset = inteiroDaQuery(q, "offset", 0);
+            respond(ex, 200, JSON.writeValueAsString(RelatorioJson.lista(regs, limite, offset)));
+        }
+    }
+
+    // ── GET /api/relatorio/migracao/{job} — uma migração, com os steps ───────
+
+    static class RelatorioMigracaoHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if (preflight(ex)) return;
+            if (!relatorioOk(ex)) { respond(ex, 401, err("Não autorizado")); return; }
+
+            String job = lastSegment(ex.getRequestURI().getPath());
+            RegistroMigracao r = INDICE_RELATORIO.porJob(job);
+            if (r == null) { respond(ex, 404, err("Migração não encontrada no histórico")); return; }
+            respond(ex, 200, JSON.writeValueAsString(RelatorioJson.migracao(r, true)));
+        }
+    }
+
+    // ── GET /api/relatorio/status/{job} — status para consumo externo ────────
+
+    /**
+     * Status de um job para quem consome a API: responde tanto do que está rodando agora (em
+     * memória) quanto do que já terminou (histórico em disco). O {@code /api/status/id} público
+     * só conhece o primeiro caso, e some quando a retenção limpa o job.
+     */
+    static class RelatorioStatusHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if (preflight(ex)) return;
+            if (!relatorioOk(ex)) { respond(ex, 401, err("Não autorizado")); return; }
+
+            String pedido = lastSegment(ex.getRequestURI().getPath());
+            if (pedido == null || pedido.trim().isEmpty() || "status".equals(pedido)) {
+                respond(ex, 400, err("Informe o job: /api/relatorio/status/{jobId}")); return;
+            }
+            JobState job = acharJobVivo(pedido);
+            if (job != null) {
+                ObjectNode o = JSON.createObjectNode();
+                o.put("job",         job.id);
+                o.put("origem",      "memoria");
+                o.put("sistema",     job.sistema);
+                o.put("arquivo",     job.arquivo);
+                o.put("status",      job.status);
+                o.put("progresso",   job.progresso);
+                o.put("total",       job.total);
+                o.put("posicaoFila", posicaoNaFila(job.id));
+                o.put("etaSegundos", etaSegundos(job.id));
+                o.put("inicio",      job.iniciadoEm);
+                o.put("fim",         job.finalizadoEm);
+                boolean term = "CONCLUIDO".equals(job.status) || "ERRO".equals(job.status) || "CANCELADO".equals(job.status);
+                o.put("cancelando",  job.cancelSolicitado && !term);
+                respond(ex, 200, JSON.writeValueAsString(o));
+                return;
+            }
+            RegistroMigracao r = INDICE_RELATORIO.porJob(pedido);
+            if (r == null) { respond(ex, 404, err("Job não encontrado (nem em execução, nem no histórico)")); return; }
+            ObjectNode o = RelatorioJson.migracao(r, true);
+            o.put("origem", "historico");
+            respond(ex, 200, JSON.writeValueAsString(o));
+        }
+
+        /** Aceita id completo ou os 8 primeiros caracteres, como o painel mostra. */
+        private JobState acharJobVivo(String pedido) {
+            JobState direto = JOBS.get(pedido);
+            if (direto != null) return direto;
+            String curto = pedido.length() > 8 ? pedido.substring(0, 8) : pedido;
+            for (JobState j : JOBS.values()) if (j.id.startsWith(curto)) return j;
+            return null;
+        }
+    }
+
+    // ── /api/admin/tokens — gerência das credenciais da API (só admin) ──────
+
+    static class AdminTokensHandler implements HttpHandler {
+        @Override public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if (preflight(ex)) return;
+            if (!adminOk(ex)) { respond(ex, 401, err("Não autorizado")); return; }
+
+            String metodo = ex.getRequestMethod();
+            if ("GET".equalsIgnoreCase(metodo)) { respond(ex, 200, JSON.writeValueAsString(listaTokens())); return; }
+            if (!"POST".equalsIgnoreCase(metodo)) { respond(ex, 405, err("Método não permitido")); return; }
+
+            com.fasterxml.jackson.databind.JsonNode body = JSON.readTree(ex.getRequestBody());
+            String acao = body.path("acao").asText("");
+            if ("criar".equals(acao)) {
+                TokensApi.Criado c;
+                try { c = TokensApi.criar(body.path("nome").asText("")); }
+                catch (IllegalStateException e) { respond(ex, 409, err(e.getMessage())); return; }
+                ObjectNode r = JSON.createObjectNode();
+                r.put("ok", true);
+                r.put("id", c.id);
+                r.put("nome", c.nome);
+                r.put("token", c.token);   // única vez que o valor em claro sai daqui
+                r.put("aviso", "Copie agora: o token não pode ser exibido novamente.");
+                r.set("tokens", TokensApi.listar());
+                respond(ex, 200, JSON.writeValueAsString(r));
+                return;
+            }
+            if ("revogar".equals(acao)) {
+                boolean removeu = TokensApi.revogar(body.path("id").asText(""));
+                ObjectNode r = listaTokens();
+                r.put("ok", removeu);
+                if (!removeu) r.put("mensagem", "Token não encontrado (já revogado?)");
+                respond(ex, removeu ? 200 : 404, JSON.writeValueAsString(r));
+                return;
+            }
+            respond(ex, 400, err("Ação inválida — use criar ou revogar"));
+        }
+
+        private ObjectNode listaTokens() {
+            ObjectNode r = JSON.createObjectNode();
+            r.set("tokens", TokensApi.listar());
+            r.put("doAmbiente", TokensApi.quantidadeDoAmbiente());
+            return r;
+        }
+    }
+
+    // ── apoio dos relatórios ────────────────────────────────────────────────
+
+    private static int inteiroDaQuery(String query, String chave, int padrao) {
+        String v = queryParam(query, chave);
+        if (v == null) return padrao;
+        try { return Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return padrao; }
+    }
+
+    /** Selo de data para o nome do arquivo exportado. */
+    private static String selo() {
+        return new java.text.SimpleDateFormat("yyyyMMdd_HHmm").format(new java.util.Date());
+    }
+
+    private static void enviarArquivo(HttpExchange ex, byte[] bytes, String tipo, String nome) throws IOException {
+        ex.getResponseHeaders().add("Content-Type", tipo);
+        ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"" + nome + "\"");
+        ex.sendResponseHeaders(200, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) { os.write(bytes); }
+    }
+
     private static void addCors(HttpExchange ex) {
         ex.getResponseHeaders().add("Access-Control-Allow-Origin",  "*");
         ex.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        ex.getResponseHeaders().add("Access-Control-Allow-Headers", "Content-Type");
+        ex.getResponseHeaders().add("Access-Control-Allow-Headers",
+            "Content-Type, X-Admin-Senha, X-Api-Token, Authorization");
     }
 
     private static void respond(HttpExchange ex, int code, String body) throws IOException {
