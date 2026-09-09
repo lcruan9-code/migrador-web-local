@@ -54,28 +54,58 @@ public class ConferenciaStep extends StepExtracaoBase {
                 + resumo.getTotal().toPlainString() + ", nos locais de origem.");
     }
 
+    /**
+     * Financeiro conferido <b>por escopo</b>.
+     *
+     * <p>Conferir saneamento de tabela que não entrou no escopo era um defeito: com o financeiro
+     * desmarcado o {@code ReceberStep} sai fora sem sanear, e esta conferência acusava os títulos
+     * crus do cliente — a extração morria com "titulos a receber fora do status CA: esperado 0,
+     * encontrado 694" numa execução em que o operador nem pediu contas a receber
+     * (FELY MOTOS, 09/09/2026).
+     *
+     * <p>Fora do escopo a exigência é outra, e mais forte: a tabela tem de estar <b>vazia</b>.
+     * É o par da decisão do {@code ReceberStep}/{@code PagarStep} de entregar vazio em vez de
+     * cru — aqui se garante que foi isso que aconteceu.
+     */
     private void conferirTitulos(ExtracaoContexto ctx, String schema) throws Exception {
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "receber")
-                + " WHERE IFNULL(status,'') <> 'CA'"), "titulos a receber fora do status CA");
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "pagar")
-                + " WHERE IFNULL(status,'') <> 'CA'"), "titulos a pagar fora do status CA");
-
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "receber")
-                + " WHERE IFNULL(documento,'') <> '00'"), "titulos a receber com documento nao zerado");
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "pagar")
-                + " WHERE IFNULL(documento,'') <> '00'"), "titulos a pagar com documento nao zerado");
-
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "receber") + " r "
-                + "WHERE NOT EXISTS (SELECT 1 FROM " + tabela(schema, "cliente")
-                + " c WHERE c.id = r.id_cliente)"), "titulos a receber orfaos");
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "pagar") + " p "
-                + "WHERE NOT EXISTS (SELECT 1 FROM " + tabela(schema, "fornecedor")
-                + " f WHERE f.id = p.id_fornecedor)"), "titulos a pagar orfaos");
+        conferirGrupo(ctx, schema, "RECEBER", "receber", "cliente", "id_cliente", "a receber");
+        conferirGrupo(ctx, schema, "PAGAR", "pagar", "fornecedor", "id_fornecedor", "a pagar");
 
         ctx.log("[Conferencia] Financeiro: "
                 + umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "receber")) + " a receber e "
                 + umNumero(ctx, "SELECT COUNT(*) FROM " + tabela(schema, "pagar")) + " a pagar, "
                 + "todos em aberto e com documento zerado.");
+    }
+
+    /**
+     * Um grupo do financeiro. No escopo: só título em aberto, com documento zerado e sem órfão.
+     * Fora do escopo: tabela vazia.
+     *
+     * <p>A comparação de status usa {@code UPPER(TRIM(...))} — o mesmo saneamento que o step de
+     * origem aplica. Sem isso, no dia em que o banco vier com collation binária a checagem e o
+     * saneamento passariam a discordar, e o erro apareceria só no cliente.
+     */
+    private void conferirGrupo(ExtracaoContexto ctx, String schema, String grupo, String tab,
+                               String tabPai, String fk, String rotulo) throws Exception {
+        String t = tabela(schema, tab);
+        if (!ctx.quer(grupo)) {
+            exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + t),
+                    "titulos " + rotulo + " numa extracao que nao pediu " + grupo
+                  + " (a tabela tem de ser entregue vazia)");
+            ctx.log("[Conferencia] " + grupo + " fora do escopo: tabela " + tab
+                  + " vazia, como esperado.");
+            return;
+        }
+        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + t
+                + " WHERE UPPER(TRIM(IFNULL(status,''))) <> 'CA'"),
+                "titulos " + rotulo + " fora do status CA");
+        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + t
+                + " WHERE IFNULL(documento,'') <> '00'"),
+                "titulos " + rotulo + " com documento nao zerado");
+        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM " + t + " x "
+                + "WHERE NOT EXISTS (SELECT 1 FROM " + tabela(schema, tabPai)
+                + " p WHERE p.id = x." + fk + ")"),
+                "titulos " + rotulo + " orfaos");
     }
 
     private void conferirTributacao(ExtracaoContexto ctx, String schema) throws Exception {

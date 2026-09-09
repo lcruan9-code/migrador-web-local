@@ -24,6 +24,7 @@ public class PagarStep extends StepExtracaoBase {
     static String sqlAjuste(String schema, String carimbo) {
         return "UPDATE " + tabela(schema, "pagar") + " SET "
              + "tipo = 'FP', "
+             + "status = 'CA', "
              + "id_planocontas = " + ID_PLANOCONTAS_PAGAR + ", "
              + "id_contamovimento = " + ID_CONTAMOVIMENTO_PADRAO + ", "
              + "obs = CONCAT(IFNULL(obs,''), '\\nDocumento: ', IFNULL(documento,''), "
@@ -34,14 +35,22 @@ public class PagarStep extends StepExtracaoBase {
     @Override
     public void executar(ExtracaoContexto ctx) throws Exception {
         if (!ctx.quer("PAGAR")) {
-            ctx.contagem(nome()).detalhe("fora do escopo escolhido");
+            // Mesma regra do Receber: fora do escopo a tabela vai VAZIA, nunca crua.
+            long fora = executar(ctx, "DELETE FROM " + tabela(ctx.getSchema(), "pagar"));
+            ReceberStep.renumerar(ctx, ctx.getSchema(), "pagar");
+            ctx.contagem(nome()).ignorados(fora);
+            ctx.contagem(nome()).detalhe("fora do escopo escolhido — tabela entregue vazia ("
+                    + fora + " titulo(s) nao levado(s))");
+            ctx.log("[Pagar] Fora do escopo: " + fora + " titulo(s) a pagar NAO vao para o "
+                    + "CNPJ novo; a tabela e entregue vazia.");
             return;
         }
         String schema = ctx.getSchema();
         String pagar  = tabela(schema, "pagar");
         String carimbo = carimbo();
 
-        long descartados = executar(ctx, "DELETE FROM " + pagar + " WHERE IFNULL(status,'') <> 'CA'");
+        long descartados = executar(ctx, "DELETE FROM " + pagar
+                + " WHERE UPPER(TRIM(IFNULL(status,''))) <> 'CA'");
         descartados += executar(ctx, "DELETE FROM " + pagar + " WHERE IFNULL(tipo,'') = 'PC'");
 
         // Título sem fornecedor é APAGADO — decisão do Ruan em 2026-09-06.

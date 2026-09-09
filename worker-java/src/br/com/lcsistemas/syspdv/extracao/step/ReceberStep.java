@@ -33,6 +33,7 @@ public class ReceberStep extends StepExtracaoBase {
     static String sqlAjuste(String schema, String carimbo) {
         return "UPDATE " + tabela(schema, "receber") + " SET "
              + "tipo = 'FD', "
+             + "status = 'CA', "
              + "n_documento = LEFT(IFNULL(documento,''), 15), "
              + "documento = '00', "
              + "id_cobrador = 0, id_vendedor = 0, id_operador = 0, "
@@ -44,14 +45,27 @@ public class ReceberStep extends StepExtracaoBase {
     @Override
     public void executar(ExtracaoContexto ctx) throws Exception {
         if (!ctx.quer("RECEBER")) {
-            ctx.contagem(nome()).detalhe("fora do escopo escolhido");
+            // Fora do escopo a tabela vai VAZIA, não vai crua.
+            //
+            // `receber` está sempre em TABELAS_ENTREGA, então algo é entregue de um jeito ou de
+            // outro. Deixar o dado como veio entregaria o financeiro que o operador NÃO pediu, e
+            // entregaria sem saneamento: `documento` apontando para venda que não existe no
+            // arquivo, status misturado e título órfão — o LC do cliente recusaria na importação.
+            long fora = executar(ctx, "DELETE FROM " + tabela(ctx.getSchema(), "receber"));
+            renumerar(ctx, ctx.getSchema(), "receber");
+            ctx.contagem(nome()).ignorados(fora);
+            ctx.contagem(nome()).detalhe("fora do escopo escolhido — tabela entregue vazia ("
+                    + fora + " titulo(s) nao levado(s))");
+            ctx.log("[Receber] Fora do escopo: " + fora + " titulo(s) a receber NAO vao para o "
+                    + "CNPJ novo; a tabela e entregue vazia.");
             return;
         }
         String schema  = ctx.getSchema();
         String receber = tabela(schema, "receber");
         String carimbo = carimbo();
 
-        long descartados = executar(ctx, "DELETE FROM " + receber + " WHERE IFNULL(status,'') <> 'CA'");
+        long descartados = executar(ctx, "DELETE FROM " + receber
+                + " WHERE UPPER(TRIM(IFNULL(status,''))) <> 'CA'");
         descartados += executar(ctx, "DELETE FROM " + receber + " WHERE IFNULL(tipo,'') = 'CC'");
 
         // Título sem cliente é APAGADO — decisão do Ruan em 2026-09-06.

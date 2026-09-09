@@ -18,6 +18,13 @@ class TitulosSqlTest {
     @Test
     void receber_usa_o_plano_de_contas_de_vendas() {
         assertTrue(ReceberStep.sqlAjuste("lc", "C").contains("id_planocontas = 29"));
+
+        // status normalizado no que fica: o LC casa por igualdade exata, e um 'ca' minusculo
+        // ou com espaco a esquerda passaria pelo DELETE e sairia no arquivo como esta.
+        assertTrue(ReceberStep.sqlAjuste("lc", "C").contains("status = 'CA'"),
+                "receber tem de gravar status = 'CA'");
+        assertTrue(PagarStep.sqlAjuste("lc", "C").contains("status = 'CA'"),
+                "pagar tem de gravar status = 'CA'");
     }
 
     @Test
