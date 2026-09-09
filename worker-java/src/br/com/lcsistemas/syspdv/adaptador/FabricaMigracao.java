@@ -370,6 +370,19 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("cplus".equalsIgnoreCase(sistema)) {
+            // C-PLUS Firebird — PRODUTO (+ SECAO/FABRICANTE/UNIDADE/CLASSIFICACAOFISCAL, estoque
+            // somado de PRODUTOESTOQUE e 4 tabelas de PRODUTOPRECO) / FORNECEDOR / CLIENTE +
+            // RECEBER (CONTARECEBER em aberto, saldo = valor - haveres de CONTARECEBERREC) +
+            // PAGAR (CONTAPAGAR em aberto, saldo = valor - valorpg). O produto nao guarda CST:
+            // o codigo sai do texto de CALCULOICMS e ramifica pelo REGIME (tabela B = SIMPLES,
+            // tabela A = NORMAL). Isolado em pacote proprio br.com.lcsistemas.syspdv.cplus,
+            // mapeado pelo "2 - SCRIPT VERSAO NOVA CPLUS.txt".
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.cplus.MigracaoCplus(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("interage".equalsIgnoreCase(sistema)) {
             // INTERAGE Firebird — TABPRO (+ TABGRU/TABFAB/NCM/CEST/UNIDADE por clasfiscal/cest/
             // unidade+qtdemb) / TABFOR / TABCLI + RECEBER (TITULOR em aberto/parcial) + PAGAR

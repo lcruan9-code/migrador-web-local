@@ -299,3 +299,42 @@ curl -X POST "http://127.0.0.1:8099/api/processar" \
 O `curl -F` precisa de **caminho Windows**; caminho do Git-Bash falha. E o worker de
 produção continua na 8080 — confira com `Get-CimInstance Win32_Process` antes de matar
 processo Java, para não derrubar o que está no ar.
+
+---
+
+## 9. Lições do C-PLUS (promovido em 2026-09-09, banco CPlus.FDB)
+
+**9.1 — CST que não existe na origem, e a cascata que o script deixa errada.** O C-PLUS não guarda
+CST no produto: guarda `CODCALCULOICMS`, cujo *nome* é texto livre digitado pelo operador. O
+script deduz o código desse texto em **dois blocos seguidos** — um de CSOSN, um de CST — e o
+segundo sobrescreve o primeiro. Rodar os dois em sequência, como está escrito, joga todo cliente
+do Simples na tabela de CST. No step, cada bloco é um caminho e a escolha é pelo regime do job
+(§3.6). E compare **sem acento e sem caixa**: "Cálculo Não Tributados", "NAO TRIBUTADO" e
+"não trib." têm de cair no mesmo lugar.
+
+**9.2 — `ins=0` num cadastro pode ser o certo.** O `UnidadeStep` do C-PLUS fecha em 0: a origem só
+tem `UN`, que já é uma das 36 unidades fixas do LC, e o script insere apenas
+`where unidade not in (select descricao from lc_sistemas.unidade)`. O produto casa com a que já
+existe — por isso o mapa do step tem de **carregar as preexistentes** antes de inserir, senão o
+produto sai sem unidade. Vale para qualquer cadastro cujo `DELETE` seja `where id > N`.
+
+**9.3 — Confira quantas tabelas de preço a origem tem.** O script espalha quatro
+(`CODPRECO` 000000001/2/4/5) para `preco_venda`..`preco_venda4`. Este banco só tem as tabelas 1 e
+2, então venda3/venda4 saem zerados — e isso é o dado. Ler `PRECO` antes de investigar economiza
+um ciclo.
+
+**9.4 — Saldo, nunca o valor da nota.** `CONTARECEBER.VALOR` é o valor original; os pagamentos
+parciais estão em `CONTARECEBERREC` e o que vai para o LC é `VALOR − SUM(haveres)`. No pagar a
+própria origem mantém `VALORPG` acumulado, então o saldo é `VALOR − VALORPG`. Migrar o valor cru
+cobra do cliente o que ele já pagou — é o erro mais caro que este tipo de script esconde.
+
+**9.5 — Cadastro com IE e RG trocados.** O C-PLUS grava a inscrição estadual no lugar do RG em
+pessoa física e vice-versa em jurídica; o script corrige com quatro `UPDATE` no fim. No step isso
+vira decisão na hora de gravar, pelo tamanho do documento — e quando os dois campos vinham iguais,
+os dois ficam vazios.
+
+**9.6 — O contador de INSERT precisa entender concatenação Java.** Contar coluna × valor com regex
+sobre os literais entre aspas dá **falso positivo** em todo INSERT que concatena constante
+(`… + ID_EMPRESA + …`): a constante desaparece e o valor "falta". O script de contagem tem de
+trocar cada trecho não-literal por um token antes de contar. Está em
+`scratchpad/conta_insert.py` do ciclo do C-PLUS.
