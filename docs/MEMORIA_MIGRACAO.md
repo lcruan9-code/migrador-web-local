@@ -4,7 +4,7 @@
 > sessão redescubra as mesmas coisas gastando tokens. Se você aprender algo novo que
 > valeria para a próxima migração, acrescente aqui.
 >
-> Atualizado: 2026-09-05
+> Atualizado: 2026-09-09
 
 ---
 
@@ -226,7 +226,6 @@ esteja.
 | O que | Como está | O que falta |
 |---|---|---|
 | **PROSYSTEM** | steps escritos, compilando | um `.sql` real de cliente |
-| **INTERAGE** | steps escritos, compilando | um `.FDB` real de cliente |
 | **Extração p/ novo CNPJ** | validada com dump real de **uma** empresa | um banco com **duas ou mais** empresas |
 
 ### Como promover um sistema
@@ -245,3 +244,58 @@ O multiempresa da extração tem cobertura automática
 (`ExtracaoMultiempresaIntegracaoTest`), com um fixture que repete a armadilha da
 MDV: empresa 2 usando os locais 3 e 4. Isso reduz o risco, mas não substitui um
 banco de verdade — o fixture tem o schema que a extração toca, não os 236 do LC.
+
+---
+
+## 8. Lições do INTERAGE (promovido em 2026-09-09, banco INTEGRADO.GDB)
+
+**8.1 — Confira de qual script o gabarito saiu.** A pasta do INTERAGE tem **quatro**
+`.txt` de mapeamento. O gabarito (`docs/gabaritos/interage.md`) veio de uma variante
+(`2- SCRIPT BRUNO MARAJO`), não do `3 - Scrip INTERAGE.txt`. Isso produz divergências
+reais — no gabarito `produto.codigo` está vazio e `referencia` recebe o código do
+produto; no `3 - Scrip` é o contrário. O gabarito decide onde o `.txt` é **ambíguo**;
+onde o `.txt` é **explícito**, o `.txt` manda, e a divergência tem de ir documentada no
+Javadoc do step. Também é o gabarito que mostra que `estoque`/`ajusteestoque`/
+`estoquesaldo`/`grupotributacao` **não vêm do script** — saem dos steps compartilhados
+que o adapter acrescenta no fim.
+
+**8.2 — O pacote do sistema pode já existir, escrito de outro script, e estar errado.**
+O `syspdv/interage/` tinha 11 arquivos de uma passada anterior. Estavam incompatíveis com
+o banco real: colunas que não existem em TABPRO/TABCLI (`REGMSMED`, `UNEMB`, `CODBARCX`,
+`NMFIADOR`, `VLMTCLI`…) e `rs.getInt()` em `CODPRO`/`CODCLI`/`GRUPRO`, que são **VARCHAR**
+no Firebird do INTERAGE — quebraria só em runtime. **Antes de escrever, liste as colunas
+reais** (`RDB$RELATION_FIELDS`) e confira o pacote existente contra elas.
+
+**8.3 — Promover exige um terceiro lugar.** Além dos dois da seção anterior, o
+`adaptador/GuardaCatalogoSmoke.java` tem uma **lista hardcoded** dos sistemas que devem
+ser recusados. Esquecer dela faz o smoke reprovar e o **deploy travar em silêncio** —
+é o mesmo modo de falha dos seis pushes perdidos em 2026-09-06.
+
+**8.4 — Contagem baixa não é bug até você olhar a origem.** O INTERAGE fechou com
+NCM=2, CEST=0 e UNIDADE=1, contra 100/1245/153 do gabarito. Parecia filtro comendo linha
+(o erro clássico da §3.1). Era o dado: aquele banco tem 2 `CLASFISCAL` válidos, nenhum
+`CEST` e um único par `(UNIDADE, QTDEMB)`. **Confira a distribuição na origem antes de
+abrir erro** — uma consulta custa segundos, um ciclo de correção custa a migração inteira.
+
+**8.5 — Rodar migração de teste sem portal e sem tocar produção.** Sobe um worker
+isolado numa porta própria, com workdir separado (é de lá que sai `logs-migracoes/`):
+
+```bat
+set PORT=8099
+set ADMIN_SENHA=<qualquer>
+java -Dfile.encoding=UTF-8 -cp "<repo>\worker-java\bin;<repo>\worker-java\lib\*" br.com.lcsistemas.syspdv.AppWorker
+```
+
+E dispara o job pelo caminho de arquivo único (`ProcessarHandler`), que aceita até o
+limite de 80 MB:
+
+```bash
+curl -X POST "http://127.0.0.1:8099/api/processar" \
+  -F "sistema=interage" -F "uf=PA" -F "cidade=ABAETETUBA" -F "regime=SIMPLES" \
+  -F "arquivo=@C:/caminho/BANCO.GDB;filename=BANCO.GDB"
+# devolve {"jobId": "..."} → GET /api/status/{jobId} traz os logs e os ins/ign/err por step
+```
+
+O `curl -F` precisa de **caminho Windows**; caminho do Git-Bash falha. E o worker de
+produção continua na 8080 — confira com `Get-CimInstance Win32_Process` antes de matar
+processo Java, para não derrubar o que está no ar.

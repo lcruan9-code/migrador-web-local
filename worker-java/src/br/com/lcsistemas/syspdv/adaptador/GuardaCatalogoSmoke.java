@@ -31,7 +31,9 @@ public class GuardaCatalogoSmoke {
         }
 
         // 2) Sistemas do catálogo — devem falhar imediatamente, com mensagem clara
-        for (String catalogado : new String[]{"nex", "shop9", "interage", "alterdata", "hipermini"}) {
+        // "interage" saiu desta lista em 2026-09: passou a ter steps proprios e foi promovido
+        // (fora de SEM_VALIDACAO_EM_BANCO_REAL no worker + status "ok" no catalogo do portal).
+        for (String catalogado : new String[]{"nex", "shop9", "alterdata", "hipermini"}) {
             try {
                 montar(catalogado);
                 check(false, catalogado + " deveria ter sido recusado pela guarda");

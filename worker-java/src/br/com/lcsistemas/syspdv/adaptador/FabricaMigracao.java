@@ -442,7 +442,7 @@ public final class FabricaMigracao {
      * "ok" em portal/src/lib/sistemasCatalogados.ts — as duas coisas juntas.
      */
     private static final java.util.Set<String> SEM_VALIDACAO_EM_BANCO_REAL =
-        new java.util.HashSet<>(Arrays.asList("interage", "prosystem"));
+        new java.util.HashSet<>(Arrays.asList("prosystem"));
 
     /** Quais sistemas seguem bloqueados. Usado pelo GuardaCatalogoSmoke. */
     public static java.util.Set<String> sistemasSemValidacaoEmBancoReal() {

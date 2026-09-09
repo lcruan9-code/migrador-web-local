@@ -1,34 +1,62 @@
 package br.com.lcsistemas.syspdv.interage.step;
 
-import br.com.lcsistemas.syspdv.step.*;
-
 import br.com.lcsistemas.syspdv.core.MigracaoContext;
 import br.com.lcsistemas.syspdv.core.MigracaoException;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * INTERAGE (Firebird TABCLI) → lc_sistemas.cliente
+ * INTERAGE {@code TABCLI} → {@code lc_sistemas.cliente}
  *
- * <p>"2 - SCRIPT MAIS COMPLETO.txt" (linhas 169-184): numero_cartao=codcli; nome=nomcli;
- * razao_social = upper(nomcli) só se documento (cgc) tiver mais de 14 dígitos (indício de
- * pessoa jurídica sem CPF/CNPJ formatado corretamente — regra literal do .txt), senão vazio;
- * apelido_adi = substring(fancli,1,20); cpf_cnpj = cgc (null se '0'); ie = inscest só se
- * fisjur='J'; rg = inscest só se fisjur='F' (campo compartilhado na origem); demais campos
- * 1:1. Cidade/estado via nome+uf (InterageCidadeResolver, já que TABCLI não guarda
- * id_cidade/id_estado prontos — essas colunas só existiam depois do ALTER+UPDATE feito em
- * MySQL no .txt original, linhas 24-37).
+ * <p><b>Mapeamento do script</b> ({@code 3 - Scrip INTERAGE.txt}, bloco do cliente):
+ * <pre>
+ * nome           ← NOMCLI
+ * razao_social   ← CHAR_LENGTH(CGC) &lt;= 14 ? '' : UPPER(NOMCLI)
+ *                  (e depois: razao_social = UPPER(nome) quando vazia e tipo = 'J')
+ * apelido_adi    ← FANCLI            nascimento_adi ← DATE(DTNASC)
+ * endereco       ← ENDCLI            numero  ← NRENDCLI       bairro ← BAICLI      cep ← CEP
+ * obs            ← 'FONE-1 :…\nFONE-2 :…\nFAX :…\nCONTATO :…\nMIGRACAO INTEGARE'
+ * email_adi      ← EMAIL             cpf_cnpj ← CGC
+ * ie             ← CGC contém '/' ? INSCEST : ''      (documento formatado de CNPJ)
+ * rg             ← CGC não contém '/' ? INSCEST : ''  (mesma coluna serve os dois na origem)
+ * referencia     ← PONTOREF          pai_adi ← NMPAI          mae_adi ← NMMAE
+ * tipo           ← FISJUR            id_pais ← 34   id_clientecanal ← 0   id_empresa ← 1
+ * id_cidade / id_cidade2 / id_estado / id_estado2 ← cidade por NOME + UF, padrão do portal
+ *                  para quem não casa (o script usa Abaetetuba/PA fixo; aqui vem do job)
+ * </pre>
  *
- * <p>Telefones (regra obrigatória do projeto, mesmo o .txt só jogando tudo em obs): telefone
- * ← FONE1, tel_comercial ← FONE2, fax ← FAX, via {@code limparTelefone}; o bloco
- * FONE-1/FONE-2/FAX/CONTATO do .txt permanece na obs (histórico).
+ * <p><b>Além do script (regra fixa da casa, memória §4):</b> {@code telefone ← FONE1},
+ * {@code tel_comercial ← FONE2} e {@code fax ← FAX} nos campos próprios via
+ * {@code limparTelefone(x,14)}. A {@code obs} no formato do script continua (é o que o gabarito
+ * mostra gravado), mas como histórico — nunca como único lugar do telefone.
  *
- * <p>Monta {@code ctx.mapaCliente} (codcli(int) → cliente.id), consumido pelo
- * {@link InterageReceberStep} (titulor.codcli).
+ * <p><b>Do gabarito:</b> {@code numero_cartao ← CODCARD} (o gabarito mostra a coluna preenchida
+ * em 100% dos clientes; o script não a seleciona).
+ *
+ * <p><b>O cliente "CONSUMIDOR" não migra</b> — o script faz
+ * {@code DELETE FROM tabcli WHERE nomcli = 'CONSUMIDOR'}, e é regra fixa da casa não trazer o
+ * cliente de balcão: o LC já tem o seu. Filtro com {@code UPPER(TRIM(...))} porque no Firebird a
+ * comparação é sensível a maiúsculas (memória §3.1).
+ *
+ * <p><b>Ids explícitos do script.</b> O script insere {@code cliente.id = CODCLI} (com
+ * {@code 1→3} e {@code 2→4} para não bater nos dois clientes fixos) e o receber usa esse mesmo
+ * código como {@code id_cliente}. Aqui o id vem do banco (chave gerada) e o vínculo fica no
+ * mapa {@code mapaClienteInterage} ({@code CODCLI} sem zeros à esquerda → id) — evita colisão
+ * com os fixos e com CODCLI não numérico. {@code ctx.setMapaCliente()} recebe a versão de chave
+ * inteira, para o framework compartilhado.
+ *
+ * <p><b>Não setado de propósito:</b> {@code ie_indicador}, {@code limite_credito},
+ * {@code tabela_preco}, {@code data_cadastro} e os placeholders de filiação/avalista — todos com
+ * default no {@code AjusteGeralStep} compartilhado, exatamente com os valores do gabarito.
  */
-public class InterageClienteStep extends StepBase {
+public class InterageClienteStep extends InterageStepBase {
 
     @Override public String getNome() { return "ClienteStep"; }
 
@@ -40,107 +68,104 @@ public class InterageClienteStep extends StepBase {
         exec(my, "DELETE FROM lc_sistemas.cliente WHERE id > 2");
         execIgnore(my, "ALTER TABLE lc_sistemas.cliente AUTO_INCREMENT = 3", "reset AI cliente");
 
-        InterageCidadeResolver cidades = InterageCidadeResolver.carregar(
-            my, ctx.getConfig().getCidadeDefaultId(), ctx.getConfig().getEstadoDefaultId());
+        Map<String, int[]> cidades;
+        try {
+            cidades = carregarCidadesPorNome(my);
+        } catch (SQLException e) {
+            throw new MigracaoException(getNome(), "Erro carregando cidades: " + e.getMessage(), e);
+        }
+        int cidadeDef = ctx.getConfig().getCidadeDefaultId();
+        int estadoDef = ctx.getConfig().getEstadoDefaultId();
 
-        int ins = 0, err = 0;
-        Map<Integer, Integer> mapa = new HashMap<>();
+        Map<String, Integer>  mapaPorCodigo = new HashMap<String, Integer>();
+        Map<Integer, Integer> mapaPorInt    = new HashMap<Integer, Integer>();
+
+        int ins = 0, ign = 0, err = 0, balcao = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
             rs = st.executeQuery(
-                "SELECT CODCLI, NOMCLI, CGC, FISJUR, FANCLI, DTCADASTRO, DTNASC, ENDCLI, BAICLI, " +
-                "CEP, FONE1, FONE2, FAX, CONTATO, EMAIL, INSCEST, PONTOREF, NMPAI, NMMAE, " +
-                "NMFIADOR, RGFIADOR, CPFFIADOR, ENDFIADOR, VLMTCLI, NRENDCLI, CIDADE, UF " +
-                "FROM TABCLI WHERE CHAR_LENGTH(TRIM(NOMCLI)) >= 1");
+                "SELECT CODCLI, NOMCLI, FANCLI, DTNASC, ENDCLI, NRENDCLI, BAICLI, CEP, "
+                + "CIDADE, UF, FONE1, FONE2, FAX, EMAIL, CONTATO, CGC, INSCEST, PONTOREF, "
+                + "NMPAI, NMMAE, FISJUR, CODCARD "
+                + "FROM TABCLI WHERE CHAR_LENGTH(TRIM(NOMCLI)) >= 1 "
+                + "ORDER BY CODCLI");
 
             pst = prepararInsert(my,
-                "INSERT INTO lc_sistemas.cliente(" +
-                "numero_cartao, nome, razao_social, apelido_adi, data_cadastro, nascimento_adi, " +
-                "endereco, bairro, cep, obs, email_adi, cpf_cnpj, ie, rg, referencia, pai_adi, " +
-                "mae_adi, avalista_nome, avalista_rg, avalista_cpf, avalista_endereco, " +
-                "limite_credito, numero, telefone, tel_comercial, fax, " +
-                "id_cidade, id_cidade2, id_estado, id_estado2, id_pais, id_clientecanal, id_empresa, tipo) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,34,0,1,?)",
+                "INSERT INTO lc_sistemas.cliente("
+                + "nome, razao_social, apelido_adi, nascimento_adi, endereco, numero, bairro, cep, "
+                + "referencia, telefone, tel_comercial, fax, obs, email_adi, cpf_cnpj, ie, rg, "
+                + "pai_adi, mae_adi, numero_cartao, tipo, "
+                + "id_cidade, id_cidade2, id_estado, id_estado2, id_pais, id_clientecanal, id_empresa) "
+                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+                + ID_PAIS + ",0," + ID_EMPRESA + ")",
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
-                int    codcli   = rs.getInt("CODCLI");
-                String nome     = s(rs.getString("NOMCLI"));
-                if (nome.isEmpty()) { contarIgnorados(ctx, 1); continue; }
-                String cgc      = s(rs.getString("CGC"));
-                String fisjur   = s(rs.getString("FISJUR"));
-                String fancli   = s(rs.getString("FANCLI"));
-                Date   dtCad    = safeGetDate(rs, "DTCADASTRO");
-                Date   dtNasc   = safeGetDate(rs, "DTNASC");
-                String endereco = s(rs.getString("ENDCLI"));
-                String bairro   = s(rs.getString("BAICLI"));
-                String cep      = s(rs.getString("CEP"));
-                String fone1    = s(rs.getString("FONE1"));
-                String fone2    = s(rs.getString("FONE2"));
-                String fax      = s(rs.getString("FAX"));
-                String contato  = s(rs.getString("CONTATO"));
-                String email    = s(rs.getString("EMAIL"));
-                String inscest  = s(rs.getString("INSCEST"));
-                String pontoref = s(rs.getString("PONTOREF"));
-                String nmpai    = s(rs.getString("NMPAI"));
-                String nmmae    = s(rs.getString("NMMAE"));
-                String nmfiador = s(rs.getString("NMFIADOR"));
-                String rgfiador = s(rs.getString("RGFIADOR"));
-                String cpffiador= s(rs.getString("CPFFIADOR"));
-                String endfiador= s(rs.getString("ENDFIADOR"));
-                double vlmtcli  = numBR(rs, "VLMTCLI");
-                String nrendcli = s(rs.getString("NRENDCLI"));
-                String cidadeNome = s(rs.getString("CIDADE"));
-                String uf         = s(rs.getString("UF"));
+                String codcli = txt(rs, "CODCLI");
+                String nome = txt(rs, "NOMCLI");
+                if (nome.isEmpty()) { ign++; continue; }
 
-                String razaoSocial = cgc.length() <= 14 ? "" : nome.toUpperCase();
-                String cpfCnpj = "0".equals(cgc) ? null : cgc;
-                String ie = "J".equalsIgnoreCase(fisjur) ? inscest : "";
-                String rg = "F".equalsIgnoreCase(fisjur) ? inscest : "";
-                String obs = "FONE-1 :" + fone1 + "\nFONE-2 :" + fone2 + "\nFAX :" + fax
-                    + "\nCONTATO :" + contato + "\nMIGRACAO INTERAGE";
-                String tipo = fisjur.isEmpty() ? "F" : fisjur;
+                // Cliente de balcão não migra (script: DELETE ... WHERE nomcli = 'CONSUMIDOR')
+                if ("CONSUMIDOR".equals(nome.toUpperCase())) { balcao++; ign++; continue; }
 
-                int[] ce = cidades.resolve(cidadeNome, uf);
+                String cgc = txt(rs, "CGC");
+                String inscest = txt(rs, "INSCEST");
+                boolean pj = cgc.indexOf('/') >= 0;          // documento de CNPJ vem formatado
+                String fisjur = txt(rs, "FISJUR");
+                String tipo = fisjur.isEmpty() ? (pj ? "J" : "F") : fisjur.toUpperCase();
+
+                String razaoSocial = (cgc.length() <= 14) ? "" : nome.toUpperCase();
+                if (razaoSocial.isEmpty() && "J".equals(tipo)) razaoSocial = nome.toUpperCase();
+
+                String fone1 = txt(rs, "FONE1");
+                String fone2 = txt(rs, "FONE2");
+                String fax = txt(rs, "FAX");
+
+                int[] ce = resolverCidade(cidades, txt(rs, "CIDADE"), txt(rs, "UF"),
+                                          cidadeDef, estadoDef);
+                Date nascimento = safeGetDate(rs, "DTNASC");
 
                 try {
-                    int i = 1;
-                    pst.setString(i++, fit(String.valueOf(codcli), 20));  // numero_cartao
-                    pst.setString(i++, fit(nome, 80));
-                    pst.setString(i++, fit(razaoSocial, 80));
-                    pst.setString(i++, fit(fancli, 20));                  // apelido_adi
-                    if (dtCad != null) pst.setDate(i++, dtCad); else pst.setNull(i++, Types.DATE);
-                    if (dtNasc != null) pst.setDate(i++, dtNasc); else pst.setNull(i++, Types.DATE);
-                    pst.setString(i++, fit(endereco, 80));
-                    pst.setString(i++, fit(bairro, 45));
-                    pst.setString(i++, fit(cep, 15));
-                    pst.setString(i++, fit(obs, 100));
-                    pst.setString(i++, fit(email, 100));
-                    if (cpfCnpj != null) pst.setString(i++, fit(cpfCnpj, 19)); else pst.setNull(i++, Types.VARCHAR);
-                    pst.setString(i++, fit(ie, 20));
-                    pst.setString(i++, fit(rg, 17));
-                    pst.setString(i++, fit(pontoref, 80));                // referencia
-                    pst.setString(i++, fit(nmpai, 100));
-                    pst.setString(i++, fit(nmmae, 100));
-                    pst.setString(i++, fit(nmfiador, 150));               // avalista_nome
-                    pst.setString(i++, fit(rgfiador, 20));                // avalista_rg
-                    pst.setString(i++, fit(cpffiador, 15));               // avalista_cpf
-                    pst.setString(i++, fit(endfiador, 150));              // avalista_endereco
-                    pst.setDouble(i++, vlmtcli);                          // limite_credito
-                    pst.setString(i++, fit(nrendcli, 10));                // numero
-                    pst.setString(i++, limparTelefone(fone1, 14));        // telefone
-                    pst.setString(i++, limparTelefone(fone2, 25));        // tel_comercial
-                    pst.setString(i++, limparTelefone(fax, 14));          // fax
-                    pst.setInt(i++, ce[0]);   // id_cidade
-                    pst.setInt(i++, ce[0]);   // id_cidade2
-                    pst.setInt(i++, ce[1]);   // id_estado
-                    pst.setInt(i++, ce[1]);   // id_estado2
-                    pst.setString(i, fit(tipo, 1));
+                    pst.setString(1, fit(nome, 80));
+                    pst.setString(2, fit(razaoSocial, 80));
+                    pst.setString(3, fit(txt(rs, "FANCLI"), 20));           // apelido_adi
+                    setDataOrNull(pst, 4, nascimento);
+                    pst.setString(5, fit(txt(rs, "ENDCLI"), 80));
+                    pst.setString(6, fit(txt(rs, "NRENDCLI"), 10));         // numero
+                    pst.setString(7, fit(txt(rs, "BAICLI"), 45));
+                    pst.setString(8, fit(txt(rs, "CEP"), 15));
+                    pst.setString(9, fit(txt(rs, "PONTOREF"), 80));         // referencia
+                    pst.setString(10, limparTelefone(fone1, 14));           // telefone
+                    pst.setString(11, limparTelefone(fone2, 14));           // tel_comercial
+                    pst.setString(12, limparTelefone(fax, 14));             // fax
+                    pst.setString(13, fit(obsCliente(fone1, fone2, fax, txt(rs, "CONTATO")), 100));
+                    pst.setString(14, fit(txt(rs, "EMAIL"), 100));          // email_adi
+                    pst.setString(15, fit(cgc, 19));                        // cpf_cnpj
+                    pst.setString(16, fit(pj ? inscest : "", 20));          // ie
+                    pst.setString(17, fit(pj ? "" : inscest, 17));          // rg
+                    pst.setString(18, fit(txt(rs, "NMPAI"), 100));
+                    pst.setString(19, fit(txt(rs, "NMMAE"), 100));
+                    pst.setString(20, fit(txt(rs, "CODCARD"), 20));         // numero_cartao
+                    pst.setString(21, fit(tipo, 1));
+                    pst.setInt(22, ce[0]);
+                    pst.setInt(23, ce[0]);
+                    pst.setInt(24, ce[1]);
+                    pst.setInt(25, ce[1]);
                     pst.executeUpdate();
 
                     ResultSet gk = pst.getGeneratedKeys();
-                    if (gk.next()) mapa.put(codcli, gk.getInt(1));
+                    if (gk != null && gk.next()) {
+                        Integer id = Integer.valueOf(gk.getInt(1));
+                        String chave = semZerosEsquerda(codcli);
+                        if (!codcli.isEmpty() && !mapaPorCodigo.containsKey(chave)) {
+                            mapaPorCodigo.put(chave, id);
+                        }
+                        Integer numerico = toIntOrNull(codcli);
+                        if (numerico != null && !mapaPorInt.containsKey(numerico)) {
+                            mapaPorInt.put(numerico, id);
+                        }
+                    }
                     close(gk);
                     ins++;
                 } catch (SQLException e) {
@@ -148,21 +173,25 @@ public class InterageClienteStep extends StepBase {
                     guardarAmostraErro(ctx, "cliente codcli=" + codcli + " → " + e.getMessage());
                     err++;
                 }
-                if ((ins + err) % 300 == 0) { try { my.commit(); } catch (SQLException ex) {} }
+                if ((ins + err) % 300 == 0) { try { my.commit(); } catch (SQLException ignore) {} }
             }
             my.commit();
         } catch (SQLException e) {
             throw new MigracaoException(getNome(), "Erro lendo TABCLI: " + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
-        ctx.setMapaCliente(mapa);
+        ctx.put("mapaClienteInterage", mapaPorCodigo);
+        ctx.setMapaCliente(mapaPorInt);
+        LOG.info("[InterageClienteStep] clientes=" + ins + " balcao 'CONSUMIDOR' ignorado=" + balcao
+            + " codcli mapeados=" + mapaPorCodigo.size());
         contarInseridos(ctx, ins);
+        contarIgnorados(ctx, ign);
         contarErros(ctx, err);
     }
 
-    private static String s(String v) { return v != null ? v.trim() : ""; }
-
-    @Override public void rollback(MigracaoContext ctx) {
-        execIgnore(ctx.getDestinoConn(), "DELETE FROM lc_sistemas.cliente WHERE id > 2", "rollback InterageClienteStep");
+    @Override
+    public void rollback(MigracaoContext ctx) {
+        execIgnore(ctx.getDestinoConn(), "DELETE FROM lc_sistemas.cliente WHERE id > 2",
+                   "rollback InterageClienteStep");
     }
 }
