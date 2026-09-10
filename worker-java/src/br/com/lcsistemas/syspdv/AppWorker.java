@@ -700,7 +700,7 @@ public class AppWorker {
             if ("POST".equalsIgnoreCase(metodo)) {
                 com.fasterxml.jackson.databind.JsonNode body = JSON.readTree(ex.getRequestBody());
                 String senha = body.has("senha") ? body.get("senha").asText() : "";
-                if (!ConfigRuntime.adminSenha().equals(senha)) { respond(ex, 401, err("Senha inválida")); return; }
+                if (!ConfigRuntime.senhaValida(senha)) { respond(ex, 401, err("Senha inválida")); return; }
                 Integer conc = body.has("concorrencia")  ? body.get("concorrencia").asInt()  : null;
                 Integer ret  = body.has("retencaoHoras") ? body.get("retencaoHoras").asInt() : null;
                 ConfigRuntime.atualizar(conc, ret);
@@ -719,10 +719,16 @@ public class AppWorker {
         }
     }
 
-    /** Autorização admin via header X-Admin-Senha == ConfigRuntime.adminSenha(). */
+    /**
+     * Autorização admin via header {@code X-Admin-Senha}.
+     *
+     * <p>A senha é a do dia ({@code "lc" + dia + 10}) — ver
+     * {@link ConfigRuntime#senhaDoDia()}. Conferida <b>aqui, no servidor</b>: fazer isso no
+     * navegador colocaria a fórmula no bundle do portal, e aí não haveria senha nenhuma.
+     */
     private static boolean adminOk(HttpExchange ex) {
         String h = ex.getRequestHeaders().getFirst("X-Admin-Senha");
-        return h != null && ConfigRuntime.adminSenha().equals(h);
+        return ConfigRuntime.senhaValida(h);
     }
 
     private static double round1(double v) {
