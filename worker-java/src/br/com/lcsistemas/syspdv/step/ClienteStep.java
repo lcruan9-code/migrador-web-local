@@ -52,7 +52,7 @@ public class ClienteStep extends StepBase {
                 "SELECT CLICOD, CLIDES, CLIEND, CLICPFCGC, CLIBAI, CLITEL," +
                 "  CLICEP, CLINUM, CLICMP, CLILIMCRE, CLIRGCGF, CLIDTNAS," +
                 "  CLIPAI, CLIMAE, CLIPFPJ, CLIEMAIL, CAST(CLICODIGOIBGE AS VARCHAR(50)) " +
-                "FROM CLIENTE WHERE CLICOD <> 0 AND CHAR_LENGTH(TRIM(CLIDES)) >= 1");
+                "FROM CLIENTE WHERE CLICOD <> 0 AND " + tamTexto(ctx, trimSql(ctx, "CLIDES")) + " >= 1");
 
             // prepararInsert: campo grande demais (RG de 19 digitos, e-mail longo...)
             // e' ajustado para caber em vez de derrubar o cadastro inteiro.

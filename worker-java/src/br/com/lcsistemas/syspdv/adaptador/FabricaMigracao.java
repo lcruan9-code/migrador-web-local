@@ -426,20 +426,13 @@ public final class FabricaMigracao {
                 + "acione o setor de migração para mapear a origem.");
         }
 
-        // O SYSPDV existe em Firebird E em SQL Server — a fábrica passou a vender a versão em
-        // SQL Server sem deixar de vender a de Firebird. O RegistroSistemas já escolhe a origem
-        // pelo arquivo enviado, mas os steps abaixo têm SQL em dialeto Firebird
-        // (SUBSTRING ... FROM ... FOR, SELECT FIRST, || para concatenar). Rodá-los contra SQL
-        // Server daria um erro de sintaxe no meio da migração, difícil de ler e fácil de
-        // confundir com problema do banco do cliente. Enquanto os steps da variante não
-        // existirem, recusar é o comportamento honesto.
-        if (ctx != null && ctx.getConfig() != null && ctx.getConfig().isOrigemSqlServer()) {
-            throw new IllegalStateException(
-                "Este backup é da versão do sistema em SQL SERVER, e o mapeamento automático "
-                + "existente é o da versão em Firebird — o SQL dos steps não roda em SQL Server. "
-                + "A migração desta variante ainda não está mapeada: acione o setor de migração.");
-        }
-
+        // O SYSPDV existe em Firebird E em SQL Server: a fabrica passou a vender a versao em
+        // SQL Server sem deixar de vender a de Firebird. Um backup real do cliente (10/09/2026)
+        // confirmou que as duas tem as MESMAS tabelas e as mesmas colunas - as 77 que estes steps
+        // leem existem nas duas, sem uma divergencia. O que difere e o dialeto de algumas funcoes
+        // de texto, tratado em StepBase.tamTexto/trimSql pelo tipo de origem do job. Por isso os
+        // mesmos steps atendem os dois bancos, e a origem e escolhida pelo arquivo enviado
+        // (RegistroSistemas.origem(sistema, arquivo)).
         switch (versao) {
             case FB25:
             case FB30:

@@ -96,7 +96,7 @@ public class ProdutoStep extends StepBase {
                 "  PROPRCVDA2, PROQTDMINPRC2, PROPRCVDA3, PROQTDMINPRC3," +
                 "  GENCODIGO, PROPESVAR, PRODATCADINC," +
                 "  PRONCM, PROCEST, SECCOD, GRPCOD, PROUNID, TRBID, FORCOD," +
-                "  PROESTMIN, PROESTMAX FROM PRODUTO WHERE CHAR_LENGTH(TRIM(PRODES)) >= 1");
+                "  PROESTMIN, PROESTMAX FROM PRODUTO WHERE " + tamTexto(ctx, trimSql(ctx, "PRODES")) + " >= 1");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.produto(" +

@@ -37,7 +37,7 @@ public class CategoriaStep extends StepBase {
             stFb = fb.createStatement();
             rs = stFb.executeQuery(
                 "SELECT SECCOD, SECDES FROM SECAO " +
-                "WHERE CHAR_LENGTH(TRIM(SECDES)) >= 1 AND SECCOD <> '00'");
+                "WHERE " + tamTexto(ctx, trimSql(ctx, "SECDES")) + " >= 1 AND SECCOD <> '00'");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, datahora_alteracao, ativo) " +

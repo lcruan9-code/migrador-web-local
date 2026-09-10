@@ -224,6 +224,60 @@ public abstract class StepBase implements MigracaoStep {
      * Aceita null (retorna "") e trim() automático.
      * Use para evitar "Data truncation" / "value too long for column" no MySQL/H2.
      */
+    // ── Dialeto da origem ─────────────────────────────────────────────────────
+
+    /**
+     * true quando a origem deste job é SQL Server.
+     *
+     * <p><b>Por que existe:</b> o SYSPDV é vendido em duas versões — Firebird e SQL Server — com
+     * as <b>mesmas tabelas e as mesmas colunas</b> (conferido contra um backup real do cliente em
+     * 10/09/2026: as 77 colunas que estes steps leem existem nas duas, sem uma divergência). O que
+     * difere é só o dialeto de algumas funções de texto.
+     *
+     * <p>Duplicar os 12 steps num pacote paralelo para tratar meia dúzia de funções seria pior do
+     * que parece: o mapeamento é o mesmo, então toda correção passaria a ter de ser aplicada duas
+     * vezes, e a segunda seria esquecida. A regra da casa de isolar sistema em pacote próprio
+     * existe para que mexer no sistema A não quebre o B — aqui A e B são o <b>mesmo</b> sistema em
+     * dois bancos, e é a duplicação que criaria a divergência que a regra quer evitar.
+     *
+     * <p><b>REGRA PARA AS PRÓXIMAS ALTERAÇÕES (definida pelo Ruan em 10/09/2026).</b> As duas
+     * variantes evoluem <b>separadamente</b>: mexer no mapeamento da versão Firebird NÃO deve
+     * alterar o da SQL Server, nem o contrário. Quem pede a alteração diz de qual variante ela é.
+     *
+     * <p>Como respeitar isso sem duplicar o pacote: divergência entra <b>no ponto exato</b> em que
+     * ela existe, ramificando por este método — do mesmo jeito que {@link #tamTexto} e
+     * {@link #trimSql} fazem com as funções de texto. Exemplo, se um dia só o SQL Server ganhar
+     * uma coluna:
+     *
+     * <pre>
+     * String col = origemSqlServer(ctx) ? "PRODESCNOVA" : "PRODES";
+     * </pre>
+     *
+     * <p>Alterar SQL compartilhado sem essa ramificação muda as duas de uma vez, e é exatamente o
+     * que a regra proíbe. Se algum dia as duas versões divergirem tanto que a maior parte dos
+     * steps precise ramificar, aí sim o pacote separado passa a valer mais que este compartilhado
+     * — a conta vira a favor dele, e não antes.
+     */
+    protected static boolean origemSqlServer(MigracaoContext ctx) {
+        return ctx != null && ctx.getConfig() != null && ctx.getConfig().isOrigemSqlServer();
+    }
+
+    /** {@code CHAR_LENGTH(expr)} no Firebird, {@code LEN(expr)} no SQL Server. */
+    protected static String tamTexto(MigracaoContext ctx, String expr) {
+        return origemSqlServer(ctx) ? "LEN(" + expr + ")" : "CHAR_LENGTH(" + expr + ")";
+    }
+
+    /**
+     * {@code TRIM(expr)} no Firebird; {@code LTRIM(RTRIM(expr))} no SQL Server.
+     *
+     * <p>O SQL Server só ganhou {@code TRIM()} na versão 2017. Cliente em 2014 ou 2016 existe, e
+     * quebrar nele por causa de uma função nova seria trocar compatibilidade por nada —
+     * {@code LTRIM(RTRIM())} roda em qualquer versão e dá o mesmo resultado.
+     */
+    protected static String trimSql(MigracaoContext ctx, String expr) {
+        return origemSqlServer(ctx) ? "LTRIM(RTRIM(" + expr + "))" : "TRIM(" + expr + ")";
+    }
+
     protected static String fit(String v, int maxLen) {
         if (v == null) return "";
         String t = v.trim();

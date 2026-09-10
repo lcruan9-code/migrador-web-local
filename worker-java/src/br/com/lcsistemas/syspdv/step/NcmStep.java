@@ -34,7 +34,7 @@ public class NcmStep extends StepBase {
             stFb = fb.createStatement();
             rs = stFb.executeQuery(
                 "SELECT DISTINCT PRONCM FROM PRODUTO " +
-                "WHERE CHAR_LENGTH(PRONCM) = 8 AND CAST(PRONCM AS DOUBLE PRECISION) > 0");
+                "WHERE " + tamTexto(ctx, "PRONCM") + " = 8 AND CAST(PRONCM AS DOUBLE PRECISION) > 0");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, " +
