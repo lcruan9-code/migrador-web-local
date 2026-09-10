@@ -107,7 +107,13 @@ const CAMPOS_RECEBER: Campo[] = [
   { key: "vencimento",     label: "Vencimento" },
   { key: "valor",          label: "Valor", req: true },
   { key: "obs",            label: "Observação" },
+  // Os dois abaixo NÃO vão para o LC: servem para saber se o título está em aberto.
+  { key: "situacao",       label: "Situação (Quitada / Atrasada / Aguardando…)" },
+  { key: "pagamento",      label: "Data de pagamento (usada só para saber se quitou)" },
 ];
+
+/** Campos de apoio: ficam fora do JSON enviado ao worker. */
+const CAMPOS_APOIO_RECEBER = ["situacao", "pagamento"];
 
 /* Sinônimos: os curtos (<4) só casam por igualdade EXATA; os >=4 também por "contém".
    Evitamos genéricos demais (ex.: "codigo","obs","preco") que geravam falso-positivo. */
@@ -162,7 +168,116 @@ const SINONIMOS_RECEBER: Record<string, string[]> = {
   vencimento:     ["vencimento", "data vencimento", "venc", "data venc"],
   valor:          ["valor", "valor parcela", "valor titulo", "vlr", "saldo", "valor aberto", "valor em aberto"],
   obs:            ["obs", "observacao", "historico", "descricao"],
+  situacao:       ["situacao", "status", "situacao titulo", "situacao parcela"],
+  pagamento:      ["data pagamento", "data de pagamento", "pagamento", "data baixa", "baixa", "data quitacao"],
 };
+
+/* ── Contas a receber: só o que está em aberto, e datas ajustáveis ──────────
+   Três problemas reais da planilha que motivaram isto (medidos no arquivo do
+   cliente em 10/09/2026, 9.252 linhas):
+
+   1. A planilha mistura tudo: 6.853 Quitada, 2.386 Atrasada, 12 Aguardando
+      pagamento e 1 Cancelada. Sem filtro, TODAS iam para o LC — inclusive as
+      6.853 já pagas, cobrando do cliente o que ele já quitou. O filtro genérico
+      permitia montar essa regra na mão, mas o padrão era levar tudo, e o padrão
+      é o que acontece quando ninguém lembra.
+
+   2. Não existe coluna de emissão, só vencimento e pagamento. O campo `emissao`
+      sempre existiu no mapeamento; o que faltava era como preenchê-lo quando a
+      planilha não traz.
+
+   3. Não havia como deslocar as datas. */
+
+type OpcoesReceber = {
+  /** Só título em aberto. Ligado por padrão: errar para o lado de não cobrar quem já pagou. */
+  somenteAbertas: boolean;
+  /** Emissão calculada a partir do vencimento (para planilha sem coluna de emissão). */
+  emissaoDoVencimento: boolean;
+  /** Dias somados à emissão. Negativo = antes. -30 = "30 dias antes do vencimento". */
+  diasEmissao: number;
+  /** Dias somados ao vencimento. */
+  diasVencimento: number;
+};
+
+const OPCOES_RECEBER_PADRAO: OpcoesReceber = {
+  somenteAbertas: true, emissaoDoVencimento: true, diasEmissao: -30, diasVencimento: 0,
+};
+
+/** Situações que significam "ainda devo". Comparadas por `norm` (sem acento, sem caixa). */
+const SITUACOES_ABERTAS = [
+  "atrasada", "atrasado", "aguardando pagamento", "aguardando", "em aberto", "aberto",
+  "aberta", "pendente", "vencida", "vencido", "a receber", "a vencer", "parcial",
+];
+/** Situações que significam "não devo mais" — inclui cancelada, que também não é dívida. */
+const SITUACOES_FECHADAS = [
+  "quitada", "quitado", "paga", "pago", "liquidada", "liquidado", "recebida", "recebido",
+  "baixada", "baixado", "cancelada", "cancelado", "estornada", "estornado",
+];
+
+/**
+ * O título está em aberto?
+ *
+ * Ordem de decisão, da informação mais explícita para a menos: a coluna de situação manda;
+ * sem ela, data de pagamento preenchida significa quitado; sem as duas, não há como saber e
+ * a linha passa (com aviso na tela) — inventar "quitado" aqui apagaria dívida real.
+ */
+function ehEmAberto(situacao: string, pagamento: string): boolean {
+  const sit = norm(situacao);
+  if (sit) {
+    if (SITUACOES_FECHADAS.some((f) => temTermo(sit, f))) return false;
+    if (SITUACOES_ABERTAS.some((a) => temTermo(sit, a))) return true;
+    return true;   // situação que não reconhecemos: não descarta dívida por palpite
+  }
+  return pagamento.trim() === "";
+}
+
+/**
+ * O termo aparece na situação como palavra inteira?
+ *
+ * <b>Não use `includes` aqui.</b> "Aguardando pagamento" casava com o termo "paga" — porque
+ * "paga" é pedaço de "pagamento" — e os 12 títulos nessa situação iam para o LC como quitados,
+ * ou seja, desapareciam. Foi medido na planilha do cliente: 2.386 em vez dos 2.398 corretos.
+ * Casar palavra inteira resolve, e vale para os dois lados: "a vencer" não pode casar dentro de
+ * "vencida", nem "pago" dentro de "pagamento".
+ */
+function temTermo(situacaoNorm: string, termo: string): boolean {
+  return (" " + situacaoNorm + " ").includes(" " + termo + " ");
+}
+
+/** Data da planilha (dd/MM/yyyy, yyyy-MM-dd ou serial do Excel) → Date, ou null. */
+function paraData(raw: string): Date | null {
+  const v = (raw || "").trim();
+  if (!v) return null;
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/.exec(v);
+  if (m) {
+    let a = Number(m[3]);
+    if (a < 100) a += 2000;
+    return new Date(a, Number(m[2]) - 1, Number(m[1]));
+  }
+  if (/^\d+(\.\d+)?$/.test(v)) {           // serial do Excel: dias desde 1899-12-30
+    const dias = Math.floor(Number(v));
+    if (dias > 20000 && dias < 60000) {
+      const d = new Date(1899, 11, 30);
+      d.setDate(d.getDate() + dias);
+      return d;
+    }
+  }
+  return null;
+}
+
+/** yyyy-MM-dd — o formato que o worker lê sem ambiguidade de dia/mês. */
+function paraISO(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+function somarDias(d: Date, dias: number): Date {
+  const r = new Date(d.getTime());
+  r.setDate(r.getDate() + dias);
+  return r;
+}
 
 const norm = (s: string) =>
   s.toLowerCase().normalize("NFD")
@@ -224,6 +339,7 @@ export default function ExcelImportPage() {
   const [filtroProduto, setFiltroProduto] = useState<Filtro>(EMPTY_FILTRO);
   const [filtroCliente, setFiltroCliente] = useState<Filtro>(EMPTY_FILTRO);
   const [filtroReceber, setFiltroReceber] = useState<Filtro>(EMPTY_FILTRO);
+  const [opcRec, setOpcRec] = useState<OpcoesReceber>(OPCOES_RECEBER_PADRAO);
 
   const [regime, setRegime]       = useState("SIMPLES");
   const [uf, setUf]               = useState("");
@@ -355,6 +471,28 @@ export default function ExcelImportPage() {
         const val = cell(row, dset.mapping[campo.key] ?? "");
         if (val !== "") reg[campo.key] = val;
       }
+
+      if (ent === "receber") {
+        // Só o que o cliente ainda deve
+        if (opcRec.somenteAbertas
+            && !ehEmAberto(reg["situacao"] ?? "", reg["pagamento"] ?? "")) continue;
+
+        // Vencimento deslocado; emissão da planilha quando existe, do vencimento quando não.
+        // O deslocamento de emissão é aplicado UMA vez, nos dois caminhos.
+        const venc = paraData(reg["vencimento"] ?? "");
+        const vencFinal = venc ? somarDias(venc, opcRec.diasVencimento) : null;
+        if (vencFinal) reg["vencimento"] = paraISO(vencFinal);
+
+        const emiPlanilha = paraData(reg["emissao"] ?? "");
+        if (emiPlanilha) {
+          reg["emissao"] = paraISO(somarDias(emiPlanilha, opcRec.diasEmissao));
+        } else if (opcRec.emissaoDoVencimento && vencFinal) {
+          reg["emissao"] = paraISO(somarDias(vencFinal, opcRec.diasEmissao));
+        }
+
+        // Campos de apoio ficam fora do que vai para o worker
+        for (const k of CAMPOS_APOIO_RECEBER) delete reg[k];
+      }
       if (f.ativo && f.calc && f.destino) {                 // resultado do cálculo vira o valor do campo destino
         const rc = calcResultado(f, row);
         if (rc !== "") reg[f.destino] = rc;
@@ -458,6 +596,13 @@ export default function ExcelImportPage() {
   const preview = ds.rows.slice(0, 5);
   const passamCount = filtro.ativo && filtro.regras.length > 0
     ? ds.rows.filter((r) => linhaPassa(filtro, r)).length : ds.rows.length;
+
+  // Quantos títulos entram, com as opções atuais — o operador vê antes de enviar.
+  const colSit = dsReceber.mapping["situacao"] ?? "";
+  const colPag = dsReceber.mapping["pagamento"] ?? "";
+  const semComoSaber = colSit === "" && colPag === "";
+  const abertasCount = dsReceber.rows.filter((r) =>
+    ehEmAberto(cell(r, colSit), cell(r, colPag))).length;
   const statusColor = status === "CONCLUIDO" ? C.green : status === "ERRO" || status === "CANCELADO" ? C.red : C.indigo;
   const abas: [Entidade, string, Dataset][] = [
     ["produto", "Produtos", dsProduto],
@@ -543,6 +688,57 @@ export default function ExcelImportPage() {
                 </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {/* 2a-bis. Contas a receber: o que entra e como ficam as datas */}
+        {aba === "receber" && ds.headers.length > 0 && (
+          <section style={cardStyle}>
+            <div style={{ ...sectionTitle }}>Contas a receber — o que migrar</div>
+
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+              <input type="checkbox" checked={opcRec.somenteAbertas}
+                onChange={(e) => setOpcRec((o) => ({ ...o, somenteAbertas: e.target.checked }))} />
+              Migrar somente os títulos <b>em aberto</b>
+            </label>
+            <p style={{ margin: "6px 0 0", fontSize: 12, color: opcRec.somenteAbertas ? C.green : C.red }}>
+              {opcRec.somenteAbertas
+                ? `${abertasCount} de ${dsReceber.rows.length} título(s) em aberto entram.`
+                : `ATENÇÃO: vão TODOS os ${dsReceber.rows.length} títulos, inclusive os já quitados — ` +
+                  `o cliente seria cobrado de novo pelo que já pagou.`}
+            </p>
+            {opcRec.somenteAbertas && semComoSaber && (
+              <p style={{ margin: "6px 0 0", fontSize: 12, color: C.red }}>
+                Nenhuma coluna de <b>Situação</b> nem de <b>Data de pagamento</b> foi mapeada, então não há
+                como saber o que está quitado — por isso tudo está passando. Mapeie uma das duas no passo
+                anterior.
+              </p>
+            )}
+
+            <div style={{ ...sectionTitle, marginTop: 18, marginBottom: 8 }}>Datas</div>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+              <input type="checkbox" checked={opcRec.emissaoDoVencimento}
+                onChange={(e) => setOpcRec((o) => ({ ...o, emissaoDoVencimento: e.target.checked }))} />
+              Calcular a <b>emissão</b> a partir do vencimento quando a planilha não tiver a coluna
+            </label>
+
+            <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 12 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: C.textDim }}>
+                Deslocar emissão (dias)
+                <input type="number" style={{ ...selectStyle, width: 130 }} value={opcRec.diasEmissao}
+                  onChange={(e) => setOpcRec((o) => ({ ...o, diasEmissao: Number(e.target.value) || 0 }))} />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: C.textDim }}>
+                Deslocar vencimento (dias)
+                <input type="number" style={{ ...selectStyle, width: 130 }} value={opcRec.diasVencimento}
+                  onChange={(e) => setOpcRec((o) => ({ ...o, diasVencimento: Number(e.target.value) || 0 }))} />
+              </label>
+            </div>
+            <p style={{ margin: "8px 0 0", fontSize: 12, color: C.textMute }}>
+              Negativo é antes, positivo é depois: <code>-30</code> joga 30 dias para trás,
+              <code> 30</code> joga 30 dias para frente. O deslocamento da emissão vale tanto para a
+              emissão que vem da planilha quanto para a calculada do vencimento.
+            </p>
           </section>
         )}
 
