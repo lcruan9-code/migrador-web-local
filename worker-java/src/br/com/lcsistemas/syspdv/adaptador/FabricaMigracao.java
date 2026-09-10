@@ -426,6 +426,20 @@ public final class FabricaMigracao {
                 + "acione o setor de migração para mapear a origem.");
         }
 
+        // O SYSPDV existe em Firebird E em SQL Server — a fábrica passou a vender a versão em
+        // SQL Server sem deixar de vender a de Firebird. O RegistroSistemas já escolhe a origem
+        // pelo arquivo enviado, mas os steps abaixo têm SQL em dialeto Firebird
+        // (SUBSTRING ... FROM ... FOR, SELECT FIRST, || para concatenar). Rodá-los contra SQL
+        // Server daria um erro de sintaxe no meio da migração, difícil de ler e fácil de
+        // confundir com problema do banco do cliente. Enquanto os steps da variante não
+        // existirem, recusar é o comportamento honesto.
+        if (ctx != null && ctx.getConfig() != null && ctx.getConfig().isOrigemSqlServer()) {
+            throw new IllegalStateException(
+                "Este backup é da versão do sistema em SQL SERVER, e o mapeamento automático "
+                + "existente é o da versão em Firebird — o SQL dos steps não roda em SQL Server. "
+                + "A migração desta variante ainda não está mapeada: acione o setor de migração.");
+        }
+
         switch (versao) {
             case FB25:
             case FB30:

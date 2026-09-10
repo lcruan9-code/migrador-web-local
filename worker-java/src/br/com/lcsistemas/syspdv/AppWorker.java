@@ -1858,9 +1858,13 @@ public class AppWorker {
         // modoSyspdv=false garante que a engine conecte ao Firebird (não MySQL) como origem.
         c.setModoSyspdv(false);
 
-        // ── Origem: Firebird (default) ou PostgreSQL, conforme o registro ──────
+        // ── Origem: do registro do sistema E do arquivo que chegou ────────────
+        // O arquivo entra na decisão porque um sistema pode existir em mais de um banco: o
+        // SYSPDV ganhou versão em SQL Server sem deixar de vender a de Firebird, e o mesmo
+        // cliente pode estar em qualquer uma. Aqui o caminho já é o do arquivo real (o
+        // descompactador e o restore de .fbk já rodaram), então a extensão é confiável.
         br.com.lcsistemas.syspdv.config.RegistroSistemas.Origem origem =
-            br.com.lcsistemas.syspdv.config.RegistroSistemas.origem(sistema);
+            br.com.lcsistemas.syspdv.config.RegistroSistemas.origem(sistema, fdbPath);
         c.setTipoOrigem(origem.tipo);
         if (c.isOrigemPostgres()) {
             c.setPgBackupPath(fdbPath);          // o "arquivo" recebido é o .backup

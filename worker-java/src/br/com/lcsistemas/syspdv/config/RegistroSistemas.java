@@ -130,6 +130,69 @@ public final class RegistroSistemas {
         return o != null ? o : FIREBIRD_DEFAULT;
     }
 
+    /**
+     * Sistemas que existem em <b>mais de um banco</b>: o arquivo enviado decide.
+     *
+     * <p>O SYSPDV é o caso: a fábrica passou a vender uma versão em SQL Server e <b>não</b>
+     * abandonou o Firebird — as duas convivem no mesmo produto e o mesmo cliente pode estar em
+     * qualquer uma. Amarrar o tipo de origem ao nome do sistema, como era antes, obrigaria a
+     * inventar um "syspdvsql" na tela e a explicar ao operador uma diferença que é do banco, não
+     * do sistema. Quem sabe qual é, é a extensão do arquivo que ele acabou de enviar.
+     *
+     * <p>Mapa: {@code sistema → (família do arquivo → origem)}. Só entra aqui quem tem variante;
+     * o resto continua resolvido por {@link #MAP} e pelo default Firebird.
+     */
+    private static final Map<String, Map<String, Origem>> VARIANTES = new HashMap<>();
+    static {
+        Map<String, Origem> syspdv = new HashMap<>();
+        // Restaurado no container com este nome; o schema do SYSPDV em SQL Server é o dbo.
+        syspdv.put("sqlserver", new Origem("sqlserver", "dbo", "syspdv"));
+        VARIANTES.put("syspdv", syspdv);
+    }
+
+    /**
+     * Origem do job, considerando o arquivo que o operador enviou.
+     *
+     * <p>Para sistema sem variante devolve exatamente o mesmo que {@link #origem(String)} — a
+     * extensão é ignorada de propósito: um sistema que só existe em Firebird enviado num
+     * {@code .bak} é erro do operador, e quem reclama disso é o passo de conexão, com mensagem
+     * melhor do que um chute de tipo aqui.
+     */
+    public static Origem origem(String sistema, String arquivo) {
+        Origem base = origem(sistema);
+        if (sistema == null) return base;
+        Map<String, Origem> variantes = VARIANTES.get(sistema.trim().toLowerCase());
+        if (variantes == null || variantes.isEmpty()) return base;
+
+        String familia = familiaDoArquivo(arquivo);
+        if (familia == null) return base;
+        if (familia.equals(base.tipo)) return base;
+        Origem escolhida = variantes.get(familia);
+        return escolhida != null ? escolhida : base;
+    }
+
+    /**
+     * Família de banco pela extensão do arquivo. {@code null} quando não dá para afirmar —
+     * compactado ({@code .rar}/{@code .zip}) cai aqui, porque o que vale é o arquivo de dentro, e
+     * a decisão acontece depois de descompactar.
+     */
+    public static String familiaDoArquivo(String arquivo) {
+        if (arquivo == null) return null;
+        String n = arquivo.trim().toLowerCase();
+        int barra = Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
+        if (barra >= 0) n = n.substring(barra + 1);
+
+        if (n.endsWith(".fdb") || n.endsWith(".fbk") || n.endsWith(".gdb") || n.endsWith(".gbk"))
+            return "firebird";
+        if (n.endsWith(".bak") || n.endsWith(".trn") || n.endsWith(".mdf"))
+            return "sqlserver";
+        if (n.endsWith(".backup") || n.endsWith(".dump"))
+            return "postgres";
+        if (n.endsWith(".xlsx") || n.endsWith(".xls") || n.endsWith(".csv"))
+            return "excel";
+        return null;
+    }
+
     /** Atalho: true se o sistema usa PostgreSQL como origem. */
     public static boolean isPostgres(String sistema) {
         return "postgres".equals(origem(sistema).tipo);
