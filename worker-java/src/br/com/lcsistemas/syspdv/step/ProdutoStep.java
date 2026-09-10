@@ -65,8 +65,22 @@ public class ProdutoStep extends StepBase {
             LOG.warning("[ProdutoStep] Erro lendo ESTOQUE: " + e.getMessage());
         } finally { close(rsEst); close(stEst); }
 
-        // Mapa PROCOD -> primeiro PROCODAUX (sem zeros a esquerda)
-        Map<String, String> mapaBarras = new HashMap<String, String>();
+        // Mapa PROCOD -> TODOS os PROCODAUX (sem zeros à esquerda, sem repetido)
+        //
+        // Guardar só o primeiro perdia código de barras: no banco medido em 10/09/2026,
+        // 8.797 produtos têm mais de um código (um deles tem 25), e ficar com o primeiro
+        // descartaria 14.269 códigos que o cliente bipava no caixa.
+        //
+        // O .txt resolve isso com LEFT JOIN PRODUTOAUX no INSERT, o que gera uma linha de
+        // produto por código — no banco medido, 99.322 produtos em vez de 85.053. É feio no
+        // catálogo (nome repetido em 8.797 itens) e é de propósito: o destino tem UMA coluna
+        // codigo_barras por linha e nenhuma tabela de barras, então cada código só bipa se
+        // tiver a sua linha. Decisão confirmada pelo Ruan em 10/09/2026.
+        //
+        // A limpeza é a mesma do .txt (TRIM + tirar zeros à esquerda), e a deduplicação existe
+        // porque dois códigos diferentes na origem podem virar o mesmo depois de tirar zeros.
+        Map<String, java.util.List<String>> mapaBarras =
+            new HashMap<String, java.util.List<String>>();
         Statement stAux = null; ResultSet rsAux = null;
         try {
             stAux = fb.createStatement();
@@ -77,10 +91,15 @@ public class ProdutoStep extends StepBase {
                     procod = procod.trim().replaceFirst("^0+", "");
                 }
                 String aux = rsAux.getString(2);
-                if (aux != null && !mapaBarras.containsKey(procod)) {
-                    aux = aux.trim().replaceAll("^0+", "");
-                    mapaBarras.put(procod, aux);
+                if (aux == null) continue;
+                aux = aux.trim().replaceAll("^0+", "");
+                if (aux.isEmpty()) continue;
+                java.util.List<String> lista = mapaBarras.get(procod);
+                if (lista == null) {
+                    lista = new java.util.ArrayList<String>();
+                    mapaBarras.put(procod, lista);
                 }
+                if (!lista.contains(aux)) lista.add(aux);
             }
         } catch (SQLException e) {
             LOG.warning("[ProdutoStep] Erro lendo PRODUTOAUX: " + e.getMessage());
@@ -189,10 +208,14 @@ public class ProdutoStep extends StepBase {
                     }
                 }
 
-                String codigo        = String.valueOf(procod).replaceAll("^0+", "");
-                String barras        = mapaBarras.getOrDefault(procod, "");
-                String codigoBarras = barras.length() <= 14 ? barras : "";
-                String referencia   = barras.length() >  14 ? barras : "";
+                String codigo = String.valueOf(procod).replaceAll("^0+", "");
+
+                // Uma linha por código auxiliar, como o LEFT JOIN do .txt. Produto sem código
+                // auxiliar continua rendendo UMA linha, com barras vazio — é o LEFT (não INNER).
+                java.util.List<String> codigos = mapaBarras.get(procod);
+                if (codigos == null || codigos.isEmpty()) {
+                    codigos = java.util.Collections.singletonList("");
+                }
 
                 if (proestmax > 1000000.0) proestmax = 0.0;
                 if (proprccst > 1000000.0) proprccst = 0.0;
@@ -205,33 +228,44 @@ public class ProdutoStep extends StepBase {
                 String descricaoReduzida = (prodesrdz != null && !prodesrdz.trim().isEmpty())
                                            ? prodesrdz.trim() : prodes.trim();
 
-                try {
-                    pst.setString(1, propesvar);  pst.setString(2, propesvar);
-                    pst.setTimestamp(3, prodatcad != null ? prodatcad : new Timestamp(System.currentTimeMillis()));
-                    pst.setDouble(4, proestmin);  pst.setDouble(5, proestmax);
-                    pst.setString(6, codigo);     pst.setString(7, prodes.trim());
-                    pst.setString(8, descricaoReduzida); pst.setDouble(9, proprcvda);
-                    pst.setDouble(10, proprccst); pst.setDouble(11, prcvda2);
-                    pst.setDouble(12, qtdmin2);   pst.setDouble(13, prcvda3);
-                    pst.setDouble(14, qtdmin3);
-                    pst.setString(15, gencodigo != null ? gencodigo.trim() : "");
-                    pst.setString(16, codigoBarras); pst.setString(17, referencia);
-                    if (idNcm   != null) pst.setInt(18, idNcm);   else pst.setNull(18, Types.INTEGER);
-                    if (idCest  != null) pst.setInt(19, idCest);  else pst.setNull(19, Types.INTEGER);
-                    if (idCateg != null) pst.setInt(20, idCateg); else pst.setNull(20, Types.INTEGER);
-                    if (idSub   != null) pst.setInt(21, idSub);   else pst.setNull(21, Types.INTEGER);
-                    if (idUnid  != null) pst.setInt(22, idUnid);  else pst.setNull(22, Types.INTEGER);
-                    pst.setDouble(23, estoque);   pst.setInt(24, idCfop);
-                    if (idCst   != null) pst.setInt(25, idCst);   else pst.setNull(25, Types.INTEGER);
-                    pst.setDouble(26, aliqIcms);
-                    if (idForn  != null) pst.setInt(27, idForn);  else pst.setNull(27, Types.INTEGER);
-                    pst.executeUpdate();
-                    ins++;
-                } catch (SQLException e) {
-                    LOG.warning("[ProdutoStep] Erro procod=" + procod + ": " + e.getMessage());
-                    err++;
+                for (String barras : codigos) {
+                    // O .txt separa por tamanho: até 14 é código de barras, acima disso é
+                    // referência (a coluna codigo_barras do destino é varchar(15)).
+                    String codigoBarras = barras.length() <= 14 ? barras : "";
+                    String referencia   = barras.length() >  14 ? barras : "";
+                    // "update produto set codigo = '' where codigo_barras = codigo" do .txt:
+                    // repetir o mesmo valor nas duas colunas não ajuda ninguém a achar o item.
+                    String codigoLinha  = codigo.equals(codigoBarras) ? "" : codigo;
+
+                    try {
+                        pst.setString(1, propesvar);  pst.setString(2, propesvar);
+                        pst.setTimestamp(3, prodatcad != null ? prodatcad : new Timestamp(System.currentTimeMillis()));
+                        pst.setDouble(4, proestmin);  pst.setDouble(5, proestmax);
+                        pst.setString(6, codigoLinha); pst.setString(7, prodes.trim());
+                        pst.setString(8, descricaoReduzida); pst.setDouble(9, proprcvda);
+                        pst.setDouble(10, proprccst); pst.setDouble(11, prcvda2);
+                        pst.setDouble(12, qtdmin2);   pst.setDouble(13, prcvda3);
+                        pst.setDouble(14, qtdmin3);
+                        pst.setString(15, gencodigo != null ? gencodigo.trim() : "");
+                        pst.setString(16, codigoBarras); pst.setString(17, referencia);
+                        if (idNcm   != null) pst.setInt(18, idNcm);   else pst.setNull(18, Types.INTEGER);
+                        if (idCest  != null) pst.setInt(19, idCest);  else pst.setNull(19, Types.INTEGER);
+                        if (idCateg != null) pst.setInt(20, idCateg); else pst.setNull(20, Types.INTEGER);
+                        if (idSub   != null) pst.setInt(21, idSub);   else pst.setNull(21, Types.INTEGER);
+                        if (idUnid  != null) pst.setInt(22, idUnid);  else pst.setNull(22, Types.INTEGER);
+                        pst.setDouble(23, estoque);   pst.setInt(24, idCfop);
+                        if (idCst   != null) pst.setInt(25, idCst);   else pst.setNull(25, Types.INTEGER);
+                        pst.setDouble(26, aliqIcms);
+                        if (idForn  != null) pst.setInt(27, idForn);  else pst.setNull(27, Types.INTEGER);
+                        pst.executeUpdate();
+                        ins++;
+                    } catch (SQLException e) {
+                        LOG.warning("[ProdutoStep] Erro procod=" + procod
+                            + (barras.isEmpty() ? "" : " barras=" + barras) + ": " + e.getMessage());
+                        err++;
+                    }
+                    if ((ins + err) % 200 == 0) { try { my.commit(); } catch (SQLException ex) {} }
                 }
-                if ((ins + err) % 200 == 0) { try { my.commit(); } catch (SQLException ex) {} }
             }
             my.commit();
         } catch (SQLException e) {
