@@ -21,6 +21,51 @@ echo    MIGRADOR WEB - RECONECTAR
 echo  ============================================
 echo.
 
+REM --- 0. Esta copia e' a que sabe publicar? ------------------------------------
+REM  Este .bat esta no git, entao existe uma copia dele em TODO checkout do
+REM  repositorio - inclusive no do runner do GitHub Actions, em
+REM  C:\actions-runner-migrador\_work\migrador-web-local\migrador-web-local.
+REM
+REM  Rodar a copia errada nao falha logo, e e' por isso que engana: ela sobe um
+REM  tunel NOVO, mata o que estava no ar, e so' entao morre no `vercel env add`
+REM  com "Your codebase isn't linked to a project on Vercel". O site fica offline
+REM  com um tunel orfao servindo um endereco que a Vercel nunca soube. Foi
+REM  exatamente isso em 11/09/2026.
+REM
+REM  O vinculo com a Vercel mora em portal\.vercel\project.json, que o .gitignore
+REM  deixa de fora - por isso ele so' existe no checkout de verdade. E' o mesmo
+REM  arquivo que o `vercel env add` procura, entao testar por ele nao e' palpite:
+REM  e' a mesma condicao que o CLI vai exigir mais adiante.
+REM
+REM  A checagem vem ANTES do Docker, do worker e do tunel: recusar cedo nao deixa
+REM  rastro para limpar.
+if exist "%~dp0portal\.vercel\project.json" goto checkout_ok
+
+color 0C
+echo  ============================================
+echo    PASTA ERRADA - NADA FOI ALTERADO
+echo  ============================================
+echo.
+echo  Esta copia do repositorio nao esta vinculada ao projeto na Vercel:
+echo.
+echo    %~dp0
+echo.
+echo  Falta o arquivo portal\.vercel\project.json (ignorado pelo git).
+echo  Sem ele este script subiria um tunel novo, derrubaria o que esta no ar e
+echo  depois falharia ao avisar a Vercel - deixando o site offline.
+echo.
+echo  Rode o RECONECTAR.bat da pasta de desenvolvimento. Hoje ela e':
+echo.
+echo    C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\RECONECTAR.bat
+echo.
+echo  (Se a pasta tiver mudado de lugar, o que vale e' a que tem
+echo   portal\.vercel\project.json - nao o caminho impresso acima.)
+echo.
+pause
+exit /b 1
+
+:checkout_ok
+
 REM --- 1. Docker Desktop -------------------------------------------------------
 REM O worker precisa do Docker para os bancos temporarios (MySQL, SQL Server,
 REM Postgres). Sem ele a migracao falha no meio, com erro que nao parece ser isso.

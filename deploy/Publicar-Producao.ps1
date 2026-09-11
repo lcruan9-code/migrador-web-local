@@ -119,10 +119,23 @@ try {
 $LogTunelErr = "$LogTunel.err"
 
 function UrlDoLog {
+    # ARMADILHA MEDIDA EM 2026-09-11: quando o cloudflared NAO consegue criar o tunel,
+    # ele imprime a propria API dele dentro da mensagem de erro:
+    #   failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": ...
+    # O padrao antigo ('https://[a-z0-9-]+\.trycloudflare\.com') casava com esse
+    # 'api.trycloudflare.com'. Resultado no dia: o worker estava de pe, o log dizia
+    # "Tunel no ar: https://api.trycloudflare.com", a Vercel foi publicada apontando
+    # para ali e o site ficou "Servidor offline" — com tudo verde no log. Uma falha
+    # de tunel se disfarcava de sucesso.
+    #
+    # O hostname de quick tunnel e' sempre varias palavras separadas por hifen
+    # (ex.: indicators-doctors-camps-succeed). O 'api' e' o endpoint de controle e
+    # nao tem hifen nenhum. Exigir ao menos um hifen separa os dois casos, e o
+    # (?!api\.) deixa a intencao explicita para quem ler depois.
     $achado = $null
     foreach ($arq in @($LogTunel, $LogTunelErr)) {
         if (-not (Test-Path $arq)) { continue }
-        $m = Select-String -Path $arq -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -AllMatches |
+        $m = Select-String -Path $arq -Pattern 'https://(?!api\.)[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com' -AllMatches |
              Select-Object -Last 1
         if ($m) { $achado = $m.Matches[-1].Value }
     }
