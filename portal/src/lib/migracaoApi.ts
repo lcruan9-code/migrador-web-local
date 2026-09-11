@@ -50,8 +50,27 @@ export const urlPesada = (caminho: string) => `${BASE_WORKER}${caminho}`;
 export const CHUNK_BANCO = 50 * 1024 * 1024;
 /** Tamanho do chunk do fluxo de planilha (igual ao /excel atual). */
 export const CHUNK_PLANILHA = 40 * 1024 * 1024;
-/** Acima disto (ou havendo .LDF) o upload vai fatiado + finalize. */
-export const LIMIAR_CHUNK = 80 * 1024 * 1024;
+/**
+ * Acima disto (ou havendo .LDF) o upload vai fatiado + finalize.
+ *
+ * Era 80 MB e derrubava todo arquivo da faixa intermediária. O túnel da
+ * Cloudflare corta a requisição em 100 s se a origem ainda não respondeu, e o
+ * POST único de `/api/processar` precisa subir o arquivo INTEIRO e o worker
+ * parsear o multipart antes de responder — tudo dentro desses 100 s.
+ *
+ * Medido em 11/09/2026 com o CLIPP.FDB do cliente (70,5 MB), pelo túnel real:
+ *   POST único  /api/processar  → 133,4 s, 554 KB/s  → HTTP 524 (Cloudflare)
+ *   Fatiado     /api/chunk ×2   →  24,1 s, ~3 MB/s   → HTTP 200
+ * O fatiado é mais rápido porque cada parte é só bytes, sem multipart para
+ * parsear, e nenhuma requisição isolada chega perto dos 100 s.
+ *
+ * O teto absoluto seria 554 KB/s × 100 s ≈ 55 MB, sem margem nenhuma. 20 MB dá
+ * ~36 s no POST único e continua seguro se a conexão cair pela metade.
+ *
+ * Ao mexer aqui, mexer também em `app/classico/page.tsx` (mesma decisão, cópia
+ * própria) — senão uma página passa a fatiar e a outra não.
+ */
+export const LIMIAR_CHUNK = 20 * 1024 * 1024;
 
 /* ─── UUID (com fallback p/ navegador sem crypto.randomUUID) ───────────────── */
 export function safeUuid(): string {

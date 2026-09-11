@@ -999,7 +999,12 @@ export default function Home() {
 
     const CHUNK_SIZE = 50 * 1024 * 1024;
     // Com .LDF (SQL Server) usamos sempre o fluxo chunk+finalize (suporta o auxiliar).
-    const useChunks  = file.size > 80 * 1024 * 1024 || !!fileLdf;
+    // O limiar era 80 MB: o POST único de /api/processar tem de subir o arquivo
+    // inteiro E o worker parsear o multipart dentro dos 100 s que a Cloudflare dá
+    // à origem. Medido em 11/09/2026 com o CLIPP.FDB (70,5 MB): POST único levou
+    // 133,4 s e voltou HTTP 524; fatiado em 2 partes levou 24,1 s e voltou 200.
+    // Mesma decisão de lib/migracaoApi.ts (LIMIAR_CHUNK) — mudar nos dois.
+    const useChunks  = file.size > 20 * 1024 * 1024 || !!fileLdf;
 
     // extras de payload
     const extras = {
