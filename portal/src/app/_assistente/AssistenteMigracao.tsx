@@ -34,6 +34,8 @@ import {
   type ResultadoExtracao,
 } from "@/lib/migracaoApi";
 
+import SeletorCidade from "./SeletorCidade";
+
 /**
  * Traduz a inspeção do unificador para o log, no mesmo formato "[Etapa] frase"
  * das outras migrações. O JSON inteiro tem centenas de linhas e enterra o que o
@@ -905,17 +907,8 @@ export default function AssistenteMigracao() {
                   </div>
                   <div className="field">
                     <label htmlFor="cidade">Cidade <span className="req">*</span></label>
-                    {cidades.length > 0 ? (
-                      <select id="cidade" className="control" value={cidade} disabled={!uf}
-                        onChange={(e) => setCidade(e.target.value)}>
-                        <option value="">{uf ? "Selecione…" : "Escolha a UF primeiro"}</option>
-                        {cidades.map((c) => <option key={c.id} value={c.nome}>{c.nome}</option>)}
-                      </select>
-                    ) : (
-                      <input id="cidade" className="control" value={cidade} disabled={!uf}
-                        placeholder={uf ? "Digite a cidade" : "Escolha a UF primeiro"}
-                        onChange={(e) => setCidade(e.target.value)} />
-                    )}
+                    <SeletorCidade cidades={cidades} valor={cidade} onChange={setCidade}
+                      disabled={!uf} uf={uf} />
                     {uf && cidades.length === 0 && (
                       <div className="hint">Lista de cidades indisponível (servidor offline) — digite o nome da cidade.</div>
                     )}

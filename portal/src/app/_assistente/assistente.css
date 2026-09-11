@@ -348,3 +348,34 @@
 .lcw .uni-drop-mini     { margin-top: 10px; padding: 14px; }
 .lcw .uni-drop-mini b   { color: var(--lc-purple); font-size: 14px; }
 .lcw .uni-drop-mini p   { margin: 4px 0 0; font-size: 12px; color: var(--faint); }
+
+/* ─── Seletor de cidade (busca por digitação) ───────────────────────────────
+   O <select> nativo listava as 853 cidades de MG sem busca util: so' prefixo,
+   uma tecla por vez, sem tolerar acento. Ver SeletorCidade.tsx. */
+.lcw .cid-box { position: relative; }
+.lcw .cid-box .control { padding-right: 36px; }
+.lcw .cid-seta {
+  position: absolute; right: 13px; top: 50%; transform: translateY(-50%);
+  color: var(--muted); font-size: 11px; pointer-events: none;
+}
+.lcw .cid-pop {
+  position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; right: 0;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow);
+  max-height: 300px; overflow-y: auto; padding: 6px;
+}
+.lcw .cid-item {
+  width: 100%; display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--text); font: inherit; font-size: 13.5px;
+  text-align: left; cursor: pointer;
+}
+.lcw .cid-item.marcado { background: var(--lc-purple-100); }
+.lcw .cid-item.atual { border-color: var(--lc-purple); font-weight: 600; }
+.lcw .cid-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcw .cid-check { color: var(--lc-purple); flex: 0 0 auto; }
+.lcw .cid-vazio { padding: 12px 10px; font-size: 13px; color: var(--muted); }
+.lcw .cid-mais {
+  padding: 8px 10px; margin-top: 4px; border-top: 1px solid var(--border);
+  font-size: 11.5px; color: var(--faint);
+}
