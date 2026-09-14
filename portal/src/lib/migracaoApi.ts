@@ -170,7 +170,52 @@ export type OpcoesBanco = DadosEmpresa & {
   tabelas: string[];
   gruposSelecionados: string[];
   gerarLcWeb: boolean;
+  /**
+   * Local de estoque de origem, para sistemas que guardam saldo por depósito.
+   *
+   * Hoje só o GESTORES/BRAJAN usa: `est_estoque` tem uma linha de `saldo_atual`
+   * por (produto, local), e `est_local_estoque` dá o nome de cada local. Sem
+   * escolher, não dá para saber se o estoque do LC é o da loja, o do depósito,
+   * ou a soma — e o script do setor resolvia isso com um `cod_local = 2` fixo,
+   * que é o depósito DAQUELE cliente. Em outro cliente o 2 é outra coisa.
+   *
+   * `null`/ausente = campo não se aplica ao sistema. {@link LOCAL_ESTOQUE_TODOS}
+   * = somar todos os locais. Qualquer outro número = aquele `cod_local`.
+   */
+  localEstoque?: number | null;
 };
+
+/** Sentinela de "somar todos os locais" no campo {@link OpcoesBanco.localEstoque}. */
+export const LOCAL_ESTOQUE_TODOS = -1;
+
+/** Um local de armazenagem da origem, como o worker devolve. */
+export type LocalEstoque = { cod: number; desc: string };
+
+/**
+ * Sistemas cujo estoque é por local, e que por isso exigem a escolha.
+ *
+ * Set, e não `if (sistema === "gestores")` espalhado pela tela: quando o
+ * segundo sistema precisar disto, entra aqui e em mais lugar nenhum.
+ */
+export const SISTEMAS_COM_LOCAL_ESTOQUE = new Set<string>(["gestores"]);
+
+/**
+ * Locais de armazenagem de um job já enviado.
+ *
+ * Só pode ser chamada depois que o arquivo chegou ao worker — a lista vive
+ * dentro do backup. Lança em qualquer falha; quem chama mostra o motivo e
+ * oferece a saída manual, porque um sistema sem lista não pode ficar sem
+ * caminho.
+ */
+export async function buscarLocaisEstoque(jobUuid: string): Promise<LocalEstoque[]> {
+  const r = await fetch(urlPesada(`/api/gestores/locais/${jobUuid}`), {
+    signal: AbortSignal.timeout(120000),   // restaura 1 tabela; não é instantâneo
+  });
+  if (!r.ok) throw new Error(`O servidor respondeu ${r.status} ao listar os locais.`);
+  const d = await r.json();
+  if (!Array.isArray(d?.locais)) throw new Error(d?.erro || "Resposta sem a lista de locais.");
+  return d.locais as LocalEstoque[];
+}
 
 /**
  * Corpo do POST /api/finalize/{uuid} no fluxo de banco.
@@ -187,6 +232,8 @@ export function montarCorpoFinalize(o: OpcoesBanco, filename: string): Record<st
     gruposSelecionados: o.gruposSelecionados,
     tabelas: o.tabelas,
     gerarLcWeb: o.gerarLcWeb,
+    // Só viaja quando o sistema usa local de estoque; os outros nem veem o campo.
+    ...(o.localEstoque != null ? { localEstoque: o.localEstoque } : {}),
   };
 }
 
@@ -205,6 +252,10 @@ export function montarFormData(o: OpcoesBanco, arquivo: File): FormData {
   if (o.tabelas.length > 0) fd.append("tabelas", o.tabelas.join(","));
   if (o.gruposSelecionados.length > 0) fd.append("gruposSelecionados", o.gruposSelecionados.join(","));
   fd.append("gerarLcWeb", o.gerarLcWeb ? "true" : "false");
+  // Mesmo campo do finalize. Na pratica o gestores sempre cai no fatiado (backup
+  // grande), mas os dois caminhos tem de carregar o mesmo contrato — divergir aqui
+  // e' como o campo some sem ninguem notar.
+  if (o.localEstoque != null) fd.append("localEstoque", String(o.localEstoque));
   return fd;
 }
 
