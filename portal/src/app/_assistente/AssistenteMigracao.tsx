@@ -494,7 +494,7 @@ export default function AssistenteMigracao() {
     setJobId(null); setDownloadUrl(null); setProgresso(0);
     setUploadPct(0); setUploadInfo("Acordando o servidor…");
     setLogs(["[Portal] Acordando o servidor..."]);
-    setLcWebNoJob(!isExcel && gerarLcWeb);
+    setLcWebNoJob(gerarLcWeb);   // vale para planilha tambem desde 14/09/2026
     irPara(ETAPA_FINAL);
 
 
@@ -511,7 +511,7 @@ export default function AssistenteMigracao() {
           throw new Error("Contas a receber: mapeie o Código OU o Nome do cliente (chave de ligação).");
         }
         novoJob = await enviarPlanilhas({
-          empresa: { sistema: "excel", uf, cidade, regime, cnpjDestino: cnpjDigitos },
+          empresa: { sistema: "excel", uf, cidade, regime, cnpjDestino: cnpjDigitos, gerarLcWeb },
           produtos, clientes, receber,
           onLog: (m) => setLogs((l) => [...l, m]),
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
@@ -1136,13 +1136,33 @@ export default function AssistenteMigracao() {
                     <div className="map-note">
                       🔗 As colunas foram <b>mapeadas automaticamente</b> — ajuste o que precisar. Campos com <span style={{ color: "var(--red)" }}>*</span> são obrigatórios.
                     </div>
-                    {/* No fluxo de planilha não existe o pacote LC WEB, então o CNPJ
-                        fica aqui (é o unico ponto onde ele se aplica). */}
-                    <div className="field" style={{ maxWidth: 340, marginBottom: 18 }}>
-                      <label htmlFor="cnpj">CNPJ da empresa de destino</label>
-                      <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
-                        placeholder="00.000.000/0000-00" inputMode="numeric" />
-                      <div className="hint">Opcional — se vazio, mantém o CNPJ padrão da base.</div>
+                    {/* Mesmo bloco do fluxo de banco. O pacote LC WEB não depende da
+                        origem: o XML é escrito a partir do H2 de destino, que a esta
+                        altura já tem os dados da planilha migrados. O /api/finalize é
+                        o mesmo handler nos dois fluxos e já lia `gerarLcWeb` — só o
+                        portal é que não mandava. */}
+                    <div className={`switch-row ${gerarLcWeb ? "aberto" : ""}`} style={{ marginBottom: 18 }}>
+                      <div className="switch-head">
+                        <button type="button" className={`switch ${gerarLcWeb ? "on" : ""}`}
+                          aria-pressed={gerarLcWeb} onClick={alternarLcWeb} />
+                        <div>
+                          <b>Gerar também o pacote LC WEB (.rar)</b>
+                          <span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span>
+                        </div>
+                      </div>
+                      {gerarLcWeb && (
+                        <div className="switch-extra">
+                          <div className="field" style={{ maxWidth: 340 }}>
+                            <label htmlFor="cnpj">CNPJ da empresa de destino</label>
+                            <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
+                              placeholder="00.000.000/0000-00" inputMode="numeric" autoFocus />
+                            <div className="hint">
+                              Vai no <code>exportacaoTabelas.xml</code> (tag <code>cnpj</code> da Empresa).
+                              Se vazio, mantém o CNPJ padrão da base.
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                     <div className="map-tabs">
                       {planilhasCarregadas.map((k) => (
@@ -1224,11 +1244,11 @@ export default function AssistenteMigracao() {
                       </b></div>}
                   <div className="rev-item"><small>Estado / Cidade</small><b>{uf || "—"} · {cidade || "—"}</b></div>
                   <div className="rev-item"><small>Regime</small><b>{regime === "SIMPLES" ? "Simples Nacional" : "Regime Normal"}</b></div>
-                  {(isExcel || gerarLcWeb) && (
+                  {gerarLcWeb && (
                     <div className="rev-item"><small>CNPJ destino</small><b>{cnpj || "padrão da base"}</b></div>
                   )}
                   {!isExcel && <div className="rev-item"><small>Tabelas</small><b>{tabelasEfetivas.length} selecionada(s)</b></div>}
-                  {!isExcel && <div className="rev-item"><small>Saída LC WEB (.rar)</small><b>{gerarLcWeb ? "Sim" : "Não"}</b></div>}
+                  <div className="rev-item"><small>Saída LC WEB (.rar)</small><b>{gerarLcWeb ? "Sim" : "Não"}</b></div>
                 </div>
                 {erro && <div className="erro">{erro}</div>}
               </section>

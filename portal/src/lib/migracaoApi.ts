@@ -155,6 +155,15 @@ export type DadosEmpresa = {
   cidade: string;
   regime: string;         // "SIMPLES" | "NORMAL"
   cnpjDestino?: string;   // somente dígitos
+  /**
+   * Gera também o pacote LC WEB (.rar com o exportacaoTabelas.xml).
+   *
+   * Opcional aqui porque `OpcoesBanco` (fluxo de banco) já o declara obrigatório;
+   * no fluxo de planilha ele é o mesmo campo, lido pelo mesmo `/api/finalize`.
+   * O worker não distingue origem para isto: o XML é escrito a partir do H2 de
+   * destino, que já está preenchido quando a geração roda.
+   */
+  gerarLcWeb?: boolean;
 };
 
 export type OpcoesBanco = DadosEmpresa & {
@@ -344,6 +353,8 @@ export async function enviarPlanilhas({
       regime: empresa.regime,
       filename: "planilha.json",
       cnpjDestino: empresa.cnpjDestino ?? "",
+      // Mesmo campo que o fluxo de banco manda; o /api/finalize é o mesmo handler.
+      gerarLcWeb: empresa.gerarLcWeb ?? false,
     }),
     signal,
   });
