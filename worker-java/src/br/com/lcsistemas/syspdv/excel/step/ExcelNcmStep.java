@@ -44,7 +44,7 @@ public class ExcelNcmStep extends StepBase {
                 "VALUES (?, '', '', 0, 0, 0, 0, NULL, NULL, '', '', 1)");
             Set<String> vistos = new HashSet<>();
             for (Map<String, String> r : regs) {
-                String ncm = ExcelValores.digits(ExcelValores.campo(r, "ncm"));
+                String ncm = ExcelValores.ncm(ExcelValores.campo(r, "ncm"));
                 if (ncm.length() != 8) continue;
                 if (!vistos.add(ncm)) continue;
                 pst.setString(1, ncm);

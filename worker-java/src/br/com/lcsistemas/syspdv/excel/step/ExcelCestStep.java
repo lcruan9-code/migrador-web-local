@@ -40,7 +40,7 @@ public class ExcelCestStep extends StepBase {
                 "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
             Set<String> vistos = new HashSet<>();
             for (Map<String, String> r : regs) {
-                String cest = ExcelValores.digits(ExcelValores.campo(r, "cest"));
+                String cest = ExcelValores.cest(ExcelValores.campo(r, "cest"));
                 if (cest.length() != 7) continue;
                 if (!vistos.add(cest)) continue;
                 pst.setString(1, cest);

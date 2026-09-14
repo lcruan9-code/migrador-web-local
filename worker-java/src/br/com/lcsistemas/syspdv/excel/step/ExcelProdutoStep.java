@@ -95,8 +95,8 @@ public class ExcelProdutoStep extends StepBase {
                 Double precoVenda2 = precoVenda2Raw.isEmpty() ? null : clamp(ExcelValores.parseNumero(precoVenda2Raw));
                 double estoque    = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque")));
 
-                String codNcm  = ExcelValores.digits(ExcelValores.campo(r, "ncm"));
-                String codCest = ExcelValores.digits(ExcelValores.campo(r, "cest"));
+                String codNcm  = ExcelValores.ncm(ExcelValores.campo(r, "ncm"));
+                String codCest = ExcelValores.cest(ExcelValores.campo(r, "cest"));
                 String sitCst  = ExcelValores.campo(r, "cst");
                 String pisCst  = ExcelValores.campo(r, "pis");
                 double pisAliq = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "pis_aliquota")));
