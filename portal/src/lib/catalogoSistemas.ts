@@ -48,6 +48,9 @@ export const SISTEMAS: Sistema[] = [
   { value: "resulth",  grupo: "firebird",  label: "Result Business",        arquivo: ".FB / .FDB",     sigla: "RB" },
   { value: "interage", grupo: "firebird",  label: "Interage",               arquivo: ".FDB / .FBK",    sigla: "IT" },
   { value: "cplus",    grupo: "firebird",  label: "C-Plus",                 arquivo: ".FDB / .FBK",    sigla: "CP" },
+  // Migra produto + estoque. Cliente, fornecedor e financeiro ficam bloqueados —
+  // ver SISTEMA_GRUPOS_INDISPONIVEIS abaixo e o motivo lá.
+  { value: "mercadinho", grupo: "firebird", label: "Mercadinho",            arquivo: ".FDB / .FBK",    sigla: "ME" },
   // ── PostgreSQL ──
   { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },
@@ -213,6 +216,12 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // ainda não tem o step. Retirar daqui quando o step existir.
   linkpro: ["receber", "pagar"],
   digisat: ["receber", "pagar"],
+  // Mercadinho (promovido em 14/09/2026): o script do setor — que é a fonte de verdade —
+  // só INSERE categoria, unidade, produto e grupo de tributação. Para ncm, cest,
+  // fabricante e cliente ele faz apenas delete/alter, sem INSERT nenhum, e fornecedor
+  // não aparece. Confere com o banco do cliente: PESSOA tinha 1 registro, CRECEBER e
+  // CPAGAR zero. Migra produto + estoque; o resto fica bloqueado até alguém mapear.
+  mercadinho: ["fornecedores", "cliente", "receber", "pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────

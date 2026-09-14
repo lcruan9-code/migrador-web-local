@@ -1081,6 +1081,23 @@ export default function AssistenteMigracao() {
 
                 {!isExcel && (
                   <>
+                    {/* Aviso do que este sistema NAO migra.
+                        Antes isso existia so' como `title` no chip desabilitado: o
+                        operador via a opcao apagada sem saber por que, e em toque o
+                        tooltip nem aparece. Grupo que nao migra e' informacao de
+                        entrega — tem de estar na tela, nao no hover. */}
+                    {indisponiveis.length > 0 && (
+                      <div className="map-note" style={{ borderColor: "var(--amber)", background: "#fffaf0" }}>
+                        ⚠️ <b>{sistemaSel?.label ?? sistema}</b> migra apenas{" "}
+                        <b>{SECOES_TABELAS.flatMap((s) => s.grupos)
+                              .filter((g) => !indisponiveis.includes(g))
+                              .map((g) => GRUPOS_TABELAS[g]?.label ?? g)
+                              .join(", ")}</b>.{" "}
+                        {indisponiveis.map((g) => GRUPOS_TABELAS[g]?.label ?? g).join(", ")}{" "}
+                        {indisponiveis.length > 1 ? "não são migrados" : "não é migrado"} automaticamente
+                        e {indisponiveis.length > 1 ? "ficam bloqueados" : "fica bloqueado"} abaixo.
+                      </div>
+                    )}
                     {SECOES_TABELAS.map((sec) => (
                       <div className="tbl-group" key={sec.titulo}>
                         <h4>{sec.titulo}</h4>
@@ -1093,7 +1110,11 @@ export default function AssistenteMigracao() {
                               <button key={gid} type="button"
                                 className={`chip ${on ? "sel" : ""} ${bloqueado ? "disabled" : ""}`}
                                 onClick={() => alternarGrupo(gid)} disabled={bloqueado}
-                                title={bloqueado ? "A origem deste sistema não possui estes dados" : def.hint}>
+                                // Neutro de proposito: para uns sistemas a origem nao tem o
+                                // dado (SIEF, Supermarket), para outros e' o mapeamento que
+                                // ainda nao cobre (Mercadinho). Afirmar a causa errada manda
+                                // o operador procurar problema no lugar errado.
+                                title={bloqueado ? "Este sistema não migra este grupo automaticamente" : def.hint}>
                                 <span className="box">{on ? "✓" : ""}</span>
                                 {def.label}
                                 {def.requires.length > 0 && <small>· requer {def.requires.join(", ")}</small>}

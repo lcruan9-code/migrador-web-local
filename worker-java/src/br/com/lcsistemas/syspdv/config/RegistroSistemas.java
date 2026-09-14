@@ -119,6 +119,11 @@ public final class RegistroSistemas {
         // ── Sistemas Firebird ──────────────────────────────────────────────────
         // syspdv, gdoor, clipp, sgbr, hotline, gfil, resulth, sief, athenas, acmil, galago →
         // default (não precisam de entrada).
+        // MERCADINHO: Firebird 2.5 (.FDB). Entrada explícita só para deixar o tipo registrado —
+        // o comportamento é idêntico ao default. Só PRODUTO (+ categoria de GRUPO e unidade de
+        // PRODUTO.UNIDADE); o script não insere cliente/fornecedor/receber/pagar/ncm/cest/
+        // fabricante. Isolado em br.com.lcsistemas.syspdv.mercadinho.
+        MAP.put("mercadinho", new Origem("firebird", "", ""));
     }
 
     private RegistroSistemas() {}

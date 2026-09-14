@@ -383,6 +383,19 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("mercadinho".equalsIgnoreCase(sistema)) {
+            // MERCADINHO Firebird 2.5 — PRODUTO (+ categoria de GRUPO e unidade de
+            // PRODUTO.UNIDADE) e mais nada: o script so faz delete/alter em ncm, cest,
+            // fabricante, cliente, fornecedor, receber e pagar, entao essas tabelas terminam
+            // em zero de proposito. CST/CFOP ramifica pelo REGIME (tabela B = SIMPLES/CSOSN,
+            // tabela A = NORMAL/CSTICMS) e a tributacao sai do GrupoTributacaoStep com a UF da
+            // configuracao do job. Isolado em br.com.lcsistemas.syspdv.mercadinho, mapeado pelo
+            // "1 - SCRIPT.txt".
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.mercadinho.MigracaoMercadinho(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("interage".equalsIgnoreCase(sistema)) {
             // INTERAGE Firebird — TABPRO (+ TABGRU/TABFAB/NCM/CEST/UNIDADE por clasfiscal/cest/
             // unidade+qtdemb) / TABFOR / TABCLI + RECEBER (TITULOR em aberto/parcial) + PAGAR
