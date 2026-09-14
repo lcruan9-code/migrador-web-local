@@ -95,6 +95,7 @@ public class AppWorker {
         server.createContext("/api/chunk",     new ChunkHandler());
         server.createContext("/api/chunk-aux", new ChunkAuxHandler());
         server.createContext("/api/finalize",  new FinalizeHandler());
+        server.createContext("/api/gestores/locais", new GestoresLocaisHandler());
         server.createContext("/api/fila",         new FilaHandler());
         server.createContext("/api/metrics",      new MetricsHandler());
         server.createContext("/api/admin/config",    new AdminConfigHandler());
@@ -1949,6 +1950,7 @@ public class AppWorker {
         c.setClienteUf(uf);
         c.setRegimeTributario(regime);
         c.setGerarLcWeb(data.gerarLcWeb);
+        c.setLocalEstoque(data.localEstoque);
 
         // Resolve id_estado pelo UF
         int idEstado = ReferenceData.getEstadoId(uf);
@@ -2173,6 +2175,75 @@ public class AppWorker {
     //  POST /api/finalize/{jobId}  — reassembla chunks e inicia migração
     // =========================================================================
 
+    // =========================================================================
+    //  GET /api/gestores/locais/{jobId}  — locais de estoque, antes de migrar
+    //
+    //  Roda ENTRE o upload e o finalize: o arquivo ja' esta' no servidor, o job
+    //  ainda nao comecou. Monta o backup a partir dos chunks e le' so' a tabela
+    //  de locais (pg_restore -t), que custa segundos — restaurar os 645 MB do
+    //  cliente para desenhar uma combo seria pagar a migracao inteira duas vezes.
+    // =========================================================================
+
+    static class GestoresLocaisHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { ex.sendResponseHeaders(204, -1); return; }
+
+            String jobId = lastSegment(ex.getRequestURI().getPath());
+            Path chunkDir = CHUNK_DIRS.get(jobId);
+            if (chunkDir == null) { respond(ex, 404, err("Sessão de upload não encontrada: " + jobId)); return; }
+
+            try {
+                java.io.File backup = montarDosChunks(chunkDir, "backup.backup").toFile();
+                java.util.List<br.com.lcsistemas.syspdv.gestores.LocaisEstoque.Local> locais =
+                    br.com.lcsistemas.syspdv.gestores.LocaisEstoque.ler(
+                        backup, m -> System.out.println("[Locais] " + m));
+
+                ObjectNode r = JSON.createObjectNode();
+                ArrayNode arr = r.putArray("locais");
+                for (br.com.lcsistemas.syspdv.gestores.LocaisEstoque.Local l : locais) {
+                    ObjectNode o = arr.addObject();
+                    o.put("cod", l.cod);
+                    o.put("desc", l.desc);
+                }
+                respond(ex, 200, JSON.writeValueAsString(r));
+            } catch (Exception e) {
+                // Mensagem legivel: ela vai DIRETO para a tela do operador, que decide
+                // entre tentar de novo e a saida manual. "Confira o log" nao serve aqui.
+                respond(ex, 500, err(e.getMessage() == null ? e.toString() : e.getMessage()));
+            }
+        }
+    }
+
+    /**
+     * Junta os chunks num arquivo unico dentro do diretorio do job.
+     *
+     * Reaproveita quando ja' existe: a inspecao dos locais monta antes do finalize,
+     * e remontar 72 MB duas vezes por job seria I/O a toa.
+     */
+    static Path montarDosChunks(Path chunkDir, String filename) throws IOException {
+        String safeName = filename.replaceAll("[^\\w.\\-]", "_");
+        if (safeName.isEmpty()) safeName = "upload.fdb";
+        Path destino = chunkDir.resolve(safeName);
+        if (Files.exists(destino) && Files.size(destino) > 0) return destino;
+
+        java.io.File[] chunkFiles = chunkDir.toFile().listFiles(f -> f.getName().startsWith("chunk_"));
+        if (chunkFiles == null || chunkFiles.length == 0) {
+            throw new IOException("Nenhuma parte do arquivo foi recebida.");
+        }
+        java.util.Arrays.sort(chunkFiles, (a, b) -> a.getName().compareTo(b.getName()));
+        try (OutputStream out = new FileOutputStream(destino.toFile())) {
+            for (java.io.File chunk : chunkFiles) {
+                try (InputStream in = new FileInputStream(chunk)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                }
+            }
+        }
+        return destino;
+    }
+
     static class FinalizeHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange ex) throws IOException {
@@ -2232,6 +2303,8 @@ public class AppWorker {
                         || body.get("gerarLcWeb").asText("").equalsIgnoreCase("true")
                         || body.get("gerarLcWeb").asText("").equals("1")
                         || body.get("gerarLcWeb").asText("").equalsIgnoreCase("on"));
+                data.localEstoque = body.has("localEstoque") && !body.get("localEstoque").isNull()
+                        ? Integer.valueOf(body.get("localEstoque").asInt()) : null;
                 data.pgVersao     = body.has("pgVersao")     ? body.get("pgVersao").asText()     : "";
                 // tabelas pode chegar como JSON array ["PRODUTO","NCM",...] ou CSV string "PRODUTO,NCM,..."
                 // Jackson retorna "" para .asText() em ArrayNode, por isso tratamos os dois casos
@@ -2313,6 +2386,7 @@ public class AppWorker {
         String tabelas;       // tabelas selecionadas, separadas por vírgula (opcional — vazio = todas)
         String pgVersao;      // override da versão Postgres (vazio = auto-detecta do header)
         boolean gerarLcWeb = false; // checkbox do portal — gera exportacaoTabelas.xml (LC WEB)
+        Integer localEstoque = null; // combo do portal; null = nao se aplica, -1 = somar todos
     }
 
     /**
@@ -2363,6 +2437,10 @@ public class AppWorker {
                         case "regime":       result.regime       = value; break;
                         case "cnpjDestino":  result.cnpjDestino  = value; break;
                         case "tabelas":      result.tabelas      = value; break;
+                        case "localEstoque":
+                            try { result.localEstoque = Integer.valueOf(value.trim()); }
+                            catch (NumberFormatException ignored) { result.localEstoque = null; }
+                            break;
                         // checkbox do portal — aceita "true"/"1"/"on"
                         case "gerarLcWeb":   result.gerarLcWeb   = "true".equalsIgnoreCase(value)
                                                                     || "1".equals(value)

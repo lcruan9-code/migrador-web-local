@@ -192,6 +192,11 @@ export default function AssistenteMigracao() {
   const [erroLocais, setErroLocais] = useState("");
   const [buscandoLocais, setBuscandoLocais] = useState(false);
   const [modoManualLocal, setModoManualLocal] = useState(false);
+  /** Ligado enquanto o upload terminou e o job aguarda a escolha do local. */
+  const [aguardandoLocal, setAguardandoLocal] = useState(false);
+  /** Resolve quando o operador confirma — e' o que destrava o finalize. */
+  const escolhaLocalRef = useRef<((cod: number) => void) | null>(null);
+  const uuidPendenteRef = useRef<string>("");
 
   /* ── Planilhas (fluxo Excel) ── */
   const [planilhas, setPlanilhas] = useState<Record<AbaExcel, Planilha | null>>({
@@ -334,13 +339,7 @@ export default function AssistenteMigracao() {
     if (i === 1) return !!uf && !!cidade.trim();
     if (i === 2) return isUnificar ? (!!arqMatriz && arqFiliais.length > 0)
                  : isExcel ? planilhasCarregadas.length > 0 : !!arquivo;
-    if (i === 3) {
-      if (isExcel) return planilhasCarregadas.length > 0;
-      // Sistema com estoque por local nao passa daqui sem escolher: sem isso o
-      // estoque sai do deposito errado — ou zerado — e ninguem percebe.
-      if (exigeLocalEstoque && localEstoque == null) return false;
-      return grupos.size > 0;
-    }
+    if (i === 3) return isExcel ? planilhasCarregadas.length > 0 : grupos.size > 0;
     return true;
   };
 
@@ -483,6 +482,40 @@ export default function AssistenteMigracao() {
   const exigeLocalEstoque = SISTEMAS_COM_LOCAL_ESTOQUE.has(sistema) && grupos.has("estoque");
 
   /**
+   * Gancho entre o upload e o finalize (ver EnvioBanco.antesDeFinalizar).
+   *
+   * Com o arquivo ja' no worker, le' os locais e PARA, esperando o operador
+   * escolher. O job so' comeca depois — por isso o upload pode continuar no fim
+   * do assistente sem que a escolha vire adivinhacao.
+   */
+  const antesDeFinalizar = async (uuid: string) => {
+    if (!exigeLocalEstoque) return {};
+    uuidPendenteRef.current = uuid;
+    setUploadInfo("Lendo os locais de estoque…");
+    await carregarLocais(uuid);
+    setAguardandoLocal(true);
+    // Corre contra o abort: sem isto, cancelar ou clicar em "Nova migração"
+    // enquanto a tela espera deixaria esta promessa pendurada para sempre, e o
+    // envio suspenso junto com ela.
+    const sinal = abortRef.current?.signal;
+    const cod = await new Promise<number>((resolve, reject) => {
+      escolhaLocalRef.current = resolve;
+      sinal?.addEventListener("abort", () => reject(
+        Object.assign(new Error("AbortError"), { name: "AbortError" })), { once: true });
+    }).finally(() => {
+      setAguardandoLocal(false);
+      escolhaLocalRef.current = null;
+    });
+    return { localEstoque: cod };
+  };
+
+  /** Confirma a escolha e destrava o finalize. */
+  const confirmarLocal = () => {
+    if (localEstoque == null) return;
+    escolhaLocalRef.current?.(localEstoque);
+  };
+
+  /**
    * Lê os locais do backup já enviado.
    *
    * Só funciona com um job no worker — a lista vive dentro do arquivo. Enquanto
@@ -490,16 +523,10 @@ export default function AssistenteMigracao() {
    * segue pela saída manual; quando o envio antecipado existir, a lista aparece
    * sozinha sem mexer nesta função.
    */
-  const carregarLocais = async () => {
-    if (!jobId) {
-      setLocais(null);
-      setErroLocais("A lista de locais vem de dentro do backup, e o arquivo ainda não foi enviado.");
-      setModoManualLocal(true);
-      return;
-    }
+  const carregarLocais = async (uuid: string) => {
     setBuscandoLocais(true); setErroLocais("");
     try {
-      const lista = await buscarLocaisEstoque(jobId);
+      const lista = await buscarLocaisEstoque(uuid);
       setLocais(lista);
       setModoManualLocal(lista.length === 0);
       if (lista.length === 0) setErroLocais("O backup não trouxe nenhum local de estoque.");
@@ -629,9 +656,9 @@ export default function AssistenteMigracao() {
           opcoes: {
             sistema, uf, cidade, regime, cnpjDestino: cnpjDigitos,
             tabelas: tabelasEfetivas, gruposSelecionados: gruposEfetivos, gerarLcWeb,
-            localEstoque: exigeLocalEstoque ? localEstoque : null,
           },
           arquivo, arquivoLdf,
+          antesDeFinalizar: exigeLocalEstoque ? antesDeFinalizar : undefined,
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
           onLog: (m) => setLogs((l) => [...l, m]),
           signal: controller.signal,
@@ -714,6 +741,7 @@ export default function AssistenteMigracao() {
     setDownloadUrl(null); setUploadPct(0); setUploadInfo(""); setErro(null);
     setEnviando(false);
     setLocais(null); setLocalEstoque(null); setErroLocais(""); setModoManualLocal(false);
+    setAguardandoLocal(false); escolhaLocalRef.current = null;
     setEtapa(0); setMaxEtapa(0);
     setJobUni(null); setInspecaoUni(null); setAlocacao([]); setFaseUni("inspecao");
   };
@@ -1182,60 +1210,6 @@ export default function AssistenteMigracao() {
                     ))}
                     <div className="hint">Serão enviadas {tabelasEfetivas.length} tabela(s): {tabelasEfetivas.join(", ") || "—"}</div>
 
-                    {/* ── Local de estoque ──
-                        A origem guarda um saldo por (produto, local). Sem escolher, o
-                        estoque sai do depósito errado — ou zerado — e ninguém percebe,
-                        porque um número plausível não parece defeito. Por isso trava
-                        o Continuar em vez de assumir um padrão. */}
-                    {exigeLocalEstoque && (
-                      <div className="tbl-group" style={{ marginTop: 18 }}>
-                        <h4>Local de estoque <span className="req">*</span></h4>
-
-                        {locais && locais.length > 0 && !modoManualLocal ? (
-                          <div className="field" style={{ maxWidth: 420 }}>
-                            <select className="control" value={localEstoque ?? ""}
-                              onChange={(e) => setLocalEstoque(e.target.value === "" ? null : Number(e.target.value))}>
-                              <option value="">Selecione…</option>
-                              {locais.map((l) => (
-                                <option key={l.cod} value={l.cod}>{l.cod} — {l.desc}</option>
-                              ))}
-                              <option value={LOCAL_ESTOQUE_TODOS}>✦ Somar todos os locais</option>
-                            </select>
-                            <div className="hint">De qual depósito vem o saldo gravado no LC.</div>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="map-note" style={{ borderColor: "var(--amber)", background: "#fffaf0" }}>
-                              ⚠️ {erroLocais || "Ainda não li os locais de estoque deste backup."}
-                            </div>
-                            <div style={{ display: "flex", gap: 10, alignItems: "center", margin: "10px 0" }}>
-                              <button type="button" className="btn btn-ghost" onClick={carregarLocais} disabled={buscandoLocais}>
-                                {buscandoLocais ? "Lendo…" : "↻ Tentar de novo"}
-                              </button>
-                            </div>
-                            {modoManualLocal && (
-                              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
-                                <div className="field" style={{ maxWidth: 200 }}>
-                                  <label htmlFor="codlocal">Código do local</label>
-                                  <input id="codlocal" className="control" inputMode="numeric"
-                                    value={localEstoque != null && localEstoque !== LOCAL_ESTOQUE_TODOS ? String(localEstoque) : ""}
-                                    onChange={(e) => {
-                                      const d = e.target.value.replace(/\D/g, "");
-                                      setLocalEstoque(d === "" ? null : Number(d));
-                                    }} />
-                                </div>
-                                <button type="button"
-                                  className={`btn ${localEstoque === LOCAL_ESTOQUE_TODOS ? "btn-primary" : "btn-ghost"}`}
-                                  onClick={() => setLocalEstoque(LOCAL_ESTOQUE_TODOS)}>
-                                  ✦ Somar todos os locais
-                                </button>
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-
                     <div className={`switch-row ${gerarLcWeb ? "aberto" : ""}`}>
                       <div className="switch-head">
                         <button type="button" className={`switch ${gerarLcWeb ? "on" : ""}`}
@@ -1416,6 +1390,66 @@ export default function AssistenteMigracao() {
                     </div>
                     <div className="bar"><i style={{ width: `${pctExibido}%` }} /></div>
                   </>
+                )}
+
+                {aguardandoLocal && (
+                  <div className="done-card" style={{ borderColor: "var(--amber)" }}>
+                    <div className="done-ic" style={{ background: "var(--amber)" }}>?</div>
+                    <h2 style={{ margin: "0 0 6px" }}>De qual local vem o estoque?</h2>
+                    <p style={{ color: "var(--muted)", margin: "0 0 14px" }}>
+                      O arquivo já está no servidor. Esta origem guarda um saldo por local —
+                      escolha de onde vem o estoque gravado no LC. <b>A migração começa depois
+                      da sua escolha.</b>
+                    </p>
+
+                    {locais && locais.length > 0 && !modoManualLocal ? (
+                      <div className="field" style={{ maxWidth: 420, margin: "0 auto", textAlign: "left" }}>
+                        <select className="control" value={localEstoque ?? ""}
+                          onChange={(e) => setLocalEstoque(e.target.value === "" ? null : Number(e.target.value))}>
+                          <option value="">Selecione…</option>
+                          {locais.map((l) => (
+                            <option key={l.cod} value={l.cod}>{l.cod} — {l.desc}</option>
+                          ))}
+                          <option value={LOCAL_ESTOQUE_TODOS}>✦ Somar todos os locais</option>
+                        </select>
+                      </div>
+                    ) : (
+                      <div style={{ maxWidth: 480, margin: "0 auto", textAlign: "left" }}>
+                        <div className="map-note" style={{ borderColor: "var(--amber)", background: "#fffaf0" }}>
+                          ⚠️ {erroLocais || "Não consegui ler os locais deste backup."}
+                        </div>
+                        <button type="button" className="btn btn-ghost" style={{ margin: "10px 0" }}
+                          onClick={() => carregarLocais(uuidPendenteRef.current)} disabled={buscandoLocais}>
+                          {buscandoLocais ? "Lendo…" : "↻ Tentar de novo"}
+                        </button>
+                        {modoManualLocal && (
+                          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
+                            <div className="field" style={{ maxWidth: 190 }}>
+                              <label htmlFor="codlocal">Código do local</label>
+                              <input id="codlocal" className="control" inputMode="numeric"
+                                value={localEstoque != null && localEstoque !== LOCAL_ESTOQUE_TODOS ? String(localEstoque) : ""}
+                                onChange={(e) => {
+                                  const d = e.target.value.replace(/\D/g, "");
+                                  setLocalEstoque(d === "" ? null : Number(d));
+                                }} />
+                            </div>
+                            <button type="button"
+                              className={`btn ${localEstoque === LOCAL_ESTOQUE_TODOS ? "btn-primary" : "btn-ghost"}`}
+                              onClick={() => setLocalEstoque(LOCAL_ESTOQUE_TODOS)}>
+                              ✦ Somar todos os locais
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="dl-row">
+                      <button type="button" className="btn btn-primary btn-lg"
+                        onClick={confirmarLocal} disabled={localEstoque == null}>
+                        Continuar a migração →
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 {STATUS_FINAIS.includes(status) && (

@@ -22,6 +22,31 @@ public class GestoresProdutoStep extends StepBase {
 
     @Override public String getNome() { return "ProdutoStep"; }
 
+    /** Somar todos os locais — mesmo sentinela do portal (LOCAL_ESTOQUE_TODOS). */
+    private static final int LOCAL_TODOS = -1;
+
+    /**
+     * Fragmento WHERE do saldo, conforme o local escolhido no portal.
+     *
+     * Interpolado, nao parametrizado, porque a consulta e' montada uma vez e o
+     * valor e' um int do proprio worker — nunca texto do operador. Ainda assim
+     * passa por Integer, entao nao ha como virar SQL.
+     *
+     * Sem escolha (null) soma todos: e' o unico padrao que nao zera estoque por
+     * engano. O portal trava o Continuar antes disso, mas um job disparado por
+     * fora (API, teste) nao pode cair num local inventado.
+     */
+    private String filtroLocal(MigracaoContext ctx) {
+        Integer local = ctx.getConfig().getLocalEstoque();
+        if (local == null || local == LOCAL_TODOS) {
+            LOG.info("[GestoresProdutoStep] Estoque: somando TODOS os locais.");
+            return "";
+        }
+        LOG.info("[GestoresProdutoStep] Estoque: apenas o local cod_local=" + local + ".");
+        return " WHERE id_local IN (SELECT id_local FROM est_local_estoque WHERE cod_local = "
+             + local.intValue() + ") ";
+    }
+
     @Override
     public void execute(MigracaoContext ctx) throws MigracaoException {
         Connection pg = ctx.getOrigemConn();
@@ -51,8 +76,17 @@ public class GestoresProdutoStep extends StepBase {
                 "FROM est_produto p " +
                 "LEFT JOIN (SELECT DISTINCT ON (id_produto) id_produto, preco_venda, preco_custo, preco_compra " +
                 "           FROM est_produto_preco ORDER BY id_produto) pp ON pp.id_produto = p.id_produto " +
-                "LEFT JOIN (SELECT DISTINCT ON (id_produto) id_produto, saldo " +
-                "           FROM est_estoque_saldo_mensal ORDER BY id_produto, data DESC) es ON es.id_produto = p.id_produto " +
+                // Estoque por LOCAL (revisao do script do setor, 14/09/2026). Antes vinha
+                // de est_estoque_saldo_mensal (ultimo saldo do mes), que e' historico, nao
+                // saldo atual. Agora sai de est_estoque.saldo_atual, que tem uma linha por
+                // (produto, local) — e por isso precisa saber DE QUAL local.
+                //
+                // SUM + GROUP BY serve os dois casos com um caminho so': com local
+                // escolhido soma uma linha, somando todos soma todas. Dois caminhos
+                // separados divergiriam na primeira manutencao.
+                "LEFT JOIN (SELECT id_produto, SUM(saldo_atual) AS saldo " +
+                "             FROM est_estoque " + filtroLocal(ctx) +
+                "            GROUP BY id_produto) es ON es.id_produto = p.id_produto " +
                 "WHERE length(desc_produto) >= 1");
 
             pst = prepararInsert(my, 

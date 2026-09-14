@@ -119,6 +119,7 @@ public class MigracaoConfig {
 
     // ── Saída LC WEB (opcional, additive) ──
     private boolean gerarLcWeb   = false;
+    private Integer localEstoque = null;  // ver getLocalEstoque()
     private String  xmlOutputPath = "";
     private String  rarOutputPath = "";
 
@@ -256,6 +257,18 @@ public class MigracaoConfig {
 
     public boolean isGerarLcWeb()             { return gerarLcWeb; }
     public void    setGerarLcWeb(boolean v)   { this.gerarLcWeb = v; }
+
+    /**
+     * Local de estoque escolhido no portal, para origens que guardam saldo por
+     * deposito. {@code null} = nao se aplica ao sistema; {@code -1} = somar todos.
+     *
+     * Hoje so' o GESTORES usa: est_estoque tem uma linha de saldo_atual por
+     * (produto, local). O script do setor fixava "cod_local = 2", que e' o
+     * deposito DAQUELE cliente — em outro o 2 e' outra coisa, ou nem existe, e o
+     * estoque vinha zerado sem ninguem notar.
+     */
+    public Integer getLocalEstoque()            { return localEstoque; }
+    public void    setLocalEstoque(Integer v)   { this.localEstoque = v; }
     public String  getXmlOutputPath()         { return xmlOutputPath; }
     public void    setXmlOutputPath(String v) { this.xmlOutputPath = v; }
     public String  getRarOutputPath()         { return rarOutputPath; }

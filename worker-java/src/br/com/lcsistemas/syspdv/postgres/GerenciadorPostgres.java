@@ -66,6 +66,19 @@ public class GerenciadorPostgres {
 
     public String getContainerName() { return containerName; }
 
+    /**
+     * Restaura SO' estas tabelas, em vez do backup inteiro.
+     *
+     * Existe para a inspecao: para listar os locais de estoque do GESTORES basta
+     * uma tabela de algumas dezenas de linhas, e restaurar 645 MB para le-la seria
+     * pagar o custo da migracao inteira so' para montar uma combo. Vazio = restaura
+     * tudo, que e' o comportamento de sempre.
+     */
+    public void setSomenteTabelas(List<String> tabelas) {
+        this.somenteTabelas = (tabelas == null) ? new ArrayList<String>() : tabelas;
+    }
+    private List<String> somenteTabelas = new ArrayList<String>();
+
     // =========================================================================
     //  API pública
     // =========================================================================
@@ -200,6 +213,7 @@ public class GerenciadorPostgres {
         restore.add("-U"); restore.add(config.getPgUsuario());
         restore.add("-d"); restore.add(config.getPgDatabase());
         if (!schema.isEmpty()) { restore.add("-n"); restore.add(schema); }
+        for (String t : somenteTabelas) { restore.add("-t"); restore.add(t); }
         restore.add("--no-owner");
         restore.add("--no-privileges");
         restore.add("-j"); restore.add("2");          // tentativa de restore paralelo (custom seekable)
@@ -219,6 +233,7 @@ public class GerenciadorPostgres {
             seq.add("-U"); seq.add(config.getPgUsuario());
             seq.add("-d"); seq.add(config.getPgDatabase());
             if (!schema.isEmpty()) { seq.add("-n"); seq.add(schema); }
+            for (String t : somenteTabelas) { seq.add("-t"); seq.add(t); }
             seq.add("--no-owner");
             seq.add("--no-privileges");
             seq.add("/tmp/dump.backup");

@@ -37,8 +37,11 @@ public class GestoresReceberStep extends StepBase {
         try {
             st = pg.createStatement();
             rs = st.executeQuery(
+                // situacao = 1 entrou com a revisao do script do setor (14/09/2026):
+                // sem ele vinham tambem os titulos cancelados/baixados, que nao sao
+                // divida — o saldo aberto batia, a lista nao.
                 "SELECT id_pessoa, documento, data_emissao, data_vencimento, valor_original, valor_pago " +
-                "FROM crb_documento WHERE valor_pago < valor_original");
+                "FROM crb_documento WHERE valor_pago < valor_original AND situacao = 1");
 
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +

@@ -266,6 +266,19 @@ export type EnvioBanco = {
   opcoes: OpcoesBanco;
   arquivo: File;
   arquivoLdf?: File | null;
+  /**
+   * Gancho entre o upload e o finalize, com o arquivo JA' no worker.
+   *
+   * Devolve opcoes que so' podem ser decididas depois de ver o conteudo do
+   * backup — hoje o local de estoque do GESTORES, cuja lista vive dentro do
+   * arquivo. O upload continua no fim do assistente; o que muda e' que o job
+   * so' comeca depois que o operador escolheu.
+   *
+   * Quando presente FORCA o caminho fatiado: e' o unico que separa upload de
+   * finalize. No POST unico os dois sao a mesma requisicao, e nao haveria
+   * momento para perguntar nada.
+   */
+  antesDeFinalizar?: (jobUuid: string) => Promise<Partial<OpcoesBanco>>;
   onProgresso: ProgressoUpload;
   onLog: (msg: string) => void;
   signal?: AbortSignal;
@@ -273,10 +286,10 @@ export type EnvioBanco = {
 
 /** Envia o backup e inicia o job. Retorna o jobId devolvido pelo back. */
 export async function enviarMigracaoBanco({
-  opcoes, arquivo, arquivoLdf, onProgresso, onLog, signal,
+  opcoes, arquivo, arquivoLdf, onProgresso, onLog, signal, antesDeFinalizar,
 }: EnvioBanco): Promise<string> {
   const mb = (n: number) => (n / 1048576).toFixed(0);
-  const usarChunks = arquivo.size > LIMIAR_CHUNK || !!arquivoLdf;
+  const usarChunks = arquivo.size > LIMIAR_CHUNK || !!arquivoLdf || !!antesDeFinalizar;
   let resposta: Record<string, unknown>;
 
   if (usarChunks) {
@@ -321,13 +334,16 @@ export async function enviarMigracaoBanco({
       if (!r.ok) throw new Error(`Chunk ${i + 1} falhou: HTTP ${r.status}`);
     }
 
-    // 3) Finalize → inicia o job.
+    // 3) Pergunta o que so' da' para saber com o arquivo la' (ex.: local de estoque).
+    const extras = antesDeFinalizar ? await antesDeFinalizar(jobUuid) : {};
+
+    // 4) Finalize → inicia o job.
     onProgresso({ pct: 100, texto: "Montando o arquivo no servidor…" });
     onLog("[Portal] Finalizando e iniciando migração...");
     const fin = await fetch(`/api/finalize/${jobUuid}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(montarCorpoFinalize(opcoes, arquivo.name)),
+      body: JSON.stringify(montarCorpoFinalize({ ...opcoes, ...extras }, arquivo.name)),
       signal,
     });
     resposta = await fin.json();
