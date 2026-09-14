@@ -192,27 +192,56 @@ public class AppWorker {
      * responder erro 500 e a migração falha por um motivo que não parece ser disco.
      */
     static void limparTemporariosAntigos() {
-        try {
-            java.io.File base = resolverWorkDir().toFile();
-            java.io.File[] pastas = base.listFiles(f -> f.isDirectory()
-                    && (f.getName().startsWith("chunks-") || f.getName().startsWith("mig-")));
-            if (pastas == null) return;
+        long liberadoMb = 0;
+        int apagadas = 0;
+        // Duas bases, de proposito: chunks-/mig- ficam no workdir, mas o H2 do modo SQL
+        // grava em "/tmp/h2-<uuid>" (MigracaoEngine), que no Windows cai em C:\tmp — fora
+        // do workdir. Varrer so' uma das duas foi o que deixou o disco encher.
+        for (java.io.File base : basesTemporarias()) {
+            try {
+                java.io.File[] pastas = base.listFiles(f -> f.isDirectory() && ehPastaDeJob(f.getName()));
+                if (pastas == null) continue;
 
-            long limite = System.currentTimeMillis() - VALIDADE_TEMP_MS;
-            long liberadoMb = 0;
-            int apagadas = 0;
-            for (java.io.File pasta : pastas) {
-                if (pasta.lastModified() >= limite) continue;   // ainda pode estar em uso
-                long mb = tamanhoMb(pasta);
-                if (apagarRecursivo(pasta)) { apagadas++; liberadoMb += mb; }
+                long limite = System.currentTimeMillis() - VALIDADE_TEMP_MS;
+                for (java.io.File pasta : pastas) {
+                    if (pasta.lastModified() >= limite) continue;   // ainda pode estar em uso
+                    long mb = tamanhoMb(pasta);
+                    if (apagarRecursivo(pasta)) { apagadas++; liberadoMb += mb; }
+                }
+            } catch (Exception e) {
+                System.out.println("[AppWorker] Faxina ignorada em " + base + ": " + e.getMessage());
             }
-            if (apagadas > 0) {
-                System.out.println("[AppWorker] Faxina: " + apagadas + " pasta(s) de job antiga(s) removida(s), "
-                        + liberadoMb + " MB liberados.");
-            }
-        } catch (Exception e) {
-            System.out.println("[AppWorker] Faxina de temporarios ignorada: " + e.getMessage());
         }
+        if (apagadas > 0) {
+            System.out.println("[AppWorker] Faxina: " + apagadas + " pasta(s) de job antiga(s) removida(s), "
+                    + liberadoMb + " MB liberados.");
+        }
+    }
+
+    /**
+     * Pastas de trabalho que a faxina pode apagar.
+     *
+     * <p>{@code h2-} entrou em 14/09/2026. O engine apaga o diretorio do H2 no finally,
+     * mas job que morre feio (worker reiniciado, processo morto) nunca chega la' e deixa
+     * o banco inteiro no disco — media de 4 a 5 GB por job grande. Em 14/09 havia 14 GB
+     * de sobras de jobs de 09 e 10/09, com 3,5 GB livres em C:, e a migracao do cliente
+     * falhou com "MVStoreException: This store is closed": o H2 ficou sem disco no meio
+     * e se autofechou. A falha se realimenta — cada job que morre deixa mais lixo e
+     * aumenta a chance do proximo morrer.
+     */
+    private static boolean ehPastaDeJob(String nome) {
+        return nome.startsWith("chunks-") || nome.startsWith("mig-") || nome.startsWith("h2-");
+    }
+
+    /** Workdir (chunks-/mig-) + a raiz onde o H2 do modo SQL grava ("/tmp"), sem repetir. */
+    private static java.util.List<java.io.File> basesTemporarias() {
+        java.util.LinkedHashMap<String, java.io.File> bases = new java.util.LinkedHashMap<>();
+        for (java.io.File b : new java.io.File[]{ resolverWorkDir().toFile(), new java.io.File("/tmp") }) {
+            try {
+                if (b != null && b.isDirectory()) bases.put(b.getCanonicalPath(), b);
+            } catch (Exception ignored) { }
+        }
+        return new java.util.ArrayList<>(bases.values());
     }
 
     private static long tamanhoMb(java.io.File f) {
