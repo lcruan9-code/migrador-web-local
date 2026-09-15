@@ -101,6 +101,7 @@ public class AppWorker {
         server.createContext("/api/admin/config",    new AdminConfigHandler());
         server.createContext("/api/admin/jobs",      new AdminJobsHandler());
         server.createContext("/api/admin/historico", new AdminHistoricoHandler());
+        server.createContext("/api/admin/entregas",  new AdminEntregasHandler());
         server.createContext("/api/admin/tokens",    new AdminTokensHandler());
         server.createContext("/api/relatorio/resumo",    new RelatorioResumoHandler());
         server.createContext("/api/relatorio/migracoes", new RelatorioMigracoesHandler());
@@ -2183,6 +2184,55 @@ public class AppWorker {
     //  de locais (pg_restore -t), que custa segundos — restaurar os 645 MB do
     //  cliente para desenhar uma combo seria pagar a migracao inteira duas vezes.
     // =========================================================================
+
+    // =========================================================================
+    //  /api/admin/entregas  — quais migracoes foram ENTREGUES de fato
+    //
+    //  GET  devolve a lista marcada + as agregacoes do relatorio.
+    //  POST {arquivo, entregue, sistema, quando} marca ou desmarca.
+    //
+    //  O registro NAO vive dentro do .log: a retencao apaga os logs, e a marca
+    //  sumiria junto com o controle que ela existe para dar. Ver Entregas.java.
+    // =========================================================================
+
+    static class AdminEntregasHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange ex) throws IOException {
+            addCors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) { ex.sendResponseHeaders(204, -1); return; }
+            if (!adminOk(ex)) { respond(ex, 401, err("Senha do painel incorreta.")); return; }
+
+            try {
+                if ("POST".equalsIgnoreCase(ex.getRequestMethod())) {
+                    com.fasterxml.jackson.databind.JsonNode b = JSON.readTree(ex.getRequestBody());
+                    br.com.lcsistemas.syspdv.relatorio.Entregas.marcar(
+                        b.path("arquivo").asText(""),
+                        b.path("entregue").asBoolean(false),
+                        b.path("sistema").asText(""),
+                        b.path("quando").asLong(0L));
+                }
+
+                ObjectNode r = JSON.createObjectNode();
+                ArrayNode arr = r.putArray("entregues");
+                for (String a : br.com.lcsistemas.syspdv.relatorio.Entregas.arquivosEntregues()) arr.add(a);
+
+                ObjectNode mes = r.putObject("porMes");
+                for (java.util.Map.Entry<String, Integer> e
+                         : br.com.lcsistemas.syspdv.relatorio.Entregas.porMes().entrySet()) {
+                    mes.put(e.getKey(), e.getValue().intValue());
+                }
+                ObjectNode sis = r.putObject("porSistema");
+                for (java.util.Map.Entry<String, Integer> e
+                         : br.com.lcsistemas.syspdv.relatorio.Entregas.porSistema().entrySet()) {
+                    sis.put(e.getKey(), e.getValue().intValue());
+                }
+                r.put("total", br.com.lcsistemas.syspdv.relatorio.Entregas.arquivosEntregues().size());
+                respond(ex, 200, JSON.writeValueAsString(r));
+            } catch (Exception e) {
+                respond(ex, 500, err(e.getMessage() == null ? e.toString() : e.getMessage()));
+            }
+        }
+    }
 
     static class GestoresLocaisHandler implements HttpHandler {
         @Override

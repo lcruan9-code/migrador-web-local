@@ -263,3 +263,29 @@
   overflow-x: auto; white-space: pre; width: 100%; box-sizing: border-box;
 }
 .lcw pre.resposta { max-height: 340px; overflow: auto; }
+
+/* ─── Marca de entregue no histórico ───────────────────────────────────────
+   A caixa fica FORA do botão que abre o log (senão marcar abriria o log junto),
+   por isso o .hist-item vira relative e ela se posiciona sobre a linha. */
+.lcw .hist-item { position: relative; }
+.lcw .hist-entregue {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  z-index: 2; display: flex; align-items: center; gap: 5px;
+  font-size: 11px; color: var(--muted); cursor: pointer; user-select: none;
+  background: var(--surface); padding: 3px 7px; border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.lcw .hist-entregue:hover { border-color: var(--lc-purple); color: var(--lc-purple); }
+.lcw .hist-entregue input { cursor: pointer; margin: 0; }
+.lcw .hist-item.aberto .hist-entregue { top: 22px; transform: none; }
+/* Deixa espaço para a etiqueta não cobrir o nome do arquivo. */
+.lcw .hist-topo { padding-right: 120px; }
+.lcw .hist-contador { color: var(--green); font-weight: 600; }
+
+/* ─── Bloco de entregues (aba Relatórios) ─── */
+.lcw .entregues-vazio { padding: 14px; font-size: 13px; color: var(--muted); }
+.lcw .entregues-barra { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12.5px; }
+.lcw .entregues-barra .rotulo { min-width: 92px; color: var(--muted); }
+.lcw .entregues-barra .trilho { flex: 1; height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.lcw .entregues-barra .preenche { height: 100%; background: var(--green); }
+.lcw .entregues-barra .num { min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }

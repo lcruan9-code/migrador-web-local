@@ -15,12 +15,18 @@ export default function Historico({ senha }: { senha: string }) {
   const [conteudo, setConteudo] = useState<Record<string, string>>({});
   const [carregandoArq, setCarregandoArq] = useState("");
   const [busca, setBusca] = useState("");
+  /* Marcados como entregues ao cliente. Vem do worker, nao do .log: a retencao
+     apaga os logs e a marca sumiria junto com o controle. Ver Entregas.java. */
+  const [entregues, setEntregues] = useState<Set<string>>(new Set());
+  const [salvando, setSalvando] = useState("");
 
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
       const r = await fetch("/api/admin/historico", { headers: { "X-Admin-Senha": senha } });
       if (r.ok) { const d = await r.json(); setItens(d.itens ?? []); setConteudo({}); }
+      const e = await fetch("/api/admin/entregas", { headers: { "X-Admin-Senha": senha } });
+      if (e.ok) { const d = await e.json(); setEntregues(new Set<string>(d.entregues ?? [])); }
     } finally { setCarregando(false); }
   }, [senha]);
 
@@ -58,6 +64,35 @@ export default function Historico({ senha }: { senha: string }) {
     } catch { /* clipboard bloqueado fora de https */ }
   };
 
+  /** Marca ou desmarca uma entrega. Otimista: a tela responde na hora e volta se falhar. */
+  const alternarEntrega = async (it: HistItem, entregue: boolean) => {
+    setSalvando(it.arquivo);
+    setEntregues((p) => {
+      const n = new Set(p);
+      if (entregue) n.add(it.arquivo); else n.delete(it.arquivo);
+      return n;
+    });
+    try {
+      const r = await fetch("/api/admin/entregas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Senha": senha },
+        body: JSON.stringify({
+          arquivo: it.arquivo, entregue,
+          // sistema e data viajam junto: o registro precisa sobreviver ao log,
+          // senao a entrega some do relatorio quando a retencao limpar.
+          sistema: it.sistema, quando: it.quando,
+        }),
+      });
+      if (!r.ok) throw new Error();
+    } catch {
+      setEntregues((p) => {
+        const n = new Set(p);
+        if (entregue) n.delete(it.arquivo); else n.add(it.arquivo);
+        return n;
+      });
+    } finally { setSalvando(""); }
+  };
+
   const filtro = busca.trim().toLowerCase();
   const visiveis = filtro
     ? itens.filter((i) => `${i.sistema} ${i.status} ${i.arquivo}`.toLowerCase().includes(filtro))
@@ -66,7 +101,10 @@ export default function Historico({ senha }: { senha: string }) {
   return (
     <div className="card bloco hist">
       <div className="bloco-head">
-        <h3>Logs de migração ({visiveis.length}{filtro ? ` de ${itens.length}` : ""})</h3>
+        <h3>
+          Logs de migração ({visiveis.length}{filtro ? ` de ${itens.length}` : ""})
+          {entregues.size > 0 && <span className="hist-contador"> · {entregues.size} entregue(s)</span>}
+        </h3>
         <div className="hist-acoes">
           <input placeholder="Filtrar por sistema, situação ou arquivo…" value={busca}
             onChange={(e) => setBusca(e.target.value)} />
@@ -85,6 +123,15 @@ export default function Historico({ senha }: { senha: string }) {
           const exp = aberto === it.arquivo;
           return (
             <div key={it.arquivo} className={`hist-item ${exp ? "aberto" : ""}`}>
+              {/* Fora do <button> do topo de proposito: dentro, clicar na caixa
+                  abriria o log junto. */}
+              <label className="hist-entregue" title="Marcar como entregue ao cliente"
+                onClick={(e) => e.stopPropagation()}>
+                <input type="checkbox" checked={entregues.has(it.arquivo)}
+                  disabled={salvando === it.arquivo}
+                  onChange={(e) => alternarEntrega(it, e.target.checked)} />
+                <span>entregue</span>
+              </label>
               <button className="hist-topo" onClick={() => alternar(it.arquivo)}>
                 <span className="seta">{exp ? "▾" : "▸"}</span>
                 <span className="tag-sis">{it.sistema || "?"}</span>

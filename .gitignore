@@ -27,3 +27,6 @@ nbproject/private/
 /worker-java/bin/
 
 # gabaritos: gerados a partir do arquivo de migracoes (tools/gerar_gabaritos.py)
+
+# Estado de runtime: quais migracoes foram entregues (worker grava; nao versiona)
+worker-java/entregues.json

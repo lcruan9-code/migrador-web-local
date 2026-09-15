@@ -16,6 +16,13 @@ const COR_ERRO = "var(--red)";
 
 type Filtros = { dias: string; sistema: string; status: string; de: string; ate: string };
 
+/** Agregacoes das migracoes marcadas como ENTREGUES (worker: Entregas.java). */
+type Entregas = {
+  total: number;
+  porMes: Record<string, number>;
+  porSistema: Record<string, number>;
+};
+
 const FILTRO_INICIAL: Filtros = { dias: "30", sistema: "", status: "", de: "", ate: "" };
 
 const PERIODOS: { id: string; label: string }[] = [
@@ -49,6 +56,7 @@ function Kpi({ rotulo, valor, sub, tom }: { rotulo: string; valor: string; sub?:
 export default function Relatorios({ senha }: { senha: string }) {
   const [f, setF] = useState<Filtros>(FILTRO_INICIAL);
   const [resumo, setResumo] = useState<Resumo | null>(null);
+  const [entregas, setEntregas] = useState<Entregas | null>(null);
   const [lista, setLista] = useState<ListaMigracoes | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
@@ -61,13 +69,18 @@ export default function Relatorios({ senha }: { senha: string }) {
     const cab = { "X-Admin-Senha": senha };
     const q = montarQuery(filtros);
     try {
-      const [r1, r2] = await Promise.all([
+      const [r1, r2, r3] = await Promise.all([
         fetch(`/api/relatorio/resumo?${q}`, { headers: cab }),
         fetch(`/api/relatorio/migracoes?${montarQuery(filtros, { limite: "300" })}`, { headers: cab }),
+        // Entregues NAO passam pelo filtro de periodo: o registro sobrevive ao log
+        // apagado, e filtrar por data de migracao aqui esconderia justamente as
+        // entregas antigas, que sao as que o operador mais precisa conferir.
+        fetch("/api/admin/entregas", { headers: cab }),
       ]);
       if (!r1.ok) { setErro(r1.status === 401 ? "Sessão expirada — entre novamente." : "Não foi possível carregar os indicadores."); return; }
       setResumo(await r1.json());
       if (r2.ok) setLista(await r2.json());
+      if (r3.ok) setEntregas(await r3.json());
     } catch {
       setErro("Worker indisponível — verifique se o servidor de migração está no ar.");
     } finally {
@@ -189,6 +202,54 @@ export default function Relatorios({ senha }: { senha: string }) {
               ],
             }))}
           />
+        </div>
+
+        {/* ─── Entregues de fato ───
+            Separa entrega real de teste. A fonte e' a marcacao do operador no
+            Historico, guardada fora dos .log — a retencao apaga os logs, e uma
+            marca dentro deles levaria o controle junto. Por isso este bloco NAO
+            respeita o filtro de periodo: entrega antiga continua contando mesmo
+            depois que o log dela sumiu. */}
+        <div className="card bloco">
+          <div className="bloco-head">
+            <h3>Migrações entregues</h3>
+            <span className="legenda">{entregas?.total ?? 0} no total · marcadas no Histórico</span>
+          </div>
+          {!entregas || entregas.total === 0 ? (
+            <div className="entregues-vazio">
+              Nenhuma migração marcada como entregue ainda. Marque na aba <b>Histórico</b> —
+              serve para separar o que foi entregue ao cliente do que foi teste.
+            </div>
+          ) : (
+            <>
+              <div style={{ marginBottom: 14 }}>
+                <div className="bloco-head" style={{ marginBottom: 6 }}><h3>Por mês</h3></div>
+                {Object.entries(entregas.porMes).map(([mes, n]) => {
+                  const maior = Math.max(...Object.values(entregas.porMes), 1);
+                  return (
+                    <div key={mes} className="entregues-barra">
+                      <span className="rotulo">{mes}</span>
+                      <span className="trilho"><span className="preenche" style={{ width: `${(n / maior) * 100}%` }} /></span>
+                      <span className="num">{n}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div>
+                <div className="bloco-head" style={{ marginBottom: 6 }}><h3>Por sistema</h3></div>
+                {Object.entries(entregas.porSistema).map(([sis, n]) => {
+                  const maior = Math.max(...Object.values(entregas.porSistema), 1);
+                  return (
+                    <div key={sis} className="entregues-barra">
+                      <span className="rotulo">{sis}</span>
+                      <span className="trilho"><span className="preenche" style={{ width: `${(n / maior) * 100}%` }} /></span>
+                      <span className="num">{n}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="card bloco">
