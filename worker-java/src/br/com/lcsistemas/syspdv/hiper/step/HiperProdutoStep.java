@@ -26,6 +26,12 @@ import java.util.Map;
  *
  * <p><b>Decisão (Ruan):</b> a coluna custom {@code estoque_2} (2ª filial) do script foi
  * DESCARTADA (fora do schema LC; local vazio neste backup) — estoque é a soma dos saldos.
+ *
+ * <p><b>Duas gerações do HIPER.</b> Os trechos acima descrevem a geração nova. A antiga não
+ * tem {@code excluido} nem {@code produto.codigo}: aqui o schema é sondado uma vez
+ * ({@link br.com.lcsistemas.syspdv.hiper.HiperVariante}) e as três consultas montam o filtro
+ * e a expressão de código a partir do que foi encontrado. Nenhum {@code excluido} literal
+ * pode voltar a este arquivo — é o que derrubava o backup antigo no meio do job.
  */
 @SuppressWarnings("unchecked")
 public class HiperProdutoStep extends StepBase {
@@ -47,15 +53,24 @@ public class HiperProdutoStep extends StepBase {
         Map<String, Integer> mapaCest = mapa(ctx, "mapaCestHiper");
         Map<String, Integer> mapaForn = mapa(ctx, "mapaFornecedorHiper");
 
-        Map<String, String>  mapaBarras  = carregarBarras(ms);
-        Map<String, Double>  mapaEstoque = carregarEstoque(ms);
+        // Sonda o schema UMA vez, ANTES de qualquer consulta: existem duas geracoes do
+        // HIPER em campo e a antiga nao tem 'excluido' nem 'produto.codigo'. Detectar
+        // depois de carregarBarras/carregarEstoque seria tarde — sao elas que quebram
+        // primeiro. Ver HiperVariante.
+        br.com.lcsistemas.syspdv.hiper.HiperVariante variante =
+            br.com.lcsistemas.syspdv.hiper.HiperVariante.detectar(ms);
+        ctx.put(br.com.lcsistemas.syspdv.hiper.HiperVariante.CHAVE, variante);
+
+        Map<String, String>  mapaBarras  = carregarBarras(ms, variante);
+        Map<String, Double>  mapaEstoque = carregarEstoque(ms, variante);
 
         int ins = 0, err = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
+
         try {
             st = ms.createStatement();
             rs = st.executeQuery(
-                "SELECT CAST(p.id_produto AS VARCHAR(30)) AS id_produto, CAST(p.codigo AS VARCHAR(60)) AS codigo, " +
+                "SELECT CAST(p.id_produto AS VARCHAR(30)) AS id_produto, " + variante.exprCodigoProduto() + " AS codigo, " +
                 "p.referencia_interna_produto, p.nome, p.situacao, p.preco_custo, p.preco_aquisicao, p.preco_venda, " +
                 "p.preco_minimo_venda, CAST(p.id_hierarquia_produto AS VARCHAR(30)) AS id_hier, " +
                 "CAST(p.id_marca_produto AS VARCHAR(30)) AS id_marca, CAST(p.id_unidade_medida AS VARCHAR(30)) AS id_unid, " +
@@ -63,7 +78,8 @@ public class HiperProdutoStep extends StepBase {
                 "p.data_hora_cadastro, CAST(v.id_variacao AS VARCHAR(30)) AS id_variacao, v.nome AS v_nome, " +
                 "v.nome_variacao_b, v.referencia_interna_variacao, CAST(v.id_item_tabela_variacao_a AS VARCHAR(30)) AS item_a " +
                 "FROM dbo.produto p " +
-                "LEFT JOIN dbo.produto_variacao v ON v.id_produto = p.id_produto AND v.excluido = 0 " +
+                "LEFT JOIN dbo.produto_variacao v ON v.id_produto = p.id_produto" +
+                variante.filtroExcluido("AND", "v.") + " " +
                 "WHERE LEN(LTRIM(RTRIM(ISNULL(p.nome,'')))) >= 1");
 
             pst = prepararInsert(my, 
@@ -158,7 +174,8 @@ public class HiperProdutoStep extends StepBase {
     }
 
     /** produto_sinonimo: (id_produto|id_variacao) → primeiro codigo_barras não-excluído. */
-    private Map<String, String> carregarBarras(Connection ms) {
+    private Map<String, String> carregarBarras(Connection ms,
+            br.com.lcsistemas.syspdv.hiper.HiperVariante variante) {
         Map<String, String> m = new HashMap<>();
         Statement st = null; ResultSet rs = null;
         try {
@@ -166,7 +183,7 @@ public class HiperProdutoStep extends StepBase {
             rs = st.executeQuery(
                 "SELECT CAST(id_produto AS VARCHAR(30)) idp, CAST(id_variacao AS VARCHAR(30)) idv, " +
                 "CAST(codigo_barras AS VARCHAR(45)) cb FROM dbo.produto_sinonimo " +
-                "WHERE excluido = 0 AND codigo_barras IS NOT NULL");
+                "WHERE codigo_barras IS NOT NULL" + variante.filtroExcluido("AND", ""));
             while (rs.next()) {
                 String cb = rs.getString("cb");
                 if (cb == null) continue;
@@ -181,14 +198,16 @@ public class HiperProdutoStep extends StepBase {
     }
 
     /** saldo_estoque: (id_produto|id_variacao) → SUM(quantidade) de todos os locais. */
-    private Map<String, Double> carregarEstoque(Connection ms) {
+    private Map<String, Double> carregarEstoque(Connection ms,
+            br.com.lcsistemas.syspdv.hiper.HiperVariante variante) {
         Map<String, Double> m = new HashMap<>();
         Statement st = null; ResultSet rs = null;
         try {
             st = ms.createStatement();
             rs = st.executeQuery(
                 "SELECT CAST(id_produto AS VARCHAR(30)) idp, CAST(id_variacao AS VARCHAR(30)) idv, " +
-                "SUM(quantidade) q FROM dbo.saldo_estoque WHERE excluido = 0 " +
+                "SUM(quantidade) q FROM dbo.saldo_estoque" +
+                variante.filtroExcluido("WHERE", "") + " " +
                 "GROUP BY id_produto, id_variacao");
             while (rs.next()) {
                 String key = s(rs.getString("idp")) + "|" + s(rs.getString("idv"));
