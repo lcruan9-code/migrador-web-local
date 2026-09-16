@@ -187,13 +187,16 @@ public final class FabricaMigracao {
             );
         }
 
-        if ("athenas".equalsIgnoreCase(sistema)) {
-            // ATHENAS - WHITELABEL Firebird 2.5 (ODS 11.2). Tabelas cXXXXXX (C000025 PRODUTO,
-            // C000017 GRUPO, C000018 SUBGRUPO, C000009 FORNECEDOR, C000007 CLIENTE,
-            // C000049 RECEBER, C000046 PAGAR, C000100 ESTOQUE). Origem somente-leitura; FKs
-            // resolvidas em memória. Sistema ISOLADO em pacote próprio br.com.lcsistemas.syspdv.athenas.
+        if (br.com.lcsistemas.syspdv.whitelabel.MarcaWhitelabel.contem(sistema)) {
+            // Famalia WHITELABEL (padrao DESTAK/INFORTEC cXXXXXX): 29 marcas sobre o MESMO
+            // motor. Conferido script a script: a numeracao das tabelas nao muda entre elas
+            // (C000025 PRODUTO, C000017 GRUPO, C000018 SUBGRUPO, C000019 MARCA, C000009
+            // FORNECEDOR, C000007 CLIENTE, C000049 RECEBER, C000046 PAGAR, C000100 ESTOQUE).
+            // O que varia - entidade que aquele cliente nao tem, coluna opcional - e' sondado
+            // na origem pelo EsquemaWhitelabel, entao nao existe codigo por marca.
+            // O ATHENAS foi absorvido aqui em 16/09/2026; antes era um pacote proprio.
             return Arrays.<AdaptadorMigracao>asList(
-                new br.com.lcsistemas.syspdv.athenas.MigracaoAthenas(ctx, listener, cancelCheck)
+                new br.com.lcsistemas.syspdv.whitelabel.MigracaoWhitelabel(ctx, listener, cancelCheck, sistema)
             );
         }
 

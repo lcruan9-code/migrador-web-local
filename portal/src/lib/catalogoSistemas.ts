@@ -41,7 +41,37 @@ export const SISTEMAS: Sistema[] = [
   { value: "conectpdv",grupo: "firebird",  label: "Conect PDV",             arquivo: ".FDB",           sigla: "CN" },
   { value: "gfil",     grupo: "firebird",  label: "GFIL",                   arquivo: ".FDB liberado",  sigla: "GF" },
   { value: "sief",     grupo: "firebird",  label: "SIEF",                   arquivo: ".FDB / .FBK",    sigla: "SI" },
-  { value: "athenas",  grupo: "firebird",  label: "Athenas — Whitelabel",   arquivo: ".FDB",           sigla: "AT" },
+  // ── Whitelabel (padrão DESTAK/INFORTEC cXXXXXX) ──
+  // Marcas diferentes do MESMO sistema: a numeração das tabelas é idêntica nas 26,
+  // conferida script a script. No worker todas caem no mesmo motor
+  // (MigracaoWhitelabel), que sonda a base para descobrir o que ela tem — não há
+  // código por marca. O Athenas era um pacote próprio e foi absorvido em 16/09/2026.
+  { value: "agnus",                 grupo: "firebird", label: "Agnus",                     arquivo: ".FDB / .FBK",         sigla: "AG" },
+  { value: "arcasistemas",          grupo: "firebird", label: "ARCA Sistemas",             arquivo: ".FDB / .FBK",         sigla: "AS" },
+  { value: "athenas",               grupo: "firebird", label: "Athenas",                   arquivo: ".FDB / .FBK",         sigla: "AT" },
+  { value: "brnotas",               grupo: "firebird", label: "BR Notas",                  arquivo: ".FDB / .FBK",         sigla: "BN" },
+  { value: "delphossistemas",       grupo: "firebird", label: "Delphos Sistemas",          arquivo: ".FDB / .FBK",         sigla: "DE" },
+  { value: "destaksistemas",        grupo: "firebird", label: "Destak Sistemas",           arquivo: ".FDB / .FBK",         sigla: "DS" },
+  { value: "elitecomercius",        grupo: "firebird", label: "Elite Comercius",           arquivo: ".FDB / .FBK",         sigla: "EC" },
+  { value: "elitegerencial",        grupo: "firebird", label: "Elite Gerencial",           arquivo: ".FDB / .FBK",         sigla: "EG" },
+  { value: "elitepdv",              grupo: "firebird", label: "Elite PDV",                 arquivo: ".FDB / .FBK",         sigla: "EP" },
+  { value: "genesissistemas",       grupo: "firebird", label: "Genesis Sistemas",          arquivo: ".FDB / .FBK",         sigla: "GS" },
+  { value: "infortec",              grupo: "firebird", label: "Infortec",                  arquivo: ".FDB / .FBK",         sigla: "IF" },
+  { value: "invictos",              grupo: "firebird", label: "Invictos",                  arquivo: ".FDB / .FBK",         sigla: "IV" },
+  { value: "keep",                  grupo: "firebird", label: "KEEP",                      arquivo: ".FDB / .FBK",         sigla: "KP" },
+  { value: "maissimpplessistemas",  grupo: "firebird", label: "MAIS Simpples Sistemas",    arquivo: ".FDB / .FBK",         sigla: "MP" },
+  { value: "mastersys",             grupo: "firebird", label: "Mastersys",                 arquivo: ".FDB / .FBK",         sigla: "MY" },
+  { value: "maxpro",                grupo: "firebird", label: "Maxpro",                    arquivo: ".FDB / .FBK",         sigla: "MX" },
+  { value: "mercurio",              grupo: "firebird", label: "Mercurio",                  arquivo: ".FDB / .FBK",         sigla: "MC" },
+  { value: "perseu",                grupo: "firebird", label: "Perseu",                    arquivo: ".FDB / .FBK",         sigla: "PE" },
+  { value: "sigem",                 grupo: "firebird", label: "Sigem",                     arquivo: ".FDB / .FBK",         sigla: "SM" },
+  { value: "sigempdv",              grupo: "firebird", label: "Sigem PDV",                 arquivo: ".FDB / .FBK",         sigla: "SD" },
+  { value: "smartsys",              grupo: "firebird", label: "Smartsys",                  arquivo: ".FDB / .FBK",         sigla: "SS" },
+  { value: "tacsoft",               grupo: "firebird", label: "Tacsoft",                   arquivo: ".FDB / .FBK",         sigla: "TC" },
+  { value: "trindade",              grupo: "firebird", label: "Trindade",                  arquivo: ".FDB / .FBK",         sigla: "TD" },
+  { value: "xfarmasysnet",          grupo: "firebird", label: "Xfarma - Sysnet",           arquivo: ".FDB / .FBK",         sigla: "XS" },
+  { value: "bemasoft",              grupo: "postgres", label: "Bemasoft",                  arquivo: ".backup",             sigla: "BS" },
+  { value: "r3software",            grupo: "postgres", label: "R3 Software / R3 Nucleo",   arquivo: ".backup",             sigla: "R3" },
   { value: "hotline",  grupo: "firebird",  label: "Host — Hotline",         arquivo: ".FDB",           sigla: "HL" },
   { value: "galago",   grupo: "firebird",  label: "Galago",                 arquivo: ".FDB / .FBK",    sigla: "GA" },
   { value: "acmil",    grupo: "firebird",  label: "ACMIL",                  arquivo: ".FDB / .FBK",    sigla: "AC" },
@@ -111,9 +141,31 @@ export type SistemaUI = {
   temScript?: boolean;
 };
 
+const VALORES_IMPLEMENTADOS = new Set(SISTEMAS.map((s) => s.value));
+const CATALOGADO_POR_VALUE: Record<string, SistemaCatalogado | undefined> =
+  Object.fromEntries(SISTEMAS_CATALOGADOS.map((s) => [s.value, s]));
+
+/* Um sistema que entrou em SISTEMAS não pode aparecer de novo pela lista de catalogados.
+   Não é só repetição no carrossel: o Object.fromEntries abaixo faz o ÚLTIMO vencer, e a
+   entrada catalogada (status "incompleto") sobrescreveria a implementada — estaImplementado()
+   passaria a dizer NÃO para um sistema que o worker migra. Nunca apareceu porque até
+   16/09/2026 nenhum value existia nas duas listas; com as 26 marcas whitelabel promovidas de
+   uma vez, passou a existir.
+
+   O que o catálogo tem de história (quantas migrações já foram feitas, se há script) é
+   preservado; cobertura/faltando não, porque num sistema implementado quem decide o que vem
+   é a base sondada, não a anotação do catálogo. */
 export const SISTEMAS_UI: SistemaUI[] = [
-  ...SISTEMAS.map((s) => ({ ...s, status: "ok" as const })),
-  ...SISTEMAS_CATALOGADOS,
+  ...SISTEMAS.map((s) => {
+    const cat = CATALOGADO_POR_VALUE[s.value];
+    return {
+      ...s,
+      status: "ok" as const,
+      migracoes: cat?.migracoes,
+      temScript: cat?.temScript,
+    };
+  }),
+  ...SISTEMAS_CATALOGADOS.filter((s) => !VALORES_IMPLEMENTADOS.has(s.value)),
 ];
 
 const SISTEMA_POR_VALUE: Record<string, SistemaUI> =

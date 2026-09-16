@@ -1,30 +1,38 @@
-package br.com.lcsistemas.syspdv.athenas.step;
+package br.com.lcsistemas.syspdv.whitelabel.step;
 
 import br.com.lcsistemas.syspdv.core.MigracaoContext;
 import br.com.lcsistemas.syspdv.core.MigracaoException;
+import br.com.lcsistemas.syspdv.whitelabel.EsquemaWhitelabel;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * ATHENAS C000025.unidade (distinct) → lc_sistemas.unidade.
- * Espelha o bloco UNIDADE do script: valores-lixo viram '' (descartados); insere apenas
- * as unidades novas (que não existem no seed). REGRA DO WORKER: descricao SEMPRE
- * truncada a 6 chars no INSERT ({@code fit(unidade, 6)}); nome='', fator_conversao=1.
+ * C000025.unidade (distinct) → lc_sistemas.unidade.
  *
- * <p>O ProdutoStep resolve id_unidade pelo mapa descricao(UPPER)→id lido do destino.
+ * <p>Insere só o que ainda não existe no seed do destino. {@code descricao} sempre truncada a 6
+ * caracteres — regra do worker, e é por ela que o ProdutoStep resolve {@code id_unidade}.
+ *
+ * <p><b>Os valores-lixo.</b> Nessas bases a coluna unidade acumulou restos de digitação: '%',
+ * '78', '3K', números soltos. Eles não são unidade de medida nenhuma; entrando, virariam opção
+ * no cadastro do cliente para sempre. O script legado os zera um a um; a lista abaixo é a união
+ * do que os scripts do padrão tratam.
  */
-public class AthenasUnidadeStep extends AthenasStepBase {
+public class WlUnidadeStep extends WlStepBase {
 
-    /** Valores-lixo de unidade que o script trata como '' (descarte). */
-    private static final Set<String> LIXO = new HashSet<>(Arrays.asList(
+    /** Restos de digitação que os scripts do padrão descartam. */
+    private static final Set<String> LIXO = new HashSet<String>(Arrays.asList(
         "%", "01", "1", "11", "13", "15", "16", "18", "19", "20",
-        "21", "22", "23", "24", "28", "30", "3K", "60"));
+        "21", "22", "23", "24", "28", "30", "3K", "60", "78", "79", "]", ","));
 
-    /** Limpa unidade: valores-lixo → "" (truncada a 6 quando válida fica a cargo do INSERT). */
+    /** Valores-lixo viram "" (descarte); o resto sobe em maiúsculas. */
     static String limparUnidade(String raw) {
         String u = s(raw).toUpperCase();
         if (u.isEmpty() || LIXO.contains(u)) return "";
@@ -37,11 +45,19 @@ public class AthenasUnidadeStep extends AthenasStepBase {
     public void execute(MigracaoContext ctx) throws MigracaoException {
         Connection fb = ctx.getOrigemConn();
         Connection my = ctx.getDestinoConn();
+        EsquemaWhitelabel esq = esquema(ctx);
+
+        String coluna = esq.qual(EsquemaWhitelabel.T_PRODUTO, "unidade", "unidade_medida", "und", "sigla_unidade");
+        if (coluna == null) {
+            LOG.warning("[Whitelabel] C000025 não tem coluna de unidade nesta base — produto fica sem unidade.");
+            contarInseridos(ctx, 0);
+            return;
+        }
 
         exec(my, "DELETE FROM lc_sistemas.unidade WHERE id > 36");
 
-        // Unidades já existentes no destino (seed) — comparação case-insensitive, já truncadas a 6.
-        Set<String> existentes = new HashSet<>();
+        // O que já existe no seed — comparação em maiúsculas e já truncada a 6.
+        Set<String> existentes = new HashSet<String>();
         Statement st = null; ResultSet rs = null;
         try {
             st = my.createStatement();
@@ -51,16 +67,16 @@ public class AthenasUnidadeStep extends AthenasStepBase {
             throw new MigracaoException(getNome(), "Erro lendo unidade destino: " + e.getMessage(), e);
         } finally { close(rs); close(st); }
 
-        Set<String> unidades = new LinkedHashSet<>();
+        Set<String> unidades = new LinkedHashSet<String>();
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT unidade FROM C000025");
+            rs = st.executeQuery("SELECT " + coluna + " AS unidade_origem FROM " + EsquemaWhitelabel.T_PRODUTO);
             while (rs.next()) {
-                String u = limparUnidade(sCol(rs, "unidade"));
+                String u = limparUnidade(sCol(rs, "unidade_origem"));
                 if (u.length() >= 1) unidades.add(fit(u, 6));
             }
         } catch (SQLException e) {
-            throw new MigracaoException(getNome(), "Erro lendo C000025.unidade: " + e.getMessage(), e);
+            throw new MigracaoException(getNome(), "Erro lendo C000025." + coluna + ": " + e.getMessage(), e);
         } finally { close(rs); close(st); }
 
         int ins = 0, ign = 0, err = 0;
