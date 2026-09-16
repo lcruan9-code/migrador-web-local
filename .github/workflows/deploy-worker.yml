@@ -96,20 +96,57 @@ jobs:
           #   logs-migracoes/    historico das migracoes
           #   duracoes.json      medias que alimentam o ETA da fila
           #   config-runtime.json  concorrencia/retencao editadas pelo /admin
+          # Estes tres EXISTEM no repositorio; o /XF impede que a copia velha do
+          # commit sobrescreva a de producao.
           Write-Host 'Parando o worker...'
           Get-CimInstance Win32_Process -Filter "Name='java.exe'" |
             Where-Object { $_.CommandLine -like '*AppWorker*' } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
           Start-Sleep -Seconds 3
 
-          Write-Host "Espelhando para $destino ..."
-          robocopy $origem $destino /MIR /XD logs-migracoes tmp `
-                   /XF duracoes.json config-runtime.json `
-                   /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
-          # robocopy usa exit code como bitmask: <8 = sucesso (0=nada mudou,
-          # 1=copiou, 2=extras, 3=ambos). >=8 e' falha de verdade.
-          if ($LASTEXITCODE -ge 8) { throw "robocopy falhou (exit $LASTEXITCODE)" }
-          $global:LASTEXITCODE = 0
+          # Estado que o worker CRIA sozinho e que o repositorio nao tem (hoje o
+          # entregues.json; amanha o que vier) nao e' coberto pelo /XF: para o
+          # /MIR ele e' "sobra no destino", e sobra o /MIR apaga. Foi assim que
+          # em 16/09/2026 as entregas marcadas no /admin sumiram no deploy
+          # seguinte - sem erro, sem log, so' o painel zerado.
+          #
+          # Em vez de acrescentar mais um nome a uma lista que alguem vai
+          # esquecer de atualizar (foi exatamente o que aconteceu), guardamos
+          # TODO arquivo solto na raiz do destino que nao vem do checkout e
+          # devolvemos depois do espelhamento. Na raiz do worker so' ha' duas
+          # especies de arquivo: os do repositorio e os que o worker escreveu -
+          # e estes ultimos sao, por construcao, dado de producao.
+          $preservar = Join-Path $env:RUNNER_TEMP ('estado-worker-' + [guid]::NewGuid())
+          New-Item -ItemType Directory -Path $preservar | Out-Null
+          $estado = @()
+          if (Test-Path $destino) {
+            $estado = @(Get-ChildItem -Path $destino -File |
+              Where-Object { -not (Test-Path (Join-Path $origem $_.Name)) })
+          }
+          foreach ($e in $estado) { Copy-Item $e.FullName $preservar -Force }
+          if ($estado.Count) {
+            Write-Host "Preservando $($estado.Count) arquivo(s) de estado: $(($estado | ForEach-Object Name) -join ', ')"
+          }
+
+          # O try/finally nao e' zelo: o /MIR purga antes de terminar, entao um
+          # robocopy que falhe no meio ja apagou o estado. Sem o finally, o
+          # 'throw' pularia o restauro e o deploy quebrado levaria junto o dado
+          # que este bloco existe para proteger.
+          try {
+            Write-Host "Espelhando para $destino ..."
+            robocopy $origem $destino /MIR /XD logs-migracoes tmp `
+                     /XF duracoes.json config-runtime.json `
+                     /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
+            # robocopy usa exit code como bitmask: <8 = sucesso (0=nada mudou,
+            # 1=copiou, 2=extras, 3=ambos). >=8 e' falha de verdade.
+            if ($LASTEXITCODE -ge 8) { throw "robocopy falhou (exit $LASTEXITCODE)" }
+            $global:LASTEXITCODE = 0
+          } finally {
+            foreach ($f in Get-ChildItem -Path $preservar -File) {
+              Copy-Item $f.FullName (Join-Path $destino $f.Name) -Force
+            }
+            Remove-Item $preservar -Recurse -Force
+          }
 
           # O worker SOBE POR TAREFA AGENDADA, nao por Start-Process daqui.
           # Motivo medido: o runner mata a arvore de processos do job quando ele
