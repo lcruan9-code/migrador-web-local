@@ -61,10 +61,19 @@ public class ClipProProdutoStep extends StepBase {
         Statement stFb = null; ResultSet rs = null;
         try {
             stFb = fb.createStatement();
+            // ID_SUBGRUPO nao existe em toda versao do Clip Pro: a base do job e67eeb0c
+            // (17/09/2026) nao tem nem a TB_EST_SUBGRUPO nem esta coluna de ligacao — aquela
+            // versao simplesmente nao tem subgrupo. Projetar NULL tipado no lugar mantem uma
+            // consulta so' e o resto do step intocado (o rs.getInt devolve 0 e o lookup do
+            // mapa nao acha nada, que e' exatamente o comportamento desejado).
+            // O CAST nao e' enfeite: NULL sem tipo na lista do SELECT o Firebird recusa.
+            String colSubgrupo = probeColumns(fb, "TB_ESTOQUE").contains("ID_SUBGRUPO")
+                ? "e.ID_SUBGRUPO"
+                : "CAST(NULL AS INTEGER) AS ID_SUBGRUPO";
             rs = stFb.executeQuery(
                 "SELECT e.ID_ESTOQUE, e.DESCRICAO, e.UNI_MEDIDA, e.PRC_VENDA, e.PRC_CUSTO, " +
                 "e.PRC_ATACADO, e.POR_COMISSAO, e.FRACIONADO, e.DT_CADAST, " +
-                "e.ID_GRUPO, e.ID_SUBGRUPO, e.CFOP, e.CST_PIS, e.CST_COFINS, e.PIS, e.COFINS, " +
+                "e.ID_GRUPO, " + colSubgrupo + ", e.CFOP, e.CST_PIS, e.CST_COFINS, e.PIS, e.COFINS, " +
                 "e.ULT_FORNEC, e.OBSERVACAO, " +
                 "p.COD_BARRA, p.REFERENCIA, p.PRC_MEDIO, p.COD_NCM, p.COD_CEST, p.CST, p.CSOSN, " +
                 "p.QTD_ATUAL, p.QTD_MINIM " +
