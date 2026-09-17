@@ -9,7 +9,7 @@ import br.com.lcsistemas.syspdv.step.*;
 import br.com.lcsistemas.syspdv.clipppro.step.*;
 
 import java.sql.Connection;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Logger;
 
@@ -50,7 +50,7 @@ public class MigracaoClipPro implements AdaptadorMigracao {
 
     @Override
     public void executar(Connection conn) throws Exception {
-        List<MigracaoStep> steps = buildSteps();
+        List<MigracaoStep> steps = buildSteps(ctx.getOrigemConn());
         int total = steps.size();
         log("[CLIP PRO] Iniciando " + total + " steps (Clip Pro Firebird → MySQL)...");
 
@@ -89,24 +89,52 @@ public class MigracaoClipPro implements AdaptadorMigracao {
         log("[CLIP PRO] Todos os steps concluídos.");
     }
 
-    private List<MigracaoStep> buildSteps() {
-        return Arrays.<MigracaoStep>asList(
-            new ClipProUnidadeStep(),
-            new ClipProNcmStep(),
-            new ClipProCstCfopStep(),
-            new ClipProCestStep(),
-            new ClipProCategoriaStep(),
-            new ClipProSubcategoriaStep(),
-            new ClipProFornecedorStep(),
-            new ClipProProdutoStep(),
-            new ClipProClienteStep(),
-            new ClipProReceberStep(),
-            new ClipProPagarStep(),
-            new ClipProLoteStep(),
-            new AjustePosMigracaoStep(),
-            new AjusteGeralStep(),
-            new GrupoTributacaoStep()
-        );
+    /**
+     * Monta a lista de steps a partir do que ESTA base tem.
+     *
+     * <p><b>Por que conferir antes.</b> O Clip Pro mudou de schema entre versões e nem toda base
+     * tem todas as tabelas. Em 17/09/2026 o job 7d97962f morreu no SubcategoriaStep com
+     * "Table unknown; TB_EST_SUBGRUPO" — depois de já ter subido o Firebird, feito o bootstrap
+     * das 235 tabelas do destino e rodado cinco steps. Aquela base simplesmente não tem
+     * subgrupo: não é defeito do arquivo nem do mapeamento, é uma versão mais enxuta do sistema.
+     *
+     * <p>Módulo que a base não tem é step que não entra, com a razão escrita no log. O que NÃO
+     * é opcional é o produto: {@code TB_EST_PRODUTO} ausente significa que aquele arquivo não é
+     * uma base Clip Pro, e aí falhar alto é a resposta certa — por isso Ncm, Cest e Produto não
+     * levam guarda.
+     *
+     * <p>Pular um step é seguro porque os seguintes já tratam mapa ausente: Produto, Receber e
+     * Pagar testam null em tudo que leem do contexto antes de usar.
+     */
+    private List<MigracaoStep> buildSteps(Connection fb) {
+        List<MigracaoStep> steps = new ArrayList<MigracaoStep>();
+
+        // Núcleo: sem TB_EST_PRODUTO não há migração, e o erro precisa aparecer.
+        seTiver(steps, fb, new ClipProUnidadeStep(),      "TB_UNI_MEDIDA");
+        steps.add(new ClipProNcmStep());
+        steps.add(new ClipProCstCfopStep());              // só lê o destino
+        steps.add(new ClipProCestStep());
+        // Módulos: a base pode não ter.
+        seTiver(steps, fb, new ClipProCategoriaStep(),    "TB_EST_GRUPO");
+        seTiver(steps, fb, new ClipProSubcategoriaStep(), "TB_EST_SUBGRUPO");
+        seTiver(steps, fb, new ClipProFornecedorStep(),   "TB_FORNECEDOR");
+        steps.add(new ClipProProdutoStep());
+        seTiver(steps, fb, new ClipProClienteStep(),      "TB_CLIENTE");
+        seTiver(steps, fb, new ClipProReceberStep(),      "TB_CONTA_RECEBER");
+        seTiver(steps, fb, new ClipProPagarStep(),        "TB_CONTA_PAGAR");
+        seTiver(steps, fb, new ClipProLoteStep(),         "TB_LOTE");
+
+        steps.add(new AjustePosMigracaoStep());
+        steps.add(new AjusteGeralStep());
+        steps.add(new GrupoTributacaoStep());
+        return steps;
+    }
+
+    /** Entra na lista só se a tabela existir; senão registra por que ficou de fora. */
+    private void seTiver(List<MigracaoStep> steps, Connection fb, MigracaoStep step, String tabela) {
+        if (StepBase.existeTabela(fb, tabela)) { steps.add(step); return; }
+        log("[CLIP PRO] " + step.getNome() + " ficou de fora: esta base nao tem a tabela "
+            + tabela + " — e' uma versao do Clip Pro sem esse modulo, nao um defeito do arquivo.");
     }
 
     private boolean isCancelado() { return cancelCheck != null && cancelCheck.isCancelado(); }

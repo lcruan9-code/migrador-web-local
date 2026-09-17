@@ -512,8 +512,14 @@ public abstract class StepBase implements MigracaoStep {
         return mapa;
     }
 
-    /** Existe a tabela na origem Firebird? (consulta o catálogo, não tenta e falha) */
-    protected static boolean existeTabela(Connection fb, String tabela) {
+    /**
+     * Existe a tabela na origem Firebird? Consulta o catálogo em vez de tentar e falhar — a
+     * diferença importa: um SELECT numa tabela ausente aborta a transação do step.
+     *
+     * <p>Público porque quem precisa decidir se um step vale a pena nem sempre é um step: o
+     * adaptador do ClipPro monta a lista de steps a partir do que a base tem.
+     */
+    public static boolean existeTabela(Connection fb, String tabela) {
         PreparedStatement ps = null; ResultSet rs = null;
         try {
             ps = fb.prepareStatement(
