@@ -46,6 +46,9 @@ $LogTunel    = Join-Path $PastaEstado 'cloudflared.log'
 $LogScript   = Join-Path $PastaEstado 'publicar.log'
 $ArqUrl      = Join-Path $PastaEstado 'url-atual.txt'
 $ArqHook     = Join-Path $PSScriptRoot 'deploy-hook.txt'   # fora do git (ver .gitignore)
+# Dominio publico do portal. Usado so' para conferir, no fim, se o site que acabou de
+# subir realmente alcanca o worker.
+$UrlSite     = if ($env:MIGRADOR_URL_SITE) { $env:MIGRADOR_URL_SITE } else { 'https://migrador-web-delta.vercel.app' }
 
 $Cloudflared = 'C:\Program Files (x86)\cloudflared\cloudflared.exe'
 $VercelCmd   = Join-Path $env:APPDATA 'npm\vercel.cmd'
@@ -265,10 +268,14 @@ try {
     # senao um `vercel env pull` mandaria o dev local para o tunel em vez do
     # localhost (no dev a env vazia = mesmo dominio, que e' o certo).
     foreach ($nome in @('NEXT_PUBLIC_WORKER_URL', 'WORKER_URL')) {
-        # rm pode falhar legitimamente (variavel ainda nao existe): nao e' erro.
-        Vercel -Argumentos @('env', 'rm', $nome, 'production', '--yes') | Out-Null
-
-        $add = Vercel -Argumentos @('env', 'add', $nome, 'production') -Entrada $url
+        # O valor vai por --value, NAO por stdin. A CLI 54 entra em modo
+        # nao-interativo sozinha quando detecta que nao ha' um humano no terminal,
+        # e ai' ela IGNORA o stdin: gravava a variavel VAZIA e saia com codigo 0.
+        # Em 17/09/2026 isso derrubou o site por ~10 minutos - o getWorkerUrl caiu
+        # no fallback http://127.0.0.1:8080, que na Vercel nao existe, e toda rota
+        # que fala com o worker passou a dar 500 com o deploy marcado "Concluido".
+        # --force dispensa o rm anterior (que tambem escondia falha em Out-Null).
+        $add = Vercel -Argumentos @('env', 'add', $nome, 'production', '--value', $url, '--force', '--yes')
         if ($add.Codigo -ne 0) { throw "vercel env add $nome falhou (exit $($add.Codigo)): $($add.Saida)" }
         Escrever "  env $nome atualizada em production."
     }
@@ -324,6 +331,25 @@ try {
         if ($estado -ne 'READY') { throw "Deployment terminou como $estado (esperado READY)." }
         Escrever '  deployment READY.'
     }
+
+    # READY so' diz que o BUILD passou. Nao diz que o site consegue falar com o
+    # worker - e' justamente onde a env vazia se escondia. Esta chamada e' a
+    # unica prova de que a publicacao serviu para alguma coisa: /api/estados
+    # roda no servidor da Vercel e so' responde se o WORKER_URL estiver certo.
+    Escrever 'Conferindo se o site alcanca o worker...'
+    $siteOk = $false
+    foreach ($i in 1..6) {
+        try {
+            $r = Invoke-WebRequest -Uri "$UrlSite/api/estados" -TimeoutSec 25 -UseBasicParsing
+            if ($r.StatusCode -eq 200 -and $r.Content -match '"uf"') { $siteOk = $true; break }
+        } catch { }
+        Start-Sleep -Seconds 5
+    }
+    if (-not $siteOk) {
+        throw "O deployment ficou READY, mas $UrlSite/api/estados nao respondeu com a lista de estados. " +
+              "O site esta no ar sem conseguir falar com o worker - confira NEXT_PUBLIC_WORKER_URL/WORKER_URL."
+    }
+    Escrever '  site respondendo com dados do worker.'
 
     Set-Content -Path $ArqUrl -Value $url -Encoding ascii
     Escrever 'Portal republicado apontando para a URL nova.'
