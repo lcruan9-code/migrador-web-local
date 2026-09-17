@@ -1952,6 +1952,8 @@ public class AppWorker {
         c.setRegimeTributario(regime);
         c.setGerarLcWeb(data.gerarLcWeb);
         c.setLocalEstoque(data.localEstoque);
+        c.setSomenteAtivos(data.somenteAtivos);
+        c.setSomenteComEstoque(data.somenteComEstoque);
 
         // Resolve id_estado pelo UF
         int idEstado = ReferenceData.getEstadoId(uf);
@@ -2355,6 +2357,9 @@ public class AppWorker {
                         || body.get("gerarLcWeb").asText("").equalsIgnoreCase("on"));
                 data.localEstoque = body.has("localEstoque") && !body.get("localEstoque").isNull()
                         ? Integer.valueOf(body.get("localEstoque").asInt()) : null;
+                // Ausente = false = TODOS. Job antigo reenviado nao muda de resultado.
+                data.somenteAtivos     = body.path("somenteAtivos").asBoolean(false);
+                data.somenteComEstoque = body.path("somenteComEstoque").asBoolean(false);
                 data.pgVersao     = body.has("pgVersao")     ? body.get("pgVersao").asText()     : "";
                 // tabelas pode chegar como JSON array ["PRODUTO","NCM",...] ou CSV string "PRODUTO,NCM,..."
                 // Jackson retorna "" para .asText() em ArrayNode, por isso tratamos os dois casos
@@ -2437,6 +2442,8 @@ public class AppWorker {
         String pgVersao;      // override da versão Postgres (vazio = auto-detecta do header)
         boolean gerarLcWeb = false; // checkbox do portal — gera exportacaoTabelas.xml (LC WEB)
         Integer localEstoque = null; // combo do portal; null = nao se aplica, -1 = somar todos
+        boolean somenteAtivos     = false; // radio do portal; false = trazer TODOS
+        boolean somenteComEstoque = false; // radio do portal; false = trazer TODOS
     }
 
     /**
@@ -2487,6 +2494,12 @@ public class AppWorker {
                         case "regime":       result.regime       = value; break;
                         case "cnpjDestino":  result.cnpjDestino  = value; break;
                         case "tabelas":      result.tabelas      = value; break;
+                        case "somenteAtivos":
+                            result.somenteAtivos = Boolean.parseBoolean(value.trim());
+                            break;
+                        case "somenteComEstoque":
+                            result.somenteComEstoque = Boolean.parseBoolean(value.trim());
+                            break;
                         case "localEstoque":
                             try { result.localEstoque = Integer.valueOf(value.trim()); }
                             catch (NumberFormatException ignored) { result.localEstoque = null; }

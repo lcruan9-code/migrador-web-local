@@ -183,6 +183,22 @@ export type OpcoesBanco = DadosEmpresa & {
    * = somar todos os locais. Qualquer outro número = aquele `cod_local`.
    */
   localEstoque?: number | null;
+
+  /**
+   * Trazer só os produtos ATIVOS (`true`) ou todos (`false`/ausente).
+   *
+   * Ausente significa TODOS de propósito: é o que o migrador sempre fez, e um job antigo
+   * reenviado não pode mudar de resultado por causa de um campo novo.
+   */
+  somenteAtivos?: boolean;
+
+  /**
+   * Trazer só os produtos com estoque POSITIVO (`true`) ou todos (`false`/ausente).
+   *
+   * "Positivo" é medido no local já escolhido em {@link OpcoesBanco.localEstoque} — se o
+   * operador somou todos os locais, o saldo considerado é a soma.
+   */
+  somenteComEstoque?: boolean;
 };
 
 /** Sentinela de "somar todos os locais" no campo {@link OpcoesBanco.localEstoque}. */
@@ -232,8 +248,10 @@ export function montarCorpoFinalize(o: OpcoesBanco, filename: string): Record<st
     gruposSelecionados: o.gruposSelecionados,
     tabelas: o.tabelas,
     gerarLcWeb: o.gerarLcWeb,
-    // Só viaja quando o sistema usa local de estoque; os outros nem veem o campo.
+    // Só viajam quando o sistema tem a tela de filtros; os outros nem veem os campos.
     ...(o.localEstoque != null ? { localEstoque: o.localEstoque } : {}),
+    ...(o.somenteAtivos != null ? { somenteAtivos: o.somenteAtivos } : {}),
+    ...(o.somenteComEstoque != null ? { somenteComEstoque: o.somenteComEstoque } : {}),
   };
 }
 
@@ -256,6 +274,8 @@ export function montarFormData(o: OpcoesBanco, arquivo: File): FormData {
   // grande), mas os dois caminhos tem de carregar o mesmo contrato — divergir aqui
   // e' como o campo some sem ninguem notar.
   if (o.localEstoque != null) fd.append("localEstoque", String(o.localEstoque));
+  if (o.somenteAtivos != null) fd.append("somenteAtivos", String(o.somenteAtivos));
+  if (o.somenteComEstoque != null) fd.append("somenteComEstoque", String(o.somenteComEstoque));
   return fd;
 }
 

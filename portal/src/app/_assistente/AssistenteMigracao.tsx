@@ -142,6 +142,18 @@ const ETAPAS_EXTRAIR = ["Sistema", "Empresa", "Banco", "Tabelas", "Revisão", "E
 const ETAPA_FINAL = 5;
 const STATUS_FINAIS: JobStatus[] = ["CONCLUIDO", "ERRO", "CANCELADO"];
 
+/**
+ * O que o operador decide na tela que aparece DEPOIS do upload, com o arquivo já no
+ * servidor: de qual local vem o estoque e como filtrar a base.
+ *
+ * Viajam juntas porque são resolvidas juntas, num único clique em "Continuar".
+ */
+type EscolhaBase = {
+  localEstoque: number;
+  somenteAtivos: boolean;
+  somenteComEstoque: boolean;
+};
+
 type Planilha = {
   fileName: string;
   headers: string[];
@@ -192,10 +204,21 @@ export default function AssistenteMigracao() {
   const [erroLocais, setErroLocais] = useState("");
   const [buscandoLocais, setBuscandoLocais] = useState(false);
   const [modoManualLocal, setModoManualLocal] = useState(false);
+  /* — Filtros da base (mesma tela do local de estoque) —
+     Ambos comecam em "todos": e' o que o migrador sempre fez, e ninguem deve
+     perder produto por causa de um padrao novo que nao escolheu. */
+  const [somenteAtivos, setSomenteAtivos] = useState(false);
+  const [somenteComEstoque, setSomenteComEstoque] = useState(false);
+
   /** Ligado enquanto o upload terminou e o job aguarda a escolha do local. */
   const [aguardandoLocal, setAguardandoLocal] = useState(false);
-  /** Resolve quando o operador confirma — e' o que destrava o finalize. */
-  const escolhaLocalRef = useRef<((cod: number) => void) | null>(null);
+  /* Resolve quando o operador confirma — e' o que destrava o finalize.
+     Carrega as TRES escolhas juntas, e nao so' o local: o antesDeFinalizar fica
+     parado num await, entao ler o estado depois dele pegaria o valor do render
+     em que o envio comecou, nao o que o operador acabou de marcar. Quem resolve
+     e' o confirmarLocal, que roda num closure novo a cada render e enxerga o
+     estado atual. */
+  const escolhaLocalRef = useRef<((e: EscolhaBase) => void) | null>(null);
   const uuidPendenteRef = useRef<string>("");
 
   /* ── Planilhas (fluxo Excel) ── */
@@ -498,7 +521,7 @@ export default function AssistenteMigracao() {
     // enquanto a tela espera deixaria esta promessa pendurada para sempre, e o
     // envio suspenso junto com ela.
     const sinal = abortRef.current?.signal;
-    const cod = await new Promise<number>((resolve, reject) => {
+    const escolha = await new Promise<EscolhaBase>((resolve, reject) => {
       escolhaLocalRef.current = resolve;
       sinal?.addEventListener("abort", () => reject(
         Object.assign(new Error("AbortError"), { name: "AbortError" })), { once: true });
@@ -506,13 +529,13 @@ export default function AssistenteMigracao() {
       setAguardandoLocal(false);
       escolhaLocalRef.current = null;
     });
-    return { localEstoque: cod };
+    return escolha;
   };
 
-  /** Confirma a escolha e destrava o finalize. */
+  /** Confirma as escolhas da tela e destrava o finalize. */
   const confirmarLocal = () => {
     if (localEstoque == null) return;
-    escolhaLocalRef.current?.(localEstoque);
+    escolhaLocalRef.current?.({ localEstoque, somenteAtivos, somenteComEstoque });
   };
 
   /**
@@ -1442,6 +1465,51 @@ export default function AssistenteMigracao() {
                         )}
                       </div>
                     )}
+
+                    <div className="filtros-base">
+                      <p className="filtros-titulo">O que levar para o LC</p>
+
+                      <fieldset className="filtro-grupo">
+                        <legend>Produtos</legend>
+                        <label className="filtro-op">
+                          <input type="radio" name="fProdutos" checked={!somenteAtivos}
+                            onChange={() => setSomenteAtivos(false)} />
+                          <span><b>Todos</b> — inclusive os marcados como inativos</span>
+                        </label>
+                        <label className="filtro-op">
+                          <input type="radio" name="fProdutos" checked={somenteAtivos}
+                            onChange={() => setSomenteAtivos(true)} />
+                          <span><b>Só os ativos</b> — deixa de fora os inativos da origem</span>
+                        </label>
+                      </fieldset>
+
+                      <fieldset className="filtro-grupo">
+                        <legend>Estoque</legend>
+                        <label className="filtro-op">
+                          <input type="radio" name="fEstoque" checked={!somenteComEstoque}
+                            onChange={() => setSomenteComEstoque(false)} />
+                          <span><b>Todos</b> — inclusive saldo zerado ou negativo</span>
+                        </label>
+                        <label className="filtro-op">
+                          <input type="radio" name="fEstoque" checked={somenteComEstoque}
+                            onChange={() => setSomenteComEstoque(true)} />
+                          <span><b>Só os positivos</b> — no local escolhido acima</span>
+                        </label>
+                      </fieldset>
+
+                      {somenteComEstoque && localEstoque !== LOCAL_ESTOQUE_TODOS && (
+                        <div className="map-note" style={{ borderColor: "var(--amber)", background: "#fffaf0", color: "#8a5a00" }}>
+                          ⚠️ Você escolheu <b>um local só</b> e <b>só estoque positivo</b>. Vale o saldo
+                          daquele depósito: produto cheio em outro local fica de fora. Numa base real
+                          isso foi de 44.807 produtos para 16 — confira o local antes de continuar.
+                        </div>
+                      )}
+
+                      <p className="filtro-nota">
+                        Os dois começam em <b>Todos</b>, que é o comportamento de sempre. Produto
+                        que fica de fora não vai para o LC nesta migração — na dúvida, traga tudo.
+                      </p>
+                    </div>
 
                     <div className="dl-row">
                       <button type="button" className="btn btn-primary btn-lg"

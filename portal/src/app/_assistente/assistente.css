@@ -379,3 +379,20 @@
   padding: 8px 10px; margin-top: 4px; border-top: 1px solid var(--border);
   font-size: 11.5px; color: var(--faint);
 }
+
+/* ── Filtros da base (tela pos-upload, junto do local de estoque) ──────────
+   Ficam dentro do .done-card, que e' centralizado; aqui o texto volta a
+   alinhar a esquerda porque sao opcoes para ler, nao um aviso para bater o
+   olho. Tudo escopado em .lcw como o resto do portal. */
+.lcw .filtros-base { max-width: 480px; margin: 18px auto 4px; text-align: left; }
+.lcw .filtros-titulo { margin: 0 0 10px; font-size: 12px; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.lcw .filtro-grupo { border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 10px 14px 12px; margin: 0 0 10px; }
+.lcw .filtro-grupo legend { padding: 0 6px; font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.lcw .filtro-op { display: flex; gap: 9px; align-items: flex-start; padding: 5px 0;
+  font-size: 13px; color: var(--ink); cursor: pointer; }
+.lcw .filtro-op input { margin-top: 2px; flex: none; accent-color: var(--brand); cursor: pointer; }
+.lcw .filtro-op span { line-height: 1.45; }
+.lcw .filtro-op b { font-weight: 700; }
+.lcw .filtro-nota { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }

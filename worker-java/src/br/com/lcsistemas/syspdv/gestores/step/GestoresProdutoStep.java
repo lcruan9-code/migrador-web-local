@@ -47,6 +47,37 @@ public class GestoresProdutoStep extends StepBase {
              + local.intValue() + ") ";
     }
 
+    /**
+     * Filtro de produto ativo. Vazio quando o operador pediu todos — ou quando a base nao tem a
+     * coluna, caso em que trazer demais e' melhor que perder cadastro em silencio.
+     *
+     * <p>{@code COALESCE(...,'N')}: produto sem marca na origem conta como ATIVO. O contrario
+     * sumiria com o cadastro de quem nunca preencheu o campo.
+     */
+    private String filtroAtivos(MigracaoContext ctx, String colInativo) {
+        if (!ctx.getConfig().isSomenteAtivos()) {
+            LOG.info("[GestoresProdutoStep] Produtos: TODOS (inclusive inativos).");
+            return "";
+        }
+        if (colInativo == null) return "";
+        LOG.info("[GestoresProdutoStep] Produtos: somente ATIVOS (" + colInativo + " <> 'S').");
+        return " AND COALESCE(UPPER(TRIM(p." + colInativo + ")), 'N') <> 'S'";
+    }
+
+    /**
+     * Filtro de estoque positivo. Mede o saldo JA' FILTRADO pelo local escolhido — um produto
+     * zerado no deposito selecionado fica de fora mesmo tendo saldo em outro, que e' exatamente
+     * o que o operador pediu ao escolher o local.
+     */
+    private String filtroEstoque(MigracaoContext ctx) {
+        if (!ctx.getConfig().isSomenteComEstoque()) {
+            LOG.info("[GestoresProdutoStep] Estoque: TODOS os produtos (inclusive zerados).");
+            return "";
+        }
+        LOG.info("[GestoresProdutoStep] Estoque: somente saldo POSITIVO no local escolhido.");
+        return " AND COALESCE(es.saldo, 0) > 0";
+    }
+
     @Override
     public void execute(MigracaoContext ctx) throws MigracaoException {
         Connection pg = ctx.getOrigemConn();
@@ -66,13 +97,24 @@ public class GestoresProdutoStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = pg.createStatement();
+            // A coluna de inativo nao existe em toda versao do Gestores; e ha' uma
+            // 'prin_ativo' (principio ativo) na mesma tabela, que um casamento por
+            // pedaco do nome pegaria por engano. Por isso o nome e' exato.
+            String colInativo = probeColumns(pg, "est_produto").contains("INATIVO") ? "inativo" : null;
+            if (colInativo == null && ctx.getConfig().isSomenteAtivos()) {
+                LOG.warning("[GestoresProdutoStep] Pediram so' os ativos, mas est_produto nao tem a "
+                    + "coluna 'inativo' nesta base — trazendo TODOS, que e' o lado seguro do erro.");
+            }
             rs = st.executeQuery(
                 "SELECT p.cod_produto, p.desc_produto, p.cod_barra, p.ncm, p.cest, " +
                 "p.id_grupo, p.id_subgrupo, p.id_marca, p.id_unidade, " +
                 "COALESCE(pp.preco_venda, p.preco_venda) AS preco_venda, " +
                 "COALESCE(pp.preco_custo, p.preco_custo) AS preco_custo, " +
                 "COALESCE(pp.preco_compra, p.preco_compra) AS preco_compra, " +
-                "COALESCE(es.saldo, 0) AS estoque " +
+                "COALESCE(es.saldo, 0) AS estoque, " +
+                // 'inativo' e' varchar 'S'/'N' na origem. Projetado sempre, exista ou nao:
+                // assim o produto chega ao LC ja' marcado, e nao so' filtrado.
+                (colInativo != null ? "p." + colInativo : "CAST(NULL AS VARCHAR)") + " AS inativo " +
                 "FROM est_produto p " +
                 "LEFT JOIN (SELECT DISTINCT ON (id_produto) id_produto, preco_venda, preco_custo, preco_compra " +
                 "           FROM est_produto_preco ORDER BY id_produto) pp ON pp.id_produto = p.id_produto " +
@@ -87,13 +129,14 @@ public class GestoresProdutoStep extends StepBase {
                 "LEFT JOIN (SELECT id_produto, SUM(saldo_atual) AS saldo " +
                 "             FROM est_estoque " + filtroLocal(ctx) +
                 "            GROUP BY id_produto) es ON es.id_produto = p.id_produto " +
-                "WHERE length(desc_produto) >= 1");
+                "WHERE length(desc_produto) >= 1" + filtroAtivos(ctx, colInativo) + filtroEstoque(ctx));
 
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, nome, descricao, codigo_barras, preco_custo, preco_venda, preco_compra, " +
-                "estoque, id_subcategoria, id_fabricante, id_categoria, id_unidade, id_ncm, id_cest, id_empresa) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
+                "estoque, id_subcategoria, id_fabricante, id_categoria, id_unidade, id_ncm, id_cest, " +
+                "ativo, id_empresa) " +
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
 
             while (rs.next()) {
                 String codigo = rs.getString(1);
@@ -110,6 +153,10 @@ public class GestoresProdutoStep extends StepBase {
                 double prcCst = clamp(rs.getDouble(11));
                 double prcCmp = clamp(rs.getDouble(12));
                 double estoque= clamp(rs.getDouble(13));
+                // Trazendo TODOS, o inativo precisa CHEGAR inativo. Antes a coluna nem era lida
+                // e todo produto entrava no LC como ativo — o cliente perdia a informacao de
+                // quais itens ja' tinha aposentado.
+                boolean ativo = !"S".equalsIgnoreCase(s(rs.getString(14)));
 
                 try {
                     pst.setString(1, fit(codigo, 50));
@@ -126,6 +173,7 @@ public class GestoresProdutoStep extends StepBase {
                     setIntOrNull(pst, 12, mUnid.get(idUnid));
                     setIntOrNull(pst, 13, mNcm.get(ncm));
                     setIntOrNull(pst, 14, mCest.get(cest));
+                    pst.setInt(15, ativo ? 1 : 0);
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {

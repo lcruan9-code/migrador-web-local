@@ -120,6 +120,8 @@ public class MigracaoConfig {
     // ── Saída LC WEB (opcional, additive) ──
     private boolean gerarLcWeb   = false;
     private Integer localEstoque = null;  // ver getLocalEstoque()
+    private boolean somenteAtivos     = false;  // ver isSomenteAtivos()
+    private boolean somenteComEstoque = false;  // ver isSomenteComEstoque()
     private String  xmlOutputPath = "";
     private String  rarOutputPath = "";
 
@@ -269,6 +271,26 @@ public class MigracaoConfig {
      */
     public Integer getLocalEstoque()            { return localEstoque; }
     public void    setLocalEstoque(Integer v)   { this.localEstoque = v; }
+
+    /**
+     * Trazer só os produtos ATIVOS, ou todos.
+     *
+     * <p>O padrão é <b>todos</b> e não é por acaso: é o que o migrador sempre fez, e um job
+     * antigo reprocessado não pode passar a entregar menos produto por causa de um campo que
+     * ninguém marcou. Quem filtra é o operador, na tela, de propósito.
+     */
+    public boolean isSomenteAtivos()            { return somenteAtivos; }
+    public void    setSomenteAtivos(boolean v)  { this.somenteAtivos = v; }
+
+    /**
+     * Trazer só os produtos com estoque POSITIVO, ou todos.
+     *
+     * <p>"Positivo" é medido no local já escolhido em {@link #getLocalEstoque()}: somando todos
+     * os locais, vale a soma. Um produto zerado naquele depósito mas cheio em outro depende
+     * dessa escolha — por isso os dois controles ficam na mesma tela.
+     */
+    public boolean isSomenteComEstoque()           { return somenteComEstoque; }
+    public void    setSomenteComEstoque(boolean v) { this.somenteComEstoque = v; }
     public String  getXmlOutputPath()         { return xmlOutputPath; }
     public void    setXmlOutputPath(String v) { this.xmlOutputPath = v; }
     public String  getRarOutputPath()         { return rarOutputPath; }
