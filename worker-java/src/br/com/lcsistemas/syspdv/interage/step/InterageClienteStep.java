@@ -80,14 +80,33 @@ public class InterageClienteStep extends InterageStepBase {
         Map<String, Integer>  mapaPorCodigo = new HashMap<String, Integer>();
         Map<Integer, Integer> mapaPorInt    = new HashMap<Integer, Integer>();
 
-        int ins = 0, ign = 0, err = 0, balcao = 0;
+        boolean somenteAtivos = ctx.getConfig().isSomenteClientesAtivos();
+        int ins = 0, ign = 0, err = 0, balcao = 0, inativos = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
+            // O INTERAGE marca registro excluido com RGEVENTO='3' — e' assim no produto,
+            // e o Ruan confirmou que o cliente deve seguir o mesmo padrao. Mas o script
+            // legado nao toca nisso no cliente, entao a coluna e' SONDADA em vez de
+            // assumida: se esta base nao marcar cliente, o filtro nao se aplica e o log
+            // diz por que — trazer demais e' o lado seguro do erro.
+            java.util.Set<String> colsCli = probeColumns(fb, "TABCLI");
+            String colEvento = pick(colsCli, "rgevento", "situacao", "inativo", "ativo");
+            String selRgevento = (colEvento != null ? colEvento : "CAST(NULL AS VARCHAR(2))")
+                               + " AS RGEVENTO_CLI";
+            if (colEvento == null) {
+                LOG.warning("[InterageClienteStep] TABCLI nao tem coluna de situacao "
+                    + "(procurei rgevento/situacao/inativo/ativo) — esta base nao marca cliente "
+                    + "inativo, entao TODOS entram" + (somenteAtivos ? ", apesar do filtro pedido." : "."));
+            } else {
+                LOG.info("[InterageClienteStep] Clientes: " + (somenteAtivos
+                    ? "somente ATIVOS — inativos (" + colEvento + "='3') NAO entram no .sql."
+                    : "TODOS — inativos entram marcados como inativos."));
+            }
             rs = st.executeQuery(
                 "SELECT CODCLI, NOMCLI, FANCLI, DTNASC, ENDCLI, NRENDCLI, BAICLI, CEP, "
                 + "CIDADE, UF, FONE1, FONE2, FAX, EMAIL, CONTATO, CGC, INSCEST, PONTOREF, "
-                + "NMPAI, NMMAE, FISJUR, CODCARD "
+                + "NMPAI, NMMAE, FISJUR, CODCARD, " + selRgevento + " "
                 + "FROM TABCLI WHERE CHAR_LENGTH(TRIM(NOMCLI)) >= 1 "
                 + "ORDER BY CODCLI");
 
@@ -95,9 +114,9 @@ public class InterageClienteStep extends InterageStepBase {
                 "INSERT INTO lc_sistemas.cliente("
                 + "nome, razao_social, apelido_adi, nascimento_adi, endereco, numero, bairro, cep, "
                 + "referencia, telefone, tel_comercial, fax, obs, email_adi, cpf_cnpj, ie, rg, "
-                + "pai_adi, mae_adi, numero_cartao, tipo, "
+                + "pai_adi, mae_adi, numero_cartao, tipo, ativo, "
                 + "id_cidade, id_cidade2, id_estado, id_estado2, id_pais, id_clientecanal, id_empresa) "
-                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
                 + ID_PAIS + ",0," + ID_EMPRESA + ")",
                 Statement.RETURN_GENERATED_KEYS);
 
@@ -108,6 +127,12 @@ public class InterageClienteStep extends InterageStepBase {
 
                 // Cliente de balcão não migra (script: DELETE ... WHERE nomcli = 'CONSUMIDOR')
                 if ("CONSUMIDOR".equals(nome.toUpperCase())) { balcao++; ign++; continue; }
+
+                // Mesmo criterio do produto: RGEVENTO='3' e' registro excluido na origem.
+                // Com o filtro ligado ele nem chega ao .sql; sem o filtro, chega marcado.
+                boolean inativo = "3".equals(txt(rs, "RGEVENTO_CLI"));
+                if (inativo) inativos++;
+                if (inativo && somenteAtivos) { ign++; continue; }
 
                 String cgc = txt(rs, "CGC");
                 String inscest = txt(rs, "INSCEST");
@@ -148,10 +173,11 @@ public class InterageClienteStep extends InterageStepBase {
                     pst.setString(19, fit(txt(rs, "NMMAE"), 100));
                     pst.setString(20, fit(txt(rs, "CODCARD"), 20));         // numero_cartao
                     pst.setString(21, fit(tipo, 1));
-                    pst.setInt(22, ce[0]);
+                    pst.setString(22, inativo ? "0" : "1");   // ativo
                     pst.setInt(23, ce[0]);
-                    pst.setInt(24, ce[1]);
+                    pst.setInt(24, ce[0]);
                     pst.setInt(25, ce[1]);
+                    pst.setInt(26, ce[1]);
                     pst.executeUpdate();
 
                     ResultSet gk = pst.getGeneratedKeys();
@@ -182,7 +208,9 @@ public class InterageClienteStep extends InterageStepBase {
 
         ctx.put("mapaClienteInterage", mapaPorCodigo);
         ctx.setMapaCliente(mapaPorInt);
-        LOG.info("[InterageClienteStep] clientes=" + ins + " balcao 'CONSUMIDOR' ignorado=" + balcao
+        LOG.info("[InterageClienteStep] clientes=" + ins
+            + (somenteAtivos ? " inativos que ficaram de FORA=" : " inativos migrados como INATIVOS=") + inativos
+            + " balcao 'CONSUMIDOR' ignorado=" + balcao
             + " codcli mapeados=" + mapaPorCodigo.size());
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);

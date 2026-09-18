@@ -199,6 +199,14 @@ export type OpcoesBanco = DadosEmpresa & {
    * operador somou todos os locais, o saldo considerado é a soma.
    */
   somenteComEstoque?: boolean;
+
+  /**
+   * Trazer só os CLIENTES ativos (`true`) ou todos (`false`/ausente).
+   *
+   * Separado de {@link OpcoesBanco.somenteAtivos} porque são decisões diferentes: é comum
+   * querer o cadastro inteiro de clientes e só os produtos que ainda se vende.
+   */
+  somenteClientesAtivos?: boolean;
 };
 
 /** Sentinela de "somar todos os locais" no campo {@link OpcoesBanco.localEstoque}. */
@@ -214,6 +222,45 @@ export type LocalEstoque = { cod: number; desc: string };
  * segundo sistema precisar disto, entra aqui e em mais lugar nenhum.
  */
 export const SISTEMAS_COM_LOCAL_ESTOQUE = new Set<string>(["gestores"]);
+
+/* ── Quais filtros cada sistema realmente honra ────────────────────────────
+   Cada conjunto abaixo corresponde a codigo que EXISTE no worker. Mostrar um
+   controle que o worker ignora seria pior que nao mostrar: o operador marcaria,
+   migraria, e o resultado sairia igual sem explicacao. */
+
+/** Sistemas cujo step de produto sabe filtrar por ativo. */
+export const SISTEMAS_COM_FILTRO_PRODUTO = new Set<string>(["gestores", "interage"]);
+
+/** Sistemas cujo step de cliente sabe filtrar por ativo. */
+export const SISTEMAS_COM_FILTRO_CLIENTE = new Set<string>(["interage"]);
+
+/** Algum controle de filtro se aplica a este sistema? */
+export function temFiltrosDeBase(sistema: string): boolean {
+  return SISTEMAS_COM_FILTRO_PRODUTO.has(sistema)
+      || SISTEMAS_COM_FILTRO_CLIENTE.has(sistema)
+      || SISTEMAS_COM_LOCAL_ESTOQUE.has(sistema);
+}
+
+/**
+ * Como os filtros comecam, POR SISTEMA.
+ *
+ * O padrao de cada um e' o que aquele sistema ja' fazia antes de existir a tela — e nao um
+ * padrao bonito e uniforme. No gestores tudo vinha, entao comeca em "todos". No interage os
+ * produtos com RGEVENTO=3 (excluidos na origem) sempre ficaram de fora, entao comeca em "so'
+ * ativos": ninguem deve ganhar 366 produtos excluidos numa migracao por causa de uma tela nova
+ * que nao mexeu.
+ */
+export function filtrosPadrao(sistema: string): {
+  somenteAtivos: boolean;
+  somenteClientesAtivos: boolean;
+  somenteComEstoque: boolean;
+} {
+  return {
+    somenteAtivos: sistema === "interage",
+    somenteClientesAtivos: false,
+    somenteComEstoque: false,
+  };
+}
 
 /**
  * Locais de armazenagem de um job já enviado.
@@ -252,6 +299,7 @@ export function montarCorpoFinalize(o: OpcoesBanco, filename: string): Record<st
     ...(o.localEstoque != null ? { localEstoque: o.localEstoque } : {}),
     ...(o.somenteAtivos != null ? { somenteAtivos: o.somenteAtivos } : {}),
     ...(o.somenteComEstoque != null ? { somenteComEstoque: o.somenteComEstoque } : {}),
+    ...(o.somenteClientesAtivos != null ? { somenteClientesAtivos: o.somenteClientesAtivos } : {}),
   };
 }
 
@@ -276,6 +324,7 @@ export function montarFormData(o: OpcoesBanco, arquivo: File): FormData {
   if (o.localEstoque != null) fd.append("localEstoque", String(o.localEstoque));
   if (o.somenteAtivos != null) fd.append("somenteAtivos", String(o.somenteAtivos));
   if (o.somenteComEstoque != null) fd.append("somenteComEstoque", String(o.somenteComEstoque));
+  if (o.somenteClientesAtivos != null) fd.append("somenteClientesAtivos", String(o.somenteClientesAtivos));
   return fd;
 }
 

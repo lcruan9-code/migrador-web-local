@@ -1954,6 +1954,7 @@ public class AppWorker {
         c.setLocalEstoque(data.localEstoque);
         c.setSomenteAtivos(data.somenteAtivos);
         c.setSomenteComEstoque(data.somenteComEstoque);
+        c.setSomenteClientesAtivos(data.somenteClientesAtivos);
 
         // Resolve id_estado pelo UF
         int idEstado = ReferenceData.getEstadoId(uf);
@@ -2360,6 +2361,7 @@ public class AppWorker {
                 // Ausente = false = TODOS. Job antigo reenviado nao muda de resultado.
                 data.somenteAtivos     = body.path("somenteAtivos").asBoolean(false);
                 data.somenteComEstoque = body.path("somenteComEstoque").asBoolean(false);
+                data.somenteClientesAtivos = body.path("somenteClientesAtivos").asBoolean(false);
                 data.pgVersao     = body.has("pgVersao")     ? body.get("pgVersao").asText()     : "";
                 // tabelas pode chegar como JSON array ["PRODUTO","NCM",...] ou CSV string "PRODUTO,NCM,..."
                 // Jackson retorna "" para .asText() em ArrayNode, por isso tratamos os dois casos
@@ -2444,6 +2446,7 @@ public class AppWorker {
         Integer localEstoque = null; // combo do portal; null = nao se aplica, -1 = somar todos
         boolean somenteAtivos     = false; // radio do portal; false = trazer TODOS
         boolean somenteComEstoque = false; // radio do portal; false = trazer TODOS
+        boolean somenteClientesAtivos = false; // radio do portal; false = trazer TODOS
     }
 
     /**
@@ -2499,6 +2502,9 @@ public class AppWorker {
                             break;
                         case "somenteComEstoque":
                             result.somenteComEstoque = Boolean.parseBoolean(value.trim());
+                            break;
+                        case "somenteClientesAtivos":
+                            result.somenteClientesAtivos = Boolean.parseBoolean(value.trim());
                             break;
                         case "localEstoque":
                             try { result.localEstoque = Integer.valueOf(value.trim()); }

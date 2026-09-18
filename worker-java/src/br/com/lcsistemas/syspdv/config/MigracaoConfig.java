@@ -122,6 +122,7 @@ public class MigracaoConfig {
     private Integer localEstoque = null;  // ver getLocalEstoque()
     private boolean somenteAtivos     = false;  // ver isSomenteAtivos()
     private boolean somenteComEstoque = false;  // ver isSomenteComEstoque()
+    private boolean somenteClientesAtivos = false;  // ver isSomenteClientesAtivos()
     private String  xmlOutputPath = "";
     private String  rarOutputPath = "";
 
@@ -291,6 +292,15 @@ public class MigracaoConfig {
      */
     public boolean isSomenteComEstoque()           { return somenteComEstoque; }
     public void    setSomenteComEstoque(boolean v) { this.somenteComEstoque = v; }
+
+    /**
+     * Trazer só os CLIENTES ativos, ou todos.
+     *
+     * <p>Decisão separada da de produto: e' comum querer o cadastro inteiro de clientes (que
+     * ainda tem historico de contas) e so' os produtos que ainda se vende.
+     */
+    public boolean isSomenteClientesAtivos()           { return somenteClientesAtivos; }
+    public void    setSomenteClientesAtivos(boolean v) { this.somenteClientesAtivos = v; }
     public String  getXmlOutputPath()         { return xmlOutputPath; }
     public void    setXmlOutputPath(String v) { this.xmlOutputPath = v; }
     public String  getRarOutputPath()         { return rarOutputPath; }

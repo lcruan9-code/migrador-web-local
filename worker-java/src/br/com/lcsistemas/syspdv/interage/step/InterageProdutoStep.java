@@ -135,6 +135,10 @@ public class InterageProdutoStep extends InterageStepBase {
         Map<String, Timestamp> cadastros = carregarCadastro(fb);
         Map<String, String[]>  prodCod   = carregarProdCod(fb);
 
+        boolean somenteAtivos = ctx.getConfig().isSomenteAtivos();
+        LOG.info("[InterageProdutoStep] Produtos: " + (somenteAtivos
+            ? "somente ATIVOS — os excluidos na origem (RGEVENTO='3') NAO entram no .sql."
+            : "TODOS — os excluidos na origem entram marcados como inativos."));
         int ins = 0, ign = 0, err = 0, excluidos = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
@@ -161,8 +165,16 @@ public class InterageProdutoStep extends InterageStepBase {
                 String descpro = txt(rs, "DESCPRO");
                 if (codpro.isEmpty() || descpro.isEmpty()) { ign++; continue; }
 
-                // Produto excluído na origem — o script apaga antes do INSERT
-                if ("3".equals(txt(rs, "RGEVENTO"))) { excluidos++; ign++; continue; }
+                // RGEVENTO='3' e' o produto EXCLUIDO na origem — o script legado marca
+                // ativo='N' e depois faz DELETE. Ate' 18/09/2026 isso era incondicional; agora
+                // quem decide e' o operador, na tela depois do upload:
+                //   so' ativos (padrao, = o que sempre se fez) -> nao entra no .sql final;
+                //   todos                                     -> entra, marcado como INATIVO.
+                // O padrao continua sendo "so' ativos" de proposito: migracao que ja' rodava
+                // nao pode ganhar produto excluido por causa de uma tela nova.
+                boolean excluidoNaOrigem = "3".equals(txt(rs, "RGEVENTO"));
+                if (excluidoNaOrigem) excluidos++;   // conta nos DOIS caminhos
+                if (excluidoNaOrigem && somenteAtivos) { ign++; continue; }
 
                 String codbarun = txt(rs, "CODBARUN");
                 String[] extra = prodCod.get(codpro);
@@ -232,7 +244,7 @@ public class InterageProdutoStep extends InterageStepBase {
                     pst.setString(3, fit(codigoBarras, 15));
                     pst.setString(4, fit(descpro.toUpperCase(), 250));
                     pst.setString(5, fit(txt(rs, "DETALHE").toUpperCase(), 250));
-                    pst.setString(6, "1");                                              // ativo
+                    pst.setString(6, excluidoNaOrigem ? "0" : "1");                     // ativo
                     pst.setString(7, "S".equalsIgnoreCase(txt(rs, "BALANCA")) ? "S" : "N");
                     pst.setString(8, "S".equalsIgnoreCase(txt(rs, "MEIOAMEIO")) ? "S" : "N");
                     pst.setTimestamp(9, cadastro);
@@ -270,7 +282,7 @@ public class InterageProdutoStep extends InterageStepBase {
         } finally { close(rs); close(st); close(pst); }
 
         LOG.info("[InterageProdutoStep] produtos=" + ins
-            + " excluidos na origem (RGEVENTO='3')=" + excluidos
+            + (somenteAtivos ? " excluidos na origem que ficaram de FORA (RGEVENTO='3')=" : " excluidos na origem migrados como INATIVOS=") + excluidos
             + " codigos extras de TABPROCOD=" + prodCod.size()
             + " precos da filial 1=" + fil1.size() + " precos da filial 2=" + fil2.size());
         contarInseridos(ctx, ins);

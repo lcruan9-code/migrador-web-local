@@ -31,6 +31,7 @@ import {
   enviarExtracao, executarExtracao, urlDownload,
   type Cidade, type Estado, type JobStatus, type LinhasPlanilha,
   buscarLocaisEstoque, LOCAL_ESTOQUE_TODOS, SISTEMAS_COM_LOCAL_ESTOQUE,
+  SISTEMAS_COM_FILTRO_PRODUTO, SISTEMAS_COM_FILTRO_CLIENTE, filtrosPadrao,
   type InspecaoUnificacao, type AlocacaoProposta, type ResultadoUnificacao,
   type ResultadoExtracao, type LocalEstoque,
 } from "@/lib/migracaoApi";
@@ -149,8 +150,10 @@ const STATUS_FINAIS: JobStatus[] = ["CONCLUIDO", "ERRO", "CANCELADO"];
  * Viajam juntas porque são resolvidas juntas, num único clique em "Continuar".
  */
 type EscolhaBase = {
-  localEstoque: number;
+  /** Ausente nos sistemas que nao tem local de estoque (so' o gestores tem hoje). */
+  localEstoque?: number;
   somenteAtivos: boolean;
+  somenteClientesAtivos: boolean;
   somenteComEstoque: boolean;
 };
 
@@ -208,6 +211,7 @@ export default function AssistenteMigracao() {
      Ambos comecam em "todos": e' o que o migrador sempre fez, e ninguem deve
      perder produto por causa de um padrao novo que nao escolheu. */
   const [somenteAtivos, setSomenteAtivos] = useState(false);
+  const [somenteClientesAtivos, setSomenteClientesAtivos] = useState(false);
   const [somenteComEstoque, setSomenteComEstoque] = useState(false);
 
   /** Ligado enquanto o upload terminou e o job aguarda a escolha do local. */
@@ -287,6 +291,15 @@ export default function AssistenteMigracao() {
     })();
     return () => { vivo = false; };
   }, []);
+
+  /* Cada sistema comeca com o padrao que ELE ja' praticava antes desta tela existir.
+     Reaplicado quando o sistema muda, senao a escolha de um vazaria para o outro. */
+  useEffect(() => {
+    const p = filtrosPadrao(sistema);
+    setSomenteAtivos(p.somenteAtivos);
+    setSomenteClientesAtivos(p.somenteClientesAtivos);
+    setSomenteComEstoque(p.somenteComEstoque);
+  }, [sistema]);
 
   /* ── Cidades da UF escolhida ── */
   useEffect(() => {
@@ -503,6 +516,12 @@ export default function AssistenteMigracao() {
      pediu estoque. Pedir o local para quem nem vai migrar estoque seria travar
      a etapa por nada. */
   const exigeLocalEstoque = SISTEMAS_COM_LOCAL_ESTOQUE.has(sistema) && grupos.has("estoque");
+  /* Cada controle so' aparece se o worker DAQUELE sistema souber obedecer — e se o grupo
+     correspondente estiver sendo migrado. Filtrar cliente numa migracao que nem leva cliente
+     seria pedir uma decisao sem efeito. */
+  const filtraProduto = SISTEMAS_COM_FILTRO_PRODUTO.has(sistema) && grupos.has("produto");
+  const filtraCliente = SISTEMAS_COM_FILTRO_CLIENTE.has(sistema) && grupos.has("cliente");
+  const abrePainel    = exigeLocalEstoque || filtraProduto || filtraCliente;
 
   /**
    * Gancho entre o upload e o finalize (ver EnvioBanco.antesDeFinalizar).
@@ -512,10 +531,13 @@ export default function AssistenteMigracao() {
    * do assistente sem que a escolha vire adivinhacao.
    */
   const antesDeFinalizar = async (uuid: string) => {
-    if (!exigeLocalEstoque) return {};
+    if (!abrePainel) return {};
     uuidPendenteRef.current = uuid;
-    setUploadInfo("Lendo os locais de estoque…");
-    await carregarLocais(uuid);
+    // A lista de locais vive DENTRO do backup; so' faz sentido ler para quem a usa.
+    if (exigeLocalEstoque) {
+      setUploadInfo("Lendo os locais de estoque…");
+      await carregarLocais(uuid);
+    }
     setAguardandoLocal(true);
     // Corre contra o abort: sem isto, cancelar ou clicar em "Nova migração"
     // enquanto a tela espera deixaria esta promessa pendurada para sempre, e o
@@ -534,8 +556,11 @@ export default function AssistenteMigracao() {
 
   /** Confirma as escolhas da tela e destrava o finalize. */
   const confirmarLocal = () => {
-    if (localEstoque == null) return;
-    escolhaLocalRef.current?.({ localEstoque, somenteAtivos, somenteComEstoque });
+    if (exigeLocalEstoque && localEstoque == null) return;
+    escolhaLocalRef.current?.({
+      localEstoque: exigeLocalEstoque ? localEstoque ?? undefined : undefined,
+      somenteAtivos, somenteClientesAtivos, somenteComEstoque,
+    });
   };
 
   /**
@@ -681,7 +706,7 @@ export default function AssistenteMigracao() {
             tabelas: tabelasEfetivas, gruposSelecionados: gruposEfetivos, gerarLcWeb,
           },
           arquivo, arquivoLdf,
-          antesDeFinalizar: exigeLocalEstoque ? antesDeFinalizar : undefined,
+          antesDeFinalizar: abrePainel ? antesDeFinalizar : undefined,
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
           onLog: (m) => setLogs((l) => [...l, m]),
           signal: controller.signal,
@@ -1418,14 +1443,18 @@ export default function AssistenteMigracao() {
                 {aguardandoLocal && (
                   <div className="done-card" style={{ borderColor: "var(--amber)" }}>
                     <div className="done-ic" style={{ background: "var(--amber)" }}>?</div>
-                    <h2 style={{ margin: "0 0 6px" }}>De qual local vem o estoque?</h2>
+                    <h2 style={{ margin: "0 0 6px" }}>
+                      {exigeLocalEstoque ? "De qual local vem o estoque?" : "O que levar para o LC?"}
+                    </h2>
                     <p style={{ color: "var(--muted)", margin: "0 0 14px" }}>
-                      O arquivo já está no servidor. Esta origem guarda um saldo por local —
-                      escolha de onde vem o estoque gravado no LC. <b>A migração começa depois
-                      da sua escolha.</b>
+                      O arquivo já está no servidor.{" "}
+                      {exigeLocalEstoque
+                        ? "Esta origem guarda um saldo por local — escolha de onde vem o estoque gravado no LC."
+                        : "Confira o que entra nesta migração antes de começar."}{" "}
+                      <b>A migração começa depois da sua escolha.</b>
                     </p>
 
-                    {locais && locais.length > 0 && !modoManualLocal ? (
+                    {exigeLocalEstoque && (locais && locais.length > 0 && !modoManualLocal ? (
                       <div className="field" style={{ maxWidth: 420, margin: "0 auto", textAlign: "left" }}>
                         <select className="control" value={localEstoque ?? ""}
                           onChange={(e) => setLocalEstoque(e.target.value === "" ? null : Number(e.target.value))}>
@@ -1464,25 +1493,44 @@ export default function AssistenteMigracao() {
                           </div>
                         )}
                       </div>
-                    )}
+                    ))}
 
                     <div className="filtros-base">
                       <p className="filtros-titulo">O que levar para o LC</p>
 
+                      {filtraProduto && (
                       <fieldset className="filtro-grupo">
                         <legend>Produtos</legend>
                         <label className="filtro-op">
                           <input type="radio" name="fProdutos" checked={!somenteAtivos}
                             onChange={() => setSomenteAtivos(false)} />
-                          <span><b>Todos</b> — inclusive os marcados como inativos</span>
+                          <span><b>Todos</b> — os inativos vêm marcados como inativos no LC</span>
                         </label>
                         <label className="filtro-op">
                           <input type="radio" name="fProdutos" checked={somenteAtivos}
                             onChange={() => setSomenteAtivos(true)} />
-                          <span><b>Só os ativos</b> — deixa de fora os inativos da origem</span>
+                          <span><b>Só os ativos</b> — os inativos não entram no arquivo final</span>
                         </label>
                       </fieldset>
+                      )}
 
+                      {filtraCliente && (
+                      <fieldset className="filtro-grupo">
+                        <legend>Clientes</legend>
+                        <label className="filtro-op">
+                          <input type="radio" name="fClientes" checked={!somenteClientesAtivos}
+                            onChange={() => setSomenteClientesAtivos(false)} />
+                          <span><b>Todos</b> — o cadastro inteiro de clientes</span>
+                        </label>
+                        <label className="filtro-op">
+                          <input type="radio" name="fClientes" checked={somenteClientesAtivos}
+                            onChange={() => setSomenteClientesAtivos(true)} />
+                          <span><b>Só os ativos</b> — os inativos não entram no arquivo final</span>
+                        </label>
+                      </fieldset>
+                      )}
+
+                      {exigeLocalEstoque && (
                       <fieldset className="filtro-grupo">
                         <legend>Estoque</legend>
                         <label className="filtro-op">
@@ -1496,6 +1544,7 @@ export default function AssistenteMigracao() {
                           <span><b>Só os positivos</b> — no local escolhido acima</span>
                         </label>
                       </fieldset>
+                      )}
 
                       {somenteComEstoque && localEstoque !== LOCAL_ESTOQUE_TODOS && (
                         <div className="map-note" style={{ borderColor: "var(--amber)", background: "#fffaf0", color: "#8a5a00" }}>
@@ -1513,7 +1562,7 @@ export default function AssistenteMigracao() {
 
                     <div className="dl-row">
                       <button type="button" className="btn btn-primary btn-lg"
-                        onClick={confirmarLocal} disabled={localEstoque == null}>
+                        onClick={confirmarLocal} disabled={exigeLocalEstoque && localEstoque == null}>
                         Continuar a migração →
                       </button>
                     </div>
