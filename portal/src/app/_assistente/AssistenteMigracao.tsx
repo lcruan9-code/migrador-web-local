@@ -150,10 +150,9 @@ const STATUS_FINAIS: JobStatus[] = ["CONCLUIDO", "ERRO", "CANCELADO"];
  * Viajam juntas porque são resolvidas juntas, num único clique em "Continuar".
  */
 type EscolhaBase = {
-  /** Ausente nos sistemas que nao tem local de estoque (so' o gestores tem hoje). */
+  /** So' o gestores tem local de estoque hoje. */
   localEstoque?: number;
-  somenteAtivos: boolean;
-  somenteClientesAtivos: boolean;
+  /** Depende do local escolhido, por isso continua nesta tela e nao na Revisao. */
   somenteComEstoque: boolean;
 };
 
@@ -521,7 +520,11 @@ export default function AssistenteMigracao() {
      seria pedir uma decisao sem efeito. */
   const filtraProduto = SISTEMAS_COM_FILTRO_PRODUTO.has(sistema) && grupos.has("produto");
   const filtraCliente = SISTEMAS_COM_FILTRO_CLIENTE.has(sistema) && grupos.has("cliente");
-  const abrePainel    = exigeLocalEstoque || filtraProduto || filtraCliente;
+  /* O painel DEPOIS do upload existe so' para o que nao da' para perguntar antes: a
+     lista de locais vive dentro do backup. Ativo/inativo e' escolha pura e ficou na
+     Revisao — obrigar o operador a esperar 600 MB subirem para responder isso era
+     desperdicio do tempo dele. */
+  const abrePainel    = exigeLocalEstoque;
 
   /**
    * Gancho entre o upload e o finalize (ver EnvioBanco.antesDeFinalizar).
@@ -559,7 +562,7 @@ export default function AssistenteMigracao() {
     if (exigeLocalEstoque && localEstoque == null) return;
     escolhaLocalRef.current?.({
       localEstoque: exigeLocalEstoque ? localEstoque ?? undefined : undefined,
-      somenteAtivos, somenteClientesAtivos, somenteComEstoque,
+      somenteComEstoque,
     });
   };
 
@@ -704,6 +707,9 @@ export default function AssistenteMigracao() {
           opcoes: {
             sistema, uf, cidade, regime, cnpjDestino: cnpjDigitos,
             tabelas: tabelasEfetivas, gruposSelecionados: gruposEfetivos, gerarLcWeb,
+            // Escolhidos na Revisao: sao decisoes puras, nao dependem de ler o backup.
+            ...(filtraProduto ? { somenteAtivos } : {}),
+            ...(filtraCliente ? { somenteClientesAtivos } : {}),
           },
           arquivo, arquivoLdf,
           antesDeFinalizar: abrePainel ? antesDeFinalizar : undefined,
@@ -1403,6 +1409,51 @@ export default function AssistenteMigracao() {
                   {!isExcel && <div className="rev-item"><small>Tabelas</small><b>{tabelasEfetivas.length} selecionada(s)</b></div>}
                   <div className="rev-item"><small>Saída LC WEB (.rar)</small><b>{gerarLcWeb ? "Sim" : "Não"}</b></div>
                 </div>
+
+                {(filtraProduto || filtraCliente) && (
+                  <div className="filtros-base">
+                    <p className="filtros-titulo">O que levar para o LC</p>
+
+                    {filtraProduto && (
+                      <fieldset className="filtro-grupo">
+                        <legend>Produtos</legend>
+                        <label className="filtro-op">
+                          <input type="radio" name="rProdutos" checked={!somenteAtivos}
+                            onChange={() => setSomenteAtivos(false)} />
+                          <span><b>Todos</b> — os inativos vêm marcados como inativos no LC</span>
+                        </label>
+                        <label className="filtro-op">
+                          <input type="radio" name="rProdutos" checked={somenteAtivos}
+                            onChange={() => setSomenteAtivos(true)} />
+                          <span><b>Só os ativos</b> — os inativos não entram no arquivo final</span>
+                        </label>
+                      </fieldset>
+                    )}
+
+                    {filtraCliente && (
+                      <fieldset className="filtro-grupo">
+                        <legend>Clientes</legend>
+                        <label className="filtro-op">
+                          <input type="radio" name="rClientes" checked={!somenteClientesAtivos}
+                            onChange={() => setSomenteClientesAtivos(false)} />
+                          <span><b>Todos</b> — o cadastro inteiro de clientes</span>
+                        </label>
+                        <label className="filtro-op">
+                          <input type="radio" name="rClientes" checked={somenteClientesAtivos}
+                            onChange={() => setSomenteClientesAtivos(true)} />
+                          <span><b>Só os ativos</b> — os inativos não entram no arquivo final</span>
+                        </label>
+                      </fieldset>
+                    )}
+
+                    <p className="filtro-nota">
+                      Produto ou cliente que fica de fora não vai para o arquivo final desta
+                      migração — na dúvida, traga tudo: o que vem inativo chega marcado como
+                      inativo no LC, e dá para esconder depois.
+                    </p>
+                  </div>
+                )}
+
                 {erro && <div className="erro">{erro}</div>}
               </section>
             )}
@@ -1498,37 +1549,7 @@ export default function AssistenteMigracao() {
                     <div className="filtros-base">
                       <p className="filtros-titulo">O que levar para o LC</p>
 
-                      {filtraProduto && (
-                      <fieldset className="filtro-grupo">
-                        <legend>Produtos</legend>
-                        <label className="filtro-op">
-                          <input type="radio" name="fProdutos" checked={!somenteAtivos}
-                            onChange={() => setSomenteAtivos(false)} />
-                          <span><b>Todos</b> — os inativos vêm marcados como inativos no LC</span>
-                        </label>
-                        <label className="filtro-op">
-                          <input type="radio" name="fProdutos" checked={somenteAtivos}
-                            onChange={() => setSomenteAtivos(true)} />
-                          <span><b>Só os ativos</b> — os inativos não entram no arquivo final</span>
-                        </label>
-                      </fieldset>
-                      )}
 
-                      {filtraCliente && (
-                      <fieldset className="filtro-grupo">
-                        <legend>Clientes</legend>
-                        <label className="filtro-op">
-                          <input type="radio" name="fClientes" checked={!somenteClientesAtivos}
-                            onChange={() => setSomenteClientesAtivos(false)} />
-                          <span><b>Todos</b> — o cadastro inteiro de clientes</span>
-                        </label>
-                        <label className="filtro-op">
-                          <input type="radio" name="fClientes" checked={somenteClientesAtivos}
-                            onChange={() => setSomenteClientesAtivos(true)} />
-                          <span><b>Só os ativos</b> — os inativos não entram no arquivo final</span>
-                        </label>
-                      </fieldset>
-                      )}
 
                       {exigeLocalEstoque && (
                       <fieldset className="filtro-grupo">
