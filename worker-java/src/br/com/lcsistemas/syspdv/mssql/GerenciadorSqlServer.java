@@ -246,6 +246,73 @@ public class GerenciadorSqlServer {
     //  Restore / Attach
     // =========================================================================
 
+    /**
+     * Qual conjunto de backup restaurar de dentro do .BAK: sempre o <b>mais recente</b>.
+     *
+     * <p>Um .BAK e' um container — pode ter varios backups anexados. O RESTORE sem {@code FILE=N}
+     * pega o primeiro (o mais antigo), enquanto o assistente do SSMS lista todos e o humano
+     * escolhe o ultimo. Era essa divergencia que fazia a mesma migracao dar numeros diferentes
+     * no portal e no SSMS, com o portal sempre atras.
+     *
+     * <p>Devolve 1 quando nao consegue ler o cabecalho: e' o comportamento antigo, e nesse caso
+     * o log avisa. Melhor restaurar algo com aviso do que falhar por nao conseguir contar.
+     */
+    private int ultimoConjunto(String bakCont, LogCallback log) {
+        DockerResult h = sqlcmd(log,
+            "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK=N'" + bakCont + "'", true);
+        if (h.exit != 0) {
+            log.log("[SqlServer] ⚠️ Nao consegui ler o cabecalho do .BAK (RESTORE HEADERONLY); "
+                  + "restaurando o primeiro conjunto. Se o arquivo tiver mais de um backup, o "
+                  + "migrado pode ser uma versao antiga.");
+            return 1;
+        }
+
+        // A saida vem separada por '|'. Position e' a 35a coluna no SQL Server 2019+, mas a
+        // posicao muda entre versoes: em vez de contar colunas, pegamos o maior inteiro da
+        // coluna que tambem casa com a contagem de linhas — ou, mais simples e estavel, o
+        // numero de linhas de dados, que E' a quantidade de conjuntos.
+        int linhas = 0;
+        String ultimaData = "";
+        for (String line : h.out.split("\\r?\\n")) {
+            if (!line.contains("|")) continue;
+            String[] cols = line.split("\\|");
+            if (cols.length < 10) continue;      // cabecalho/ruido
+            linhas++;
+            for (String col : cols) {
+                String d = dataPlausivel(col.trim());
+                if (d != null) ultimaData = d;
+            }
+        }
+
+        if (linhas <= 1) {
+            log.log("[SqlServer] Arquivo com 1 conjunto de backup.");
+            return 1;
+        }
+        log.log("[SqlServer] ⚠️ O .BAK contem " + linhas + " conjuntos de backup. Restaurando o "
+              + "MAIS RECENTE (posicao " + linhas + (ultimaData.isEmpty() ? "" : ", de " + ultimaData)
+              + "). Os anteriores sao versoes antigas da mesma base e foram ignorados.");
+        return linhas;
+    }
+
+    /**
+     * Uma data de backup plausivel, ou null.
+     *
+     * <p>O RESTORE HEADERONLY devolve ~50 colunas e varias parecem data. A primeira versao disto
+     * aceitava qualquer coisa no formato aaaa-mm-dd e anunciou ao operador "restaurando o de
+     * 7296-01-08" — o cabecalho tem campos de expiracao e checkpoint com valores fora de
+     * calendario. Um aviso com data errada e' pior que um aviso sem data: ele parece conferido.
+     */
+    static String dataPlausivel(String v) {
+        if (v == null) return null;
+        v = v.trim();   // nao depende de quem chama ter trimado
+        if (v.length() < 10 || v.charAt(4) != '-' || v.charAt(7) != '-') return null;
+        try {
+            int ano = Integer.parseInt(v.substring(0, 4));
+            if (ano < 1990 || ano > 2100) return null;      // expiracao/9999 e lixo de checkpoint
+        } catch (NumberFormatException e) { return null; }
+        return v.length() > 19 ? v.substring(0, 19) : v;    // corta os milissegundos
+    }
+
     /** RESTORE DATABASE a partir de um .BAK (descobre os arquivos lógicos via FILELISTONLY). */
     private boolean restaurarBak(File bak, String db, LogCallback log) {
         exec(log, false, TIMEOUT_CURTO, "docker", "exec", containerName, "mkdir", "-p", BACKUP_DIR);
@@ -254,8 +321,19 @@ public class GerenciadorSqlServer {
         DockerResult cp = exec(log, false, TIMEOUT_COPY, "docker", "cp", bak.getAbsolutePath(), containerName + ":" + bakCont);
         if (cp.exit != 0) { log.log("[SqlServer] ❌ Falha ao copiar .BAK: " + cp.out.trim()); return false; }
 
-        // Descobre nomes lógicos (Type D=dados, L=log)
-        DockerResult fl = sqlcmd(log, "SET NOCOUNT ON; RESTORE FILELISTONLY FROM DISK=N'" + bakCont + "'", true);
+        // QUAL conjunto restaurar. Um .BAK pode conter VARIOS backups anexados no mesmo
+        // arquivo — e' o que ferramentas de "AutoBackup" fazem, acrescentando um atras do
+        // outro. Sem FILE=N, o RESTORE pega o PRIMEIRO, que e' o mais ANTIGO.
+        //
+        // Em 18/09/2026 isso entregou um retrato de quatro meses atras: o
+        // AutoBackup_Hiper_2026-05-16_08-39.bak tinha dois conjuntos (16/05 e 15/09) e a
+        // migracao levou 7070 produtos em vez de 7357. Sem erro, sem aviso — o operador
+        // entregaria a base velha ao cliente sem ter como desconfiar.
+        int conjunto = ultimoConjunto(bakCont, log);
+
+        // FILELISTONLY tambem precisa do FILE: os nomes logicos podem mudar entre conjuntos.
+        DockerResult fl = sqlcmd(log, "SET NOCOUNT ON; RESTORE FILELISTONLY FROM DISK=N'" + bakCont
+            + "' WITH FILE=" + conjunto, true);
         if (fl.exit != 0) { log.log("[SqlServer] ❌ FILELISTONLY falhou: " + fl.out.trim()); return false; }
 
         StringBuilder moves = new StringBuilder();
@@ -279,8 +357,8 @@ public class GerenciadorSqlServer {
         if (moves.length() == 0) { log.log("[SqlServer] ❌ Não consegui ler os arquivos lógicos do backup."); return false; }
 
         log.log("[SqlServer] Restaurando banco '" + db + "' — pode demorar em backups grandes...");
-        String restore = "RESTORE DATABASE [" + db + "] FROM DISK=N'" + bakCont + "' WITH "
-            + moves + ", REPLACE, RECOVERY";
+        String restore = "RESTORE DATABASE [" + db + "] FROM DISK=N'" + bakCont + "' WITH FILE="
+            + conjunto + ", " + moves + ", REPLACE, RECOVERY";
         DockerResult rs = sqlcmd(log, restore, false, TIMEOUT_RESTORE);
         if (rs.exit != 0) { ultimoErroProvisao = rs.out; log.log("[SqlServer] ❌ RESTORE falhou: " + rs.out.trim()); return false; }
         log.log("[SqlServer] ✅ Restore concluído.");
