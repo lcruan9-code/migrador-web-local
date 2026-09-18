@@ -107,7 +107,10 @@ public class InterageFornecedorStep extends InterageStepBase {
                     pst.setString(7, fit(txt(rs, "EMAIL"), 80));                // email_site
                     pst.setString(8, fit(cnpj, 19));                            // cnpj_cpf
                     pst.setString(9, fit(txt(rs, "INSCEST"), 20));              // ie
-                    pst.setString(10, limparTelefone(fone1, 14));               // fone
+                    // O destino so' tem 'fone': com o mapeamento fixo em FONE1, fornecedor
+                    // que so' preencheu o FONE2 ficava sem telefone no cadastro, com o numero
+                    // visivel apenas na obs.
+                    pst.setString(10, primeiroFone(14, fone1, fone2));         // fone
                     pst.setString(11, limparTelefone(fax, 14));                 // fax
                     pst.setInt(12, ce[0]);                                      // id_cidade
                     pst.setInt(13, ce[1]);                                      // id_estado

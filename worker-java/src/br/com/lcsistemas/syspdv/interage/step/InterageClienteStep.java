@@ -81,7 +81,7 @@ public class InterageClienteStep extends InterageStepBase {
         Map<Integer, Integer> mapaPorInt    = new HashMap<Integer, Integer>();
 
         boolean somenteAtivos = ctx.getConfig().isSomenteClientesAtivos();
-        int ins = 0, ign = 0, err = 0, balcao = 0, inativos = 0;
+        int ins = 0, ign = 0, err = 0, balcao = 0, inativos = 0, doContato = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
@@ -146,6 +146,22 @@ public class InterageClienteStep extends InterageStepBase {
                 String fone1 = txt(rs, "FONE1");
                 String fone2 = txt(rs, "FONE2");
                 String fax = txt(rs, "FAX");
+                String contato = txt(rs, "CONTATO");
+
+                // O destino tem duas colunas de telefone e a origem tem tres lugares onde o
+                // numero pode estar. Com o mapeamento fixo (FONE1->telefone, FONE2->comercial),
+                // quem so' tinha o segundo preenchido ficava com o cadastro SEM telefone, e
+                // quem tinha o numero no CONTATO ficava sem os dois — o telefone aparecia so'
+                // na obs, que e' onde ninguem procura. Agora vale o primeiro que existir.
+                String telefone     = primeiroFone(14, fone1, fone2);
+                String telComercial = primeiroFone(25, fone2, fone1);
+                if (telComercial.equals(telefone)) telComercial = "";
+                if (telefone.isEmpty()) {
+                    // Ultimo recurso: o CONTATO e' texto livre ("MARIA 99999-1234"), entao so'
+                    // conta quando sobra numero de telefone de verdade.
+                    telefone = foneDeTextoLivre(contato, 14);
+                    if (!telefone.isEmpty()) doContato++;
+                }
 
                 int[] ce = resolverCidade(cidades, txt(rs, "CIDADE"), txt(rs, "UF"),
                                           cidadeDef, estadoDef);
@@ -161,10 +177,10 @@ public class InterageClienteStep extends InterageStepBase {
                     pst.setString(7, fit(txt(rs, "BAICLI"), 45));
                     pst.setString(8, fit(txt(rs, "CEP"), 15));
                     pst.setString(9, fit(txt(rs, "PONTOREF"), 80));         // referencia
-                    pst.setString(10, limparTelefone(fone1, 14));           // telefone
-                    pst.setString(11, limparTelefone(fone2, 14));           // tel_comercial
+                    pst.setString(10, telefone);                           // telefone
+                    pst.setString(11, telComercial);                       // tel_comercial
                     pst.setString(12, limparTelefone(fax, 14));             // fax
-                    pst.setString(13, fit(obsCliente(fone1, fone2, fax, txt(rs, "CONTATO")), 100));
+                    pst.setString(13, fit(obsCliente(fone1, fone2, fax, contato), 100));
                     pst.setString(14, fit(txt(rs, "EMAIL"), 100));          // email_adi
                     pst.setString(15, fit(cgc, 19));                        // cpf_cnpj
                     pst.setString(16, fit(pj ? inscest : "", 20));          // ie
@@ -210,6 +226,7 @@ public class InterageClienteStep extends InterageStepBase {
         ctx.setMapaCliente(mapaPorInt);
         LOG.info("[InterageClienteStep] clientes=" + ins
             + (somenteAtivos ? " inativos que ficaram de FORA=" : " inativos migrados como INATIVOS=") + inativos
+            + " telefone recuperado do CONTATO=" + doContato
             + " balcao 'CONSUMIDOR' ignorado=" + balcao
             + " codcli mapeados=" + mapaPorCodigo.size());
         contarInseridos(ctx, ins);

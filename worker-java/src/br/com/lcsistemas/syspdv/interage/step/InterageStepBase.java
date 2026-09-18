@@ -169,6 +169,40 @@ public abstract class InterageStepBase extends StepBase {
      * ({@code telefone}/{@code tel_comercial}/{@code fax}): regra fixa da casa (memória §4),
      * telefone de cliente nunca fica só na observação.
      */
+    /**
+     * Primeiro dos campos de telefone que sobra com digitos, ja' limpo.
+     *
+     * <p>Existe porque a origem tem mais campos de telefone do que o destino tem colunas, e o
+     * mapeamento fixo (FONE1 para telefone, FONE2 para o comercial) deixava o cadastro SEM
+     * telefone sempre que o cliente so' tinha o segundo preenchido. O numero ficava visivel na
+     * obs e invisivel no campo — que e' onde o usuario do LC procura.
+     *
+     * <p>Aqui vale o que a origem gravou: campo dedicado de telefone com qualquer digito e'
+     * aceito, porque quem digitou ali quis dizer telefone.
+     */
+    protected static String primeiroFone(int maxLen, String... candidatos) {
+        for (String c : candidatos) {
+            String t = limparTelefone(c, maxLen);
+            if (!t.isEmpty()) return t;
+        }
+        return "";
+    }
+
+    /** Minimo de digitos para um texto livre ser aceito como telefone (fixo sem DDD). */
+    private static final int DIGITOS_MINIMOS_TEXTO_LIVRE = 8;
+
+    /**
+     * Telefone escondido num campo de TEXTO LIVRE (o CONTATO, que guarda "MARIA 99999-1234").
+     *
+     * <p>Exige {@value #DIGITOS_MINIMOS_TEXTO_LIVRE} digitos — um fixo sem DDD. Sem esse piso,
+     * um contato chamado "JOAO 2" viraria o telefone "2" no cadastro do cliente: pior que o
+     * campo vazio, porque parece preenchido.
+     */
+    protected static String foneDeTextoLivre(String texto, int maxLen) {
+        String digitos = limparTelefone(texto, maxLen);
+        return digitos.length() >= DIGITOS_MINIMOS_TEXTO_LIVRE ? digitos : "";
+    }
+
     protected static String obsCliente(String fone1, String fone2, String fax, String contato) {
         return "FONE-1 :" + s(fone1)
              + "\nFONE-2 :" + s(fone2)
