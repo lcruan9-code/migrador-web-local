@@ -195,13 +195,23 @@ public class InterageProdutoStep extends InterageStepBase {
                 // Preços/estoque por filial
                 double[] p1 = fil1.get(codpro);
                 double precoVenda  = (p1 != null) ? p1[0] : 0.0;   // PRVAPRO
-                double precoVenda2 = (p1 != null) ? p1[1] : 0.0;   // PRATPRO
+                // preco_venda2 = preco de venda com o DESCONTO do produto aplicado (decisao do
+                // Ruan, 18/09/2026). Antes vinha de PRATPRO, que nesta base nao e' o preco 2 que
+                // o cliente usa. Conferido no produto 031541: 450,00 com 36% -> 288,00.
+                double percDesc    = (p1 != null && p1.length > 5) ? p1[5] : 0.0;
+                double precoVenda2 = 0.0;
                 double precoCusto  = (p1 != null) ? p1[2] : 0.0;   // PRCOMPRAVA
                 double precoCompra = (p1 != null) ? p1[3] : 0.0;   // PRCUSTOCOM
                 double estoque     = (p1 != null) ? p1[4] : 0.0;   // QTDPRO
 
                 Double v3 = fil2.get(codpro);
                 double precoVenda3 = (v3 != null) ? v3.doubleValue() : 0.0;
+
+                // O desconto so' vale entre 0 e 100: fora disso a origem esta' suja e aplicar
+                // devolveria preco negativo ou maior que o cheio, que e' pior que nao aplicar.
+                if (percDesc > 0.0 && percDesc < 100.0) {
+                    precoVenda2 = arredondar2(precoVenda * (1.0 - percDesc / 100.0));
+                }
 
                 // Correções finais do script, na ordem
                 if (precoVenda3 == 0.0 && vldesconto != null) precoVenda3 = numBR(vldesconto);
@@ -318,20 +328,29 @@ public class InterageProdutoStep extends InterageStepBase {
         try { return rs.getTimestamp(col); } catch (SQLException e) { return null; }
     }
 
-    /** TABPROFIL CODFIL=1 → CODPRO → [PRVAPRO, PRATPRO, PRCOMPRAVA, PRCUSTOCOM, QTDPRO]. */
+    /** Duas casas, como preco de venda — senao 450 com 36% viraria 288.00000000000006. */
+    static double arredondar2(double v) {
+        return Math.round(v * 100.0) / 100.0;
+    }
+
+    /** TABPROFIL CODFIL=1 → CODPRO → [PRVAPRO, PRATPRO, PRCOMPRAVA, PRCUSTOCOM, QTDPRO, PERCDESCCO]. */
     private Map<String, double[]> carregarFilial(Connection fb, int codfil) {
         Map<String, double[]> mapa = new HashMap<String, double[]>();
         Statement st = null; ResultSet rs = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT CODPRO, PRVAPRO, PRATPRO, PRCOMPRAVA, PRCUSTOCOM, QTDPRO "
-                + "FROM TABPROFIL WHERE CODFIL = " + codfil);
+            // PERCDESCCO e' o percentual de desconto do produto; nem toda versao tem, entao
+            // e' sondada e ausente vira 0 (sem desconto).
+            String colDesc = probeColumns(fb, "TABPROFIL").contains("PERCDESCCO")
+                ? "PERCDESCCO" : "CAST(0 AS NUMERIC(15,4))";
+            rs = st.executeQuery("SELECT CODPRO, PRVAPRO, PRATPRO, PRCOMPRAVA, PRCUSTOCOM, QTDPRO, "
+                + colDesc + " AS PERC_DESC FROM TABPROFIL WHERE CODFIL = " + codfil);
             while (rs.next()) {
                 String codpro = txt(rs, "CODPRO");
                 if (codpro.isEmpty() || mapa.containsKey(codpro)) continue;
                 mapa.put(codpro, new double[]{
                     numBR(rs, "PRVAPRO"), numBR(rs, "PRATPRO"), numBR(rs, "PRCOMPRAVA"),
-                    numBR(rs, "PRCUSTOCOM"), numBR(rs, "QTDPRO") });
+                    numBR(rs, "PRCUSTOCOM"), numBR(rs, "QTDPRO"), numBR(rs, "PERC_DESC") });
             }
         } catch (SQLException e) {
             LOG.warning("[InterageProdutoStep] TABPROFIL codfil=" + codfil + ": " + e.getMessage());
