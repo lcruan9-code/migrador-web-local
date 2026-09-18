@@ -174,6 +174,29 @@ public class HiperProdutoStep extends StepBase {
     }
 
     /** produto_sinonimo: (id_produto|id_variacao) → primeiro codigo_barras não-excluído. */
+    /**
+     * Quao parecido com codigo de barras de verdade um sinonimo e'.
+     *
+     * <p>So' contam os comprimentos de GTIN: 13 (EAN-13, o comum no Brasil), 14 (DUN-14),
+     * 12 (UPC-A) e 8 (EAN-8), e so' se for tudo digito. Qualquer outra coisa pontua zero —
+     * e' codigo interno, referencia ou lixo de digitacao.
+     *
+     * <p>Empate mantem o primeiro: sem isso a escolha viraria loteria da ordem do SELECT.
+     */
+    static int pontuarBarras(String cb) {
+        if (cb == null) return 0;
+        String d = cb.trim();
+        if (d.isEmpty()) return 0;
+        for (int i = 0; i < d.length(); i++) if (!Character.isDigit(d.charAt(i))) return 0;
+        switch (d.length()) {
+            case 13: return 4;
+            case 14: return 3;
+            case 12: return 2;
+            case 8:  return 1;
+            default: return 0;
+        }
+    }
+
     private Map<String, String> carregarBarras(Connection ms,
             br.com.lcsistemas.syspdv.hiper.HiperVariante variante) {
         Map<String, String> m = new HashMap<>();
@@ -190,7 +213,14 @@ public class HiperProdutoStep extends StepBase {
                 cb = cb.trim();
                 if (cb.isEmpty()) continue;
                 String key = s(rs.getString("idp")) + "|" + s(rs.getString("idv"));
-                m.putIfAbsent(key, cb);   // primeiro vence
+                // NAO e' "o primeiro vence". Nesta origem o mesmo produto tem varios
+                // sinonimos: o codigo interno E o EAN. No produto 10310 vinham, nesta ordem,
+                // "10310" (interno) e "7896557308187" (EAN) — e o primeiro ganhava. O produto
+                // ia para o LC com o codigo interno no campo de barras, o corretor de GTIN
+                // reprovava e limpava, e o operador via "faltou codigo de barras".
+                // Na base medida: 6.971 codigos de 4 digitos convivendo com 11.115 EANs.
+                String atual = m.get(key);
+                if (atual == null || pontuarBarras(cb) > pontuarBarras(atual)) m.put(key, cb);
             }
         } catch (SQLException e) { LOG.warning("[HiperProdutoStep] carregarBarras: " + e.getMessage()); }
         finally { close(rs); close(st); }
