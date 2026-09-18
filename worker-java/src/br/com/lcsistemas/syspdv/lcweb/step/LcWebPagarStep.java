@@ -28,11 +28,13 @@ public class LcWebPagarStep extends StepBase {
         exec(my, "DELETE FROM lc_sistemas.pagar");
 
         int ins = 0, ign = 0, err = 0;
+        boolean temEmAberto = probeColumns(pg, "public.pagar").contains("VALOR_EM_ABERTO");
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = pg.createStatement();
             rs = st.executeQuery(
-                "SELECT id_pessoa, cod_interno, data_lancamento, data_vencimento, parcela, valor_original " +
+                "SELECT id_pessoa, cod_interno, data_lancamento, data_vencimento, parcela, valor_original, " +
+                (temEmAberto ? "valor_em_aberto" : "valor_original") + " AS valor_devido " +
                 "FROM public.pagar WHERE status = 'CA'");
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(" +
@@ -54,7 +56,8 @@ public class LcWebPagarStep extends StepBase {
                 Date   dLanc = safeGetDate(rs, "data_lancamento");
                 Date   dVen  = safeGetDate(rs, "data_vencimento");
                 String parc  = s(rs.getString("parcela"));
-                double valor = clamp(rs.getDouble("valor_original"));
+                double valor    = clamp(rs.getDouble("valor_original"));
+                double devido   = clamp(rs.getDouble("valor_devido"));
                 String lancStr = (dLanc != null ? dLanc.toString() : new Date(System.currentTimeMillis()).toString());
 
                 try {
@@ -64,8 +67,12 @@ public class LcWebPagarStep extends StepBase {
                     pst.setString(4, lancStr + " 00:00:00");      // emissao
                     if (dVen != null) pst.setDate(5, dVen); else pst.setNull(5, Types.DATE);
                     pst.setString(6, parc.isEmpty() ? "1/1" : fit(parc, 10));
-                    pst.setDouble(7, valor);                      // valor_original
-                    pst.setDouble(8, valor);                      // valor
+                    pst.setDouble(7, valor);                      // valor_original (o cheio)
+                    // 'valor' e' o que se deve. Mesmo defeito do receber: titulo parcialmente
+                    // pago saia com o valor cheio. Nesta base o pagar nao tem abatimento nenhum
+                    // (120 titulos CA, original == em_aberto), entao aqui a mudanca e' de
+                    // semantica — passa a estar certo quando aparecer um.
+                    pst.setDouble(8, devido);                     // valor (saldo devedor)
                     pst.setString(9, "MIGRACAO LC WEB: " + stamp);
                     pst.executeUpdate();
                     ins++;

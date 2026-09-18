@@ -11,6 +11,19 @@ import java.util.Map;
 /**
  * LC WEB (Postgres public.receber where status='CA') → lc_sistemas.receber
  * id_pessoa → cliente.id via mapaCliente; não mapeado é ignorado (SCRIPT: id_cliente is not null).
+ *
+ * <p><b>O valor migrado é o que está EM ABERTO, não o original.</b> Até 18/09/2026 esta consulta
+ * levava {@code valor_original}, e título parcialmente pago era cobrado de novo pelo valor cheio.
+ * Medido na base Griff: o cliente 5e6748c4-ada7-46cf-a881-ad2317531fad tinha um título de
+ * R$ 184,90 com R$ 150,00 já abatidos — ia para o LC como R$ 184,90.
+ *
+ * <p><b>Por que a coluna e não a conta.</b> Seria tentador calcular
+ * {@code valor_original - valor_abatido}, mas na mesma base quatro títulos divergem: têm
+ * {@code valor_devolvido = 80,00} e abatido zero. O {@code valor_em_aberto} já desconta
+ * abatimento, desconto, devolução e excedente — é o número que a origem considera devido, e
+ * reproduzir essa conta aqui seria reimplementar (mal) a regra do sistema de origem.
+ *
+ * <p>Na base medida: 14.426 títulos CA, 28 com abatimento, diferença total de R$ 5.095,71.
  */
 public class LcWebReceberStep extends StepBase {
 
@@ -27,12 +40,23 @@ public class LcWebReceberStep extends StepBase {
 
         exec(my, "DELETE FROM lc_sistemas.receber");
 
-        int ins = 0, ign = 0, err = 0;
+        int ins = 0, ign = 0, err = 0, abatidos = 0, quitados = 0;
+        boolean temEmAberto = probeColumns(pg, "public.receber").contains("VALOR_EM_ABERTO");
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
+            // A coluna e' sondada, nao assumida: versoes antigas do LC WEB podem nao te-la, e
+            // ai' o certo e' migrar pelo original (cobrar demais e' visivel e corrigivel; nao
+            // migrar o titulo, nao).
+            if (!temEmAberto) {
+                LOG.warning("[LcWebReceberStep] public.receber nao tem 'valor_em_aberto' nesta base — "
+                    + "migrando pelo valor_original; titulo parcialmente pago vai sair cheio.");
+            }
+            String colValor = temEmAberto ? "valor_em_aberto" : "valor_original";
+
             st = pg.createStatement();
             rs = st.executeQuery(
-                "SELECT id_pessoa, cod_interno, data_lancamento, data_vencimento, parcela, valor_original " +
+                "SELECT id_pessoa, cod_interno, data_lancamento, data_vencimento, parcela, " +
+                "valor_original, " + colValor + " AS valor_devido " +
                 "FROM public.receber WHERE status = 'CA'");
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
@@ -56,7 +80,12 @@ public class LcWebReceberStep extends StepBase {
                 Date   dLanc = safeGetDate(rs, "data_lancamento");
                 Date   dVen  = safeGetDate(rs, "data_vencimento");
                 String parc  = s(rs.getString("parcela"));
-                double valor = clamp(rs.getDouble("valor_original"));
+                double valor   = clamp(rs.getDouble("valor_devido"));
+                double original = clamp(rs.getDouble("valor_original"));
+                if (valor > 0 && valor < original) abatidos++;
+                // Titulo aberto sem saldo devedor nao e' conta a receber: entraria no LC como
+                // cobranca de R$ 0,00. Na base medida nao havia nenhum, mas o caso existe.
+                if (valor <= 0) { quitados++; ign++; continue; }
                 String lancStr = (dLanc != null ? dLanc.toString() : new Date(System.currentTimeMillis()).toString());
 
                 try {
@@ -82,6 +111,10 @@ public class LcWebReceberStep extends StepBase {
             throw new MigracaoException(getNome(), "Erro lendo public.receber: " + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
+        LOG.info("[LcWebReceberStep] receber=" + ins
+            + " (valor migrado: " + (temEmAberto ? "EM ABERTO" : "original — coluna ausente") + ")"
+            + " parcialmente pagos=" + abatidos
+            + " sem saldo devedor ignorados=" + quitados);
         contarInseridos(ctx, ins); contarIgnorados(ctx, ign); contarErros(ctx, err);
     }
 
