@@ -195,13 +195,34 @@ function ResolvePublico {
 
 Clear-DnsClientCache -ErrorAction SilentlyContinue
 
+# ANTES de tentar o /health: esta maquina consegue sequer RESOLVER o nome?
+#
+# Em 21/09/2026 a reconexao levou 4min20 e o Ruan concluiu, com razao, que o .bat tinha
+# travado. Tres desses minutos foram as 18 tentativas abaixo batendo num nome que o
+# resolvedor local desta maquina nao conhece - 18 fracassos garantidos antes de o script
+# perguntar ao resolvedor publico e seguir em frente.
+#
+# A janela curta existe porque tunel recem-criado leva alguns segundos para propagar: o
+# que se quer separar e' "ainda nao propagou" de "este resolvedor nunca vai saber".
+$resolveLocal = $false
+foreach ($i in 1..4) {                        # ~20s, so' para dar tempo de propagar
+    if (Resolve-DnsName -Name $host_ -Type A -ErrorAction SilentlyContinue | Where-Object IPAddress) {
+        $resolveLocal = $true; break
+    }
+    Start-Sleep -Seconds 5
+}
+
 $okTunel = $false
-foreach ($i in 1..18) {                       # ~3 min de janela
-    try {
-        $r = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 10
-        if ($r.ok) { $okTunel = $true; break }
-    } catch { }
-    Start-Sleep -Seconds 10
+if ($resolveLocal) {
+    foreach ($i in 1..18) {                   # ~3 min de janela
+        try {
+            $r = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 10
+            if ($r.ok) { $okTunel = $true; break }
+        } catch { }
+        Start-Sleep -Seconds 10
+    }
+} else {
+    Escrever "DNS local nao resolve $host_ - pulando o teste pelo tunel (seriam 3 min de espera inutil)."
 }
 
 if ($okTunel) {
