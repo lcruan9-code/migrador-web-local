@@ -109,6 +109,10 @@ public final class RegistroSistemas {
         // IBGE direto. Isolado em br...syspdv.rm.
         MAP.put("rm", new Origem("sqlserver", "dbo", "rm"));
         MAP.put("moderniza", new Origem("sqlserver", "dbo", "moderniza")); // MODERNIZA / Lojamix (.bak SQL Server)
+        // CMM SISTEMAS: tabelas no schema "dbo" do banco restaurado "cmmsistemas" (.bak).
+        // Produto (Produtos+EstFil)/cliente/fornecedor (Clientes+CadFor) + lookups
+        // (Grupos/Marcas/Unidades/Tributos). Isolado em br...syspdv.cmm.
+        MAP.put("cmmsistemas", new Origem("sqlserver", "dbo", "cmmsistemas"));
         // (novos sistemas SQL Server entram aqui)
 
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────

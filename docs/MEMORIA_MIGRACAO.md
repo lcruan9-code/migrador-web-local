@@ -338,3 +338,59 @@ sobre os literais entre aspas dá **falso positivo** em todo INSERT que concaten
 (`… + ID_EMPRESA + …`): a constante desaparece e o valor "falta". O script de contagem tem de
 trocar cada trecho não-literal por um token antes de contar. Está em
 `scratchpad/conta_insert.py` do ciclo do C-PLUS.
+
+---
+
+## 10. Lições do CMM SISTEMAS (promovido em 2026-09-22, banco `Segunda_almeidaDestino.bak`)
+
+**10.1 — O `.txt` deste sistema é MySQL-staging, não SQL Server.** O gabarito e o script
+(`docs/gabaritos/cmmsistemas.md`, `2 - SCRIPT.txt`) foram escritos contra uma cópia já importada
+no MySQL (schema `cmm_sistemas`, tabelas/colunas minúsculas: `produtos`, `grupos`, `contasreceber`…).
+O banco real (SQL Server, schema `dbo`) tem nomes **completamente diferentes**: `Produtos`,
+`Grupos`, `Marcas`, `Unidades`, `Tributos`, `EstFil`, `Clientes`, `ContasReceber`, `ContasPagar`
+(PascalCase). Sem restaurar o `.bak` e listar `INFORMATION_SCHEMA.COLUMNS` antes de escrever o
+step, qualquer suposição de nome bate errado — o de-para column-a-column teve de ser refeito do
+zero a partir do schema real, usando o `.txt` só para a **regra de negócio**.
+
+**10.2 — Fornecedor mora dentro de Clientes.** Não há tabela própria de fornecedor: é
+`dbo.Clientes WHERE CadFor = 1`. O `ContasPagar.CodFor` referencia `Clientes.CodCli` do mesmo jeito
+que `ContasReceber.CodCli` — os dois mapas (`mapaClienteCmm`, `mapaFornecedorCmm`) são chaveados
+pelo mesmo `CodCli`, o que evita o join por nome que o `.txt` original fazia (`fornecedor.nome =
+clientes.nome`), mais frágil.
+
+**10.3 — CST/CFOP por `id` fixo, não por `codigotributario`.** Diferente do RM (que resolve
+dinamicamente via `SELECT codigotributario, tabela FROM lc_sistemas.cst`), o script CMM hardcoda
+os `id` da tabela `cst` diretamente (22/19/20/15 para SIMPLES, 10/5/1 para NORMAL). Conferido
+contra o seed de `banco_novo.sql`: são os mesmos `id` de sempre (`cst` é dado de referência estático
+do app, igual em todo destino), então o hardcode é seguro — só decidiu não duplicar uma consulta
+que sempre devolve o mesmo resultado. `id_cfop` é sempre 289, exceto quando `id_cst` é 22 (então
+355) — o mesmo par de constantes que RM/Better já usam.
+
+**10.4 — Categoria/Fabricante podem fechar em zero, e é o dado certo.** O SCRIPT exclui
+`'PADRAO','GERAL','DIVERSOS'` de `Grupos`/`Marcas`; no banco de teste (`Segunda_almeidaDestino`),
+`Grupos` só tinha `GERAL` e `Marcas` só tinha `Diversos` — os dois excluídos, os dois steps
+fecharam com `inseridos=0`. Não é bug (mesma lição do INTERAGE, §8.4): o produto ainda resolve
+`id_categoria`/`id_fabricante` para os defaults (`id=1`) via `AjusteGeralStep`.
+
+**10.5 — `estoque`/`ajusteestoque`/`estoquesaldo`/`grupotributacao` não têm step próprio.** Igual
+ao INTERAGE (§8.1): o `AjusteGeralStep` e o `GrupoTributacaoStep` compartilhados fazem esse
+trabalho a partir de `produto.estoque` (preenchido pelo `ProdutoStep` via `LEFT JOIN EstFil ON
+CodFil=1`) e de `produto.id_cst`/`id_ncm`. Escrever um step próprio para essas tabelas seria
+trabalho duplicado.
+
+**10.6 — Telefone: a regra da casa (§4) vence o SQL literal do script.** O `.txt` original grava
+telefone/celular como STRING formatada (`replace(telefone,')',')9')` etc.), incompatível com o
+padrão do worker (dígitos via `limparTelefone`). Onde o script mexe em formato de telefone, a regra
+geral do worker manda — não o literal do `.txt` (diferente de decisões de negócio como cascata de
+CST ou filtro de categoria, onde o `.txt` manda).
+
+**10.7 — Smoke local: teste contra MySQL descartável não reflete o destino real (H2).** O worker
+roda em "Modo SQL Output" com destino **H2 embutido** (`MODE=MySQL`), não MySQL de verdade — ver
+`MigracaoEngine.migrar()` (bootstrap via `SqlFileRunner.runFromResource(...banco_novo.sql)`). Rodar
+o `GrupoTributacaoStep` contra um MySQL 5.7 de teste (o container `uni-test-mysql` do §2) falhou com
+`Can't reopen table: 't'` — restrição do cliente/servidor MySQL a `TEMPORARY TABLE` referenciada
+duas vezes na mesma query. Contra H2 (o destino real), o mesmo step passou limpo. **Para validar um
+sistema novo ponta-a-ponta, monte o destino H2 exatamente como o `MigracaoEngine` monta** (schema
+`lc_sistemas` + bootstrap de `banco_novo.sql` + `SET REFERENTIAL_INTEGRITY`), não um MySQL solto —
+senão um falso-negativo no `GrupoTributacaoStep` pode custar um ciclo inteiro de investigação em
+código que não tem bug nenhum.

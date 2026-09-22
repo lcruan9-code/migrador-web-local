@@ -342,6 +342,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("cmmsistemas".equalsIgnoreCase(sistema)) {
+            // CMM SISTEMAS SQL Server (.BAK, schema dbo, banco restaurado "cmmsistemas") —
+            // PRODUTO (Produtos+EstFil)/FORNECEDOR/CLIENTE (Clientes, fornecedor via CadFor=1)
+            // + lookups (CATEGORIA/FABRICANTE/UNIDADE/NCM/CEST) + RECEBER/PAGAR (Situacao='A').
+            // Tributação por regime, ids fixos do SCRIPT. Cidade por IBGE direto (CodMun).
+            // Isolado em pacote próprio br.com.lcsistemas.syspdv.cmm.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.cmm.MigracaoCmm(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("hiper".equalsIgnoreCase(sistema)) {
             // HIPER SQL Server (.BAK 2025, schema dbo) — PRODUTO (produto+produto_variacao/grade +
             // saldo_estoque)/FORNECEDOR/CLIENTE (entidade+pessoa_fisica/juridica) + lookups
