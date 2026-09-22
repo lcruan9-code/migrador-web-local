@@ -230,10 +230,25 @@ esteja.
 
 ### Como promover um sistema
 
-Os dois lados mudam **juntos**, sempre:
+**Atualizado em 2026-09-22 — o passo 2 abaixo estava desatualizado e quebra o build.**
+`SistemaCatalogado.status` em `sistemasCatalogados.ts` é tipado como
+`Exclude<StatusSistema, "ok">` — o TypeScript **rejeita** `status: "ok"` ali (erro só aparece
+no build da Vercel, não no `tsc` local se você não rodar `next build`). O correto, pelo próprio
+cabeçalho do arquivo ("quando um sistema é mapeado no worker, ele sai deste arquivo e entra em
+SISTEMAS — a tarja sobe para 'Ok' sozinha"):
+
+Os lados mudam **juntos**, sempre:
 
 1. tirar o nome de `SEM_VALIDACAO_EM_BANCO_REAL`, em `adaptador/FabricaMigracao.java`;
-2. mudar `status` para `"ok"` em `portal/src/lib/sistemasCatalogados.ts`.
+2. **remover** a linha do sistema em `portal/src/lib/sistemasCatalogados.ts` (não editar
+   `status` — o arquivo é só para "mapeado"/"incompleto", e no rodapé diz "ARQUIVO GERADO —
+   não editar à mão", mas a remoção pontual de uma linha promovida é segura);
+3. **adicionar** o sistema em `portal/src/lib/catalogoSistemas.ts` (array `SISTEMAS`, o
+   contrato de verdade com o worker) e, se for origem SQL Server, no `Set`
+   `SISTEMAS_SQLSERVER` logo abaixo do array.
+
+Rodar `cd portal && npx next build` antes de dar push é o jeito de pegar esse erro de tipo
+**antes** da Vercel — o `next build` local falha exatamente com a mesma mensagem.
 
 O `GuardaCatalogoSmoke` compara os dois e **reprova o deploy** se divergirem. Foi
 posto ali porque as duas fontes são separadas: promover num lugar e esquecer do
