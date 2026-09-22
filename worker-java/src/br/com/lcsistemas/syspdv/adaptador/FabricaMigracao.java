@@ -342,6 +342,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("sgasistemas".equalsIgnoreCase(sistema)) {
+            // SGA SISTEMAS Firebird (SAC4WIN.FDB) — PRODUTO (PRODUTOS+RESUMOESTOQUEMES+
+            // PROREFERENCIA)/FORNECEDOR/CLIENTE (+ CEPS p/ endereço) + lookups (CATEGORIA/
+            // SUBCATEGORIA/FABRICANTE/UNIDADE/NCM/CEST) + RECEBER (ARECEBER+VENDAS+
+            // RECEBIMENTOS)/PAGAR (APAGAR+COMPRAS+FORNECEDORES). Tributação por regime.
+            // Cidade por IBGE direto (CEPS.IDCIDADE). Isolado em br...syspdv.sga.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sga.MigracaoSga(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("cmmsistemas".equalsIgnoreCase(sistema)) {
             // CMM SISTEMAS SQL Server (.BAK, schema dbo, banco restaurado "cmmsistemas") —
             // PRODUTO (Produtos+EstFil)/FORNECEDOR/CLIENTE (Clientes, fornecedor via CadFor=1)

@@ -409,3 +409,79 @@ sistema novo ponta-a-ponta, monte o destino H2 exatamente como o `MigracaoEngine
 `lc_sistemas` + bootstrap de `banco_novo.sql` + `SET REFERENTIAL_INTEGRITY`), não um MySQL solto —
 senão um falso-negativo no `GrupoTributacaoStep` pode custar um ciclo inteiro de investigação em
 código que não tem bug nenhum.
+
+**10.8 — `sistemasCatalogados.ts` não aceita `status: "ok"` — é um erro de tipo, não estilo.**
+`SistemaCatalogado.status` é `Exclude<StatusSistema, "ok">` de propósito (o cabeçalho do arquivo
+já dizia isso: "quando um sistema é mapeado no worker, ele **sai** deste arquivo e entra em
+SISTEMAS"). Setar `status:"ok"` ali compila normal no editor e só quebra no `next build` — que é
+exatamente o que a Vercel roda no deploy. Aconteceu na promoção do CMM: o primeiro push
+publicado ficou com o site na versão antiga porque o build da Vercel falhou (TS2322) e ninguém
+tinha rodado `next build` local antes. Corrigido na seção "Como promover um sistema" acima — a
+promoção correta é **remover** a linha de `sistemasCatalogados.ts` e **adicionar** em
+`catalogoSistemas.ts`.
+
+**10.9 — Vercel não republica sozinha a cada push.** `deploy/Publicar-Producao.ps1` (chamado pelo
+`RECONECTAR.bat`) só reaponta/republica o portal na Vercel quando a URL do túnel Cloudflare mudou
+desde a última vez — é assim que evita rebuilds desnecessários. Um push que só muda código do
+portal (sem reiniciar o worker/túnel) **não** dispara deploy na Vercel sozinho. Para forçar:
+`powershell -File deploy\Publicar-Producao.ps1 -Forcar`. Sem isso, o `git push` atualiza o
+GitHub (e o worker via Actions) mas o site em produção continua servindo o commit anterior.
+
+---
+
+## 11. Lições do SGA SISTEMAS (promovido em 2026-09-22, banco `SAC4WIN.FDB`)
+
+**11.1 — Colunas "Id" no Firebird podem ser VARCHAR, não int.** `IDPRODUTO`, `IDGRUPO`,
+`IDSUBGRUPO`, `IDMARCA`, `IDCLIENTE`, `IDFORNECEDOR`, `IDCEP`, `IDCOMPRA`, `IDPARCELA`,
+`IDCARTAO`, `CODIGOBARRA` são todos `VARCHAR(25)` neste banco, apesar do nome. Só
+`CODIGOPRODUTO`/`CODIGOCLIENTE`/`CODIGOFORNECEDOR` são `INTEGER` de verdade. Confirmado via
+`RDB$RELATION_FIELDS` **antes** de escrever qualquer step — a mesma lição do INTERAGE (§8.2),
+de novo confirmada: nunca assuma tipo pelo nome da coluna.
+
+**11.2 — O `.txt` altera a tabela de DESTINO, não só a de origem.** A maioria dos scripts só
+faz `ALTER TABLE` na origem (staging). O do SGA faz
+`alter table lc_sistemas.fornecedor add column codigo varchar(10)` — usa o próprio destino como
+staging para depois casar `PROREFERENCIA.IDFORNECEDOR` com esse `codigo`. Em Java isso não precisa
+tocar o schema: virou só um `Map<codigo, id>` construído durante o `INSERT` (via
+`RETURN_GENERATED_KEYS`), igual a qualquer outro mapa de resolução.
+
+**11.3 — Duas chaves diferentes para o mesmo fornecedor.** O produto liga a fornecedor por
+`PROREFERENCIA.IDFORNECEDOR = FORNECEDORES.CODIGOFORNECEDOR` (código), mas o `pagar` liga por
+**nome** (`FORNECEDORES.NOMEFORNECEDOR = lc_sistemas.fornecedor.nome`). O `FornecedorStep` monta
+os **dois** mapas (`mapaFornecedorSgaCodigo` e `mapaFornecedorSgaNome`) no mesmo laço de insert —
+não dá para adivinhar qual chave usar sem ler os dois blocos do `.txt` até o fim.
+
+**11.4 — `ativo` pode estar invertido na origem.** O SCRIPT faz `IF(ativo=0, 1, 0)` — não é erro
+de tradução, é o dado: nesta origem `ATIVO=0` significa "sem baixa" (produto válido) e `ATIVO=1`
+é o caso raro (excluído/baixado). Só ficou claro comparando a proporção esperada no gabarito
+(97% `ativo='1'` no destino) com o mapeamento — bateria trocado se fosse aplicado sem inverter.
+
+**11.5 — Cliente/fornecedor sem telefone nas colunas do INSERT.** Igual à lição 10.6 do CMM: o
+`.txt` do SGA só usa `TELEFONE`/`CELULAR`/`FAX` dentro do texto de `obs`, nunca nos campos
+`telefone`/`tel_comercial`/`fone`/`fax` do INSERT. A regra da casa (§4) venceu de novo: os steps
+gravam também nos campos próprios via `limparTelefone`, além do texto em `obs`.
+
+**11.6 — CST/CFOP por REGIME aqui é dinâmico (código real), não id fixo.** Diferente do CMM
+(que hardcodava `id` da tabela `cst` direto), o SGA computa um **código tributário** de verdade
+a partir de `PRODUTOS.CSTPRO` (3 dígitos: origem+CST) — NORMAL usa `substr(cstpro,2,2)`, SIMPLES
+faz cascata numérica (`0/10/20→'102'`, `60→'500'`, `41→'400'`, `40/50→'300'`, senão o próprio
+valor) — e só **depois** busca o `id` em `lc_sistemas.cst` por `codigotributario`+`tabela`, igual
+ao RM/SGBR. `id_cfop` continua fixo por `id_cst` (9 ou 22 → 355, senão 289 — mesmas constantes de
+sempre, batidas contra o seed de `banco_novo.sql`).
+
+**11.7 — Firebird 3.0/4.0/5.0 em rede não abrem ODS de versão diferente, mesmo isql local abrindo.**
+`isql.exe` conecta local (protocolo IPC/XNET do Windows) e não checa o ODS da mesma forma que o
+protocolo de rede (`jdbc:firebirdsql://`). O `SAC4WIN.FDB` é ODS 12.0 (Firebird 3.0): o `isql` do
+pacote 3.0.14 abriu de cara em local, mas o Firebird 4.0.6 via rede recusou com
+"found 12.0, support 13.0" — a versão do engine tem de bater com o ODS do arquivo pela via de
+rede, que é a que o worker de verdade usa (`GerenciadorFirebird` sobe o servidor certo por
+detecção de versão). Ao testar manualmente, confirme o ODS antes de escolher qual pasta
+`FIREBIRD/Firebird-X.Y.Z.manual` subir como servidor.
+
+**11.8 — Máquina de desenvolvimento já tem um Firebird de produção rodando na 3050.** Existe um
+`fbserver.exe` (não o `firebird.exe` deste repo) já ocupando a porta 3050 nesta máquina — é
+provavelmente serviço de produção para outros clientes, e `taskkill /IM firebird.exe` não o afeta
+(nome de processo diferente). Para testar uma versão específica do Firebird manualmente sem
+disputar porta, mude `RemoteServicePort` no `firebird.conf` da pasta escolhida para uma porta livre
+(ex.: 3052) — e **reverta o arquivo depois** (`git checkout`), porque `firebird.conf` e os
+`security*.fdb` de cada pasta `FIREBIRD/Firebird-X.Y.Z.manual` são versionados no repositório.
