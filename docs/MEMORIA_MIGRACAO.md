@@ -485,3 +485,23 @@ provavelmente serviço de produção para outros clientes, e `taskkill /IM fireb
 disputar porta, mude `RemoteServicePort` no `firebird.conf` da pasta escolhida para uma porta livre
 (ex.: 3052) — e **reverta o arquivo depois** (`git checkout`), porque `firebird.conf` e os
 `security*.fdb` de cada pasta `FIREBIRD/Firebird-X.Y.Z.manual` são versionados no repositório.
+
+**11.9 — BUG REAL DE PRODUÇÃO (corrigido em 22/09/2026): troca de versão ODS podia subir o
+Firebird só em IPv6, e o worker travava em "porta não respondeu".** Primeira migração real de SGA
+em produção falhou assim: `GerenciadorFirebird` detectou corretamente que o banco precisa de
+Firebird 3.0 (ODS 12.0), matou o processo antigo (2.5) que ocupava a porta 3050, e tentou subir o
+3.0.14 — mas o `firebird.exe -a` só fez bind em `[::1]` (IPv6), nunca em `127.0.0.1` (IPv4),
+provavelmente porque o socket IPv4 da porta recém-liberada ainda estava em TIME_WAIT no Windows.
+`portaAtiva("localhost", ...)` resolve "localhost" para IPv4 primeiro nesta máquina, então a
+checagem via socket **e** a URL JDBC de conexão real falhavam mesmo com o Firebird genuinamente
+de pé — "Porta 3050 não respondeu após 6 tentativas", migração inteira abortada.
+
+Reproduzido de forma determinística com o `SAC4WIN.FDB` real (harness descartável, mesmo fluxo de
+`MigracaoEngine.conectarOrigemComAutoRetry`). Corrigido em `GerenciadorFirebird`:
+`hostDeLoopbackQueResponde(porta, timeout)` agora testa `127.0.0.1` **e** `::1` explicitamente
+(não só o literal "localhost"), e `iniciarInstalacaoObtendoHost` devolve qual dos dois respondeu.
+`garantirConectividade` e `trocarParaVersao` usam esse host para **ajustar `config.setFbHost(...)`**
+quando a resposta veio só por IPv6 (vira `"[::1]"`, formato pronto para a URL JDBC). Sem isso,
+qualquer sistema que precise trocar de versão Firebird em produção (não só SGA — qualquer ODS
+diferente de 2.5) tinha risco de cair nesse mesmo travamento, de forma intermitente (só quando o
+Windows demorasse a liberar o TIME_WAIT do IPv4).

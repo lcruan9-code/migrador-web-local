@@ -139,8 +139,11 @@ public final class GerenciadorFirebird {
             // AJUSTE: Garante que qualquer tentativa anterior presa foi morta e o estado limpo
             pararProcessoAtivo();
 
-            boolean iniciou = iniciarInstalacao(inst, log);
-            if (iniciou) {
+            String hostReal = iniciarInstalacaoObtendoHost(inst, log);
+            if (hostReal != null) {
+                if (!"127.0.0.1".equals(hostReal) && !hostReal.equalsIgnoreCase(host)) {
+                    config.setFbHost(hostReal);
+                }
                 log.log("[Firebird] ✅ Firebird iniciado: " + inst.getNomePasta()
                     + " | porta: " + porta);
                 instalacaoAtiva = inst;
@@ -263,12 +266,23 @@ public final class GerenciadorFirebird {
      * @return {@code true} se o processo iniciou e a porta ficou ativa.
      */
     static boolean iniciarInstalacao(FirebirdInstalacao inst, LogCallback log) {
+        return iniciarInstalacaoObtendoHost(inst, log) != null;
+    }
+
+    /**
+     * Igual a {@link #iniciarInstalacao}, mas devolve qual endereço de loopback
+     * ("127.0.0.1" ou "[::1]") realmente respondeu, para o chamador poder ajustar
+     * {@code config.setFbHost(...)} — ver {@link #hostDeLoopbackQueResponde}.
+     *
+     * @return o host que respondeu, ou {@code null} se não iniciou/não respondeu.
+     */
+    static String iniciarInstalacaoObtendoHost(FirebirdInstalacao inst, LogCallback log) {
         File exe  = inst.getExeFile();
         File raiz = inst.getRaizDir();
 
         if (!exe.exists()) {
             log.log("[Firebird]   Executável não encontrado: " + exe.getAbsolutePath());
-            return false;
+            return null;
         }
 
         // GUARDA CRÍTICO: se a porta já está ativa ANTES de iniciarmos, qualquer
@@ -278,7 +292,7 @@ public final class GerenciadorFirebird {
             log.log("[Firebird]   Porta " + inst.getPorta()
                 + " já está ocupada por outro processo — não é possível iniciar "
                 + inst.getNomePasta() + " nessa porta.");
-            return false;
+            return null;
         }
 
         try {
@@ -300,13 +314,19 @@ public final class GerenciadorFirebird {
             if (!processoAtivo.isAlive()) {
                 log.log("[Firebird]   Processo encerrou prematuramente.");
                 processoAtivo = null;
-                return false;
+                return null;
             }
 
-            // Testar a porta com múltiplas tentativas
+            // Testar a porta com múltiplas tentativas — em IPv4 E IPv6 (ver
+            // hostDeLoopbackQueResponde: às vezes o processo só bind em IPv6).
             for (int t = 1; t <= TENTATIVAS_PORTA; t++) {
-                if (portaAtiva("localhost", inst.getPorta(), TIMEOUT_PORTA_MS)) {
-                    return true;
+                String host = hostDeLoopbackQueResponde(inst.getPorta(), TIMEOUT_PORTA_MS);
+                if (host != null) {
+                    if (!"127.0.0.1".equals(host)) {
+                        log.log("[Firebird]   Porta " + inst.getPorta()
+                            + " só respondeu em " + host + " (não em 127.0.0.1).");
+                    }
+                    return host;
                 }
                 log.log("[Firebird]   Aguardando porta " + inst.getPorta()
                     + "... (" + t + "/" + TENTATIVAS_PORTA + ")");
@@ -316,13 +336,13 @@ public final class GerenciadorFirebird {
             log.log("[Firebird]   Porta " + inst.getPorta() + " não respondeu após "
                 + TENTATIVAS_PORTA + " tentativas.");
             pararProcessoAtivo();
-            return false;
+            return null;
 
         } catch (Exception e) {
             LOG.warning("[Firebird] Erro ao iniciar " + inst.getNomePasta() + ": " + e.getMessage());
             log.log("[Firebird]   Erro ao iniciar: " + e.getMessage());
             pararProcessoAtivo();
-            return false;
+            return null;
         }
     }
 
@@ -541,6 +561,28 @@ public final class GerenciadorFirebird {
     }
 
     /**
+     * Descobre qual endereço de loopback realmente aceita conexão na porta dada.
+     *
+     * <p><b>Por que existe:</b> medido na prática (18/09→22/09/2026) que o
+     * {@code firebird.exe -a} desta pasta às vezes só faz bind em IPv6 ({@code ::1}),
+     * nunca em IPv4 ({@code 127.0.0.1}) — provavelmente porque a porta IPv4 acabou de
+     * ser liberada por {@link #liberarPorta} e o Windows a mantém em TIME_WAIT por um
+     * tempo, enquanto o socket IPv6 (nunca usado pelo processo anterior) fica livre na
+     * hora. "localhost" no Windows resolve para IPv4 primeiro, então tanto
+     * {@link #portaAtiva} quanto a URL JDBC de conexão real falhavam com a porta
+     * genuinamente ativa — a migração inteira caía com "porta não respondeu" mesmo com
+     * o Firebird de pé. Testar os dois literais decide sem ambiguidade qual host usar.
+     *
+     * @return "127.0.0.1", "[::1]" (já com colchetes, pronto para montar URL JDBC) ou
+     *         {@code null} se nenhum dos dois respondeu.
+     */
+    static String hostDeLoopbackQueResponde(int porta, int timeoutMs) {
+        if (portaAtiva("127.0.0.1", porta, timeoutMs)) return "127.0.0.1";
+        if (portaAtiva("::1", porta, timeoutMs)) return "[::1]";
+        return null;
+    }
+
+    /**
      * Tenta liberar a porta ocupada por um serviço Firebird não gerenciado por este gerenciador.
      *
      * <p>Estratégia (Windows, melhor-esforço):
@@ -737,14 +779,17 @@ public final class GerenciadorFirebird {
             pararProcessoAtivo();
 
             log.log("[Firebird] Tentando: " + inst.getNomePasta() + "...");
-            boolean ok = iniciarInstalacao(inst, log);
-            if (ok) {
+            String hostReal = iniciarInstalacaoObtendoHost(inst, log);
+            if (hostReal != null) {
+                if (!"127.0.0.1".equals(hostReal) && !hostReal.equalsIgnoreCase(config.getFbHost())) {
+                    config.setFbHost(hostReal);
+                }
                 instalacaoAtiva = inst;
                 log.log("[Firebird] ✅ Trocado com sucesso para: " + inst.getNomePasta()
                     + " | porta: " + porta);
                 return true;
             }
-            
+
             // AJUSTE: Limpa caso tenha falhado
             pararProcessoAtivo();
             log.log("[Firebird]   ❌ Falhou. Tentando próxima candidata...");
