@@ -43,11 +43,11 @@ import java.util.Set;
  * valor final das DUAS colunas é o {@code cod_cstpis} completado à esquerda. Gravamos direto
  * o resultado final; {@code cod_cstcofins} é lido mas descartado pelo próprio script.
  *
- * <p><b>preco_custo = preco_venda − 30%.</b> Vem do script
- * ({@code update produtos set preco_custo = (preco_venda - preco_venda*(30/100))}, com o
- * comentário "DIMINUIR 30% DO VALOR DE VENDA"), aplicado DEPOIS de copiar
- * {@code pco_liq} para preco_custo. É decisão do cliente, não cálculo do worker: o custo real
- * da origem ({@code prodlojas.pco_liq}) é sobrescrito de propósito.
+ * <p><b>preco_custo.</b> Vale o custo real da origem ({@code prodlojas.pco_liq}) sempre que
+ * ele for maior que zero. Só quando a origem não tem custo (pco_liq = 0) entra a regra do
+ * script ({@code update produtos set preco_custo = (preco_venda - preco_venda*(30/100))},
+ * comentário "DIMINUIR 30% DO VALOR DE VENDA"), que passa a ser o que era: um palpite para
+ * quem não tem custo. Decisão do cliente (2026-09-23).
  *
  * <p><b>prodlojas.</b> O script faz {@code update ... inner join prodlojas l on l.codigo =
  * p.codigo} sem agregação — com mais de uma loja por produto o resultado dependeria da ordem
@@ -69,14 +69,13 @@ public class NortesysProdutoStep extends StepBase {
     @Override public String getNome() { return "ProdutoStep"; }
 
     /**
-     * AUTO_INCREMENT alto de propósito: o script grava {@code produto.id = produtos.codigo}
-     * (id explícito). Um produto cujo código não seja numérico entra com id automático, e
-     * começar o contador acima de qualquer código plausível da origem evita que esse id
-     * automático colida com um id explícito de uma linha posterior.
+     * Padrão da casa: o primeiro produto migrado é o id 100000. O script da origem gravava
+     * {@code produto.id = produtos.codigo}, mas o LC numera o produto por conta própria —
+     * todos os outros sistemas do worker fazem assim. Decisão do cliente (2026-09-23).
      */
-    private static final int AUTO_INCREMENT_INICIAL = 1000000;
+    private static final int AUTO_INCREMENT_INICIAL = 100000;
 
-    /** SCRIPT: "DIMINUIR 30% DO VALOR DE VENDA" — custo = venda − 30% da venda. */
+    /** SCRIPT: "DIMINUIR 30% DO VALOR DE VENDA" — só quando pco_liq = 0 (ver javadoc). */
     private static final double DESCONTO_CUSTO = 0.30;
 
     @Override
@@ -132,12 +131,12 @@ public class NortesysProdutoStep extends StepBase {
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.produto("
-                + "trib_genero, datahora_cadastro, datahora_alteracao, observacoes, id, nome, "
+                + "trib_genero, datahora_cadastro, datahora_alteracao, observacoes, nome, "
                 + "descricao, codigo_barras, codigo, referencia, pode_balanca, trib_cofinssaida, "
                 + "trib_pissaida, id_fabricante, id_categoria, id_subcategoria, id_unidade, "
                 + "id_ncm, id_cest, preco_custo, preco_venda, estoque, estoque_minimo, "
                 + "preco_compra, id_fornecedor, id_cst, id_cfop, id_empresa, ativo) "
-                + "VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, 1, '1')");
+                + "VALUES (?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, 1, '1')");
 
             while (rs.next()) {
                 String codigo = NortesysCol.chave(rs.getString("codigo"));
@@ -171,9 +170,11 @@ public class NortesysProdutoStep extends StepBase {
                 double precoVenda  = loja != null ? loja.precoVenda  : 0.0;
                 double estoque     = loja != null ? loja.estoque     : 0.0;
                 double estoqueMin  = loja != null ? loja.estoqueMin  : 0.0;
-                // SCRIPT (decisão do cliente): custo = venda − 30% da venda. Sobrescreve o
-                // pco_liq que o próprio script tinha copiado antes.
-                double precoCusto  = NortesysCol.clamp(precoVenda - precoVenda * DESCONTO_CUSTO);
+                // Custo da origem manda; sem custo na origem, cai na regra dos 30%.
+                double precoLiq    = loja != null ? loja.precoLiq : 0.0;
+                double precoCusto  = NortesysCol.clamp(precoLiq > 0
+                                     ? precoLiq
+                                     : precoVenda - precoVenda * DESCONTO_CUSTO);
 
                 Integer idFabricante   = mapaFabricante.get(marca);
                 Integer idCategoria    = mapaCategoria.get(grupo);
@@ -187,39 +188,33 @@ public class NortesysProdutoStep extends StepBase {
                 int[] cstCfop = simples ? resolverSimples(cstIcms, mapaCst)
                                         : resolverNormal(cstIcms, mapaCst);
 
-                // SCRIPT: produto.id = produtos.codigo (id explícito). Código não numérico
-                // (ou zero) entra com id automático — ver AUTO_INCREMENT_INICIAL.
-                Integer idProduto = codigo.isEmpty() ? null : toIntOrNull(codigo);
-                if (idProduto != null && idProduto.intValue() <= 0) idProduto = null;
-
                 try {
                     pst.setString(1,  fit(genero, 3));
                     pst.setString(2,  agora);
                     pst.setString(3,  agora);
                     pst.setString(4,  observacoes);
-                    setIntOrNull(pst, 5, idProduto);
-                    pst.setString(6,  fit(nome.toUpperCase(), 250));
-                    pst.setString(7,  fit(aprese, 250));
-                    pst.setString(8,  fit(cbarra, 15));
-                    pst.setString(9,  fit(cbarra2, 50));
-                    pst.setString(10, fit(referencia, 50));
-                    pst.setString(11, balanca(balanca));
-                    pst.setString(12, fit(pis, 2));          // trib_cofinssaida = trib_pissaida
-                    pst.setString(13, fit(pis, 2));          // trib_pissaida
-                    setIntOrNull(pst, 14, idFabricante);
-                    setIntOrNull(pst, 15, idCategoria);
-                    setIntOrNull(pst, 16, idSubcategoria);
-                    setIntOrNull(pst, 17, idUnidade);
-                    setIntOrNull(pst, 18, idNcm);
-                    setIntOrNull(pst, 19, idCest);
-                    pst.setDouble(20, precoCusto);
-                    pst.setDouble(21, NortesysCol.clamp(precoVenda));
-                    pst.setDouble(22, NortesysCol.clamp(estoque));
-                    pst.setDouble(23, NortesysCol.clamp(estoqueMin));
-                    pst.setDouble(24, NortesysCol.clamp(precoCompra));
-                    setIntOrNull(pst, 25, idFornecedor);
-                    setIntOrNull(pst, 26, cstCfop[0] > 0 ? Integer.valueOf(cstCfop[0]) : null);
-                    pst.setInt(27, cstCfop[1]);
+                    pst.setString(5,  fit(nome.toUpperCase(), 250));
+                    pst.setString(6,  fit(aprese, 250));
+                    pst.setString(7,  fit(cbarra, 15));
+                    pst.setString(8,  fit(cbarra2, 50));
+                    pst.setString(9, fit(referencia, 50));
+                    pst.setString(10, balanca(balanca));
+                    pst.setString(11, fit(pis, 2));          // trib_cofinssaida = trib_pissaida
+                    pst.setString(12, fit(pis, 2));          // trib_pissaida
+                    setIntOrNull(pst, 13, idFabricante);
+                    setIntOrNull(pst, 14, idCategoria);
+                    setIntOrNull(pst, 15, idSubcategoria);
+                    setIntOrNull(pst, 16, idUnidade);
+                    setIntOrNull(pst, 17, idNcm);
+                    setIntOrNull(pst, 18, idCest);
+                    pst.setDouble(19, precoCusto);
+                    pst.setDouble(20, NortesysCol.clamp(precoVenda));
+                    pst.setDouble(21, NortesysCol.clamp(estoque));
+                    pst.setDouble(22, NortesysCol.clamp(estoqueMin));
+                    pst.setDouble(23, NortesysCol.clamp(precoCompra));
+                    setIntOrNull(pst, 24, idFornecedor);
+                    setIntOrNull(pst, 25, cstCfop[0] > 0 ? Integer.valueOf(cstCfop[0]) : null);
+                    pst.setInt(26, cstCfop[1]);
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -242,7 +237,7 @@ public class NortesysProdutoStep extends StepBase {
 
     /** Linha agregada de {@code prodlojas} por código de produto. */
     private static final class Loja {
-        double precoCompra, precoVenda, estoque, estoqueMin;
+        double precoCompra, precoVenda, precoLiq, estoque, estoqueMin;
         String fornecedor = "";
         boolean precosDefinidos;
     }
@@ -279,6 +274,7 @@ public class NortesysProdutoStep extends StepBase {
                 if (!l.precosDefinidos) {
                     l.precosDefinidos = true;
                     l.precoCompra = numBR(rs, "pco_compra");
+                    l.precoLiq    = numBR(rs, "pco_liq");   // custo real da origem
                     // SCRIPT: preco_venda = pco_remar ("VERIFICAR NO SELECT QUAL TEM O PREÇO
                     // DE VENDA CORRETO" — o script escolheu pco_remar, não pco_venda).
                     l.precoVenda  = numBR(rs, "pco_remar");
