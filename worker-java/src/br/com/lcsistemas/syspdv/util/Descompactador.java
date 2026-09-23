@@ -11,8 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.Enumeration;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
 
 /**
  * Descompacta uploads em .zip ou .rar antes do fluxo normal do worker.
@@ -22,7 +23,15 @@ import java.util.zip.ZipInputStream;
  * arquivo compactado e extraímos aqui, devolvendo o maior arquivo de origem
  * de banco encontrado dentro dele.
  *
- * ZIP é tratado com java.util.zip (nativo, sem dependência nova). RAR não tem
+ * ZIP é tratado com {@link ZipFile} (nativo, sem dependência nova) — e NÃO com
+ * ZipInputStream, que lê o cabeçalho local de cada entrada e recusa qualquer zip
+ * cujas entradas venham "guardadas" (STORED) com o tamanho num descritor depois
+ * dos dados: "only DEFLATED entries can have EXT descriptor". WinRAR e alguns
+ * geradores de zip produzem exatamente isso quando o arquivo já está comprimido.
+ * O ZipFile lê o diretório central, onde os tamanhos estão corretos, e passa.
+ * Se ainda assim o leitor do Java recusar, caímos para o 7-Zip da máquina.
+ *
+ * RAR não tem
  * biblioteca Java pura confiável para RAR5 (formato proprietário) — usamos o
  * UnRAR/WinRAR ou 7-Zip já instalados na máquina via ProcessBuilder.
  */
@@ -93,33 +102,45 @@ public final class Descompactador {
     //  ZIP — java.util.zip, sem dependência externa
     // =========================================================================
 
-    private static void extrairZip(Path zipPath, Path destino, Consumer<String> log) throws IOException {
+    private static void extrairZip(Path zipPath, Path destino, Consumer<String> log) throws Exception {
+        try {
+            extrairZipNativo(zipPath, destino, log);
+        } catch (IOException e) {
+            // Zip que o leitor do Java recusa (ex.: entrada STORED com descritor de
+            // tamanho depois dos dados). O 7-Zip abre — se estiver instalado.
+            String ferramenta = resolver7z();
+            if (ferramenta == null) throw e;
+            log.accept("[Descompactador] O leitor de ZIP do Java recusou o arquivo ("
+                + e.getMessage() + "). Tentando com o 7-Zip...");
+            rodarExtrator(ferramenta, "7z", zipPath, destino, log, "ZIP");
+        }
+    }
+
+    private static void extrairZipNativo(Path zipPath, Path destino, Consumer<String> log) throws IOException {
         Path destinoNormalizado = destino.normalize();
         long totalExtraido = 0;
         long proximoLog = LOG_A_CADA_BYTES;
 
-        try (ZipInputStream zis = new ZipInputStream(Files.newInputStream(zipPath))) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                if (entry.isDirectory()) {
-                    zis.closeEntry();
-                    continue;
-                }
+        try (ZipFile zip = new ZipFile(zipPath.toFile())) {
+            Enumeration<? extends ZipEntry> entradas = zip.entries();
+            while (entradas.hasMoreElements()) {
+                ZipEntry entry = entradas.nextElement();
+                if (entry.isDirectory()) continue;
 
                 // Guarda de path traversal: o destino final TEM que ficar dentro de
                 // destino/. Uma entrada "../../windows/system32/x" nao pode escapar.
                 Path alvo = destino.resolve(entry.getName()).normalize();
                 if (!alvo.startsWith(destinoNormalizado)) {
                     log.accept("[Descompactador] Entrada descartada (path traversal): " + entry.getName());
-                    zis.closeEntry();
                     continue;
                 }
 
                 Files.createDirectories(alvo.getParent());
                 byte[] buffer = new byte[BUFFER_BYTES];
-                try (OutputStream out = Files.newOutputStream(alvo)) {
+                try (InputStream in = zip.getInputStream(entry);
+                     OutputStream out = Files.newOutputStream(alvo)) {
                     int lidos;
-                    while ((lidos = zis.read(buffer)) > 0) {
+                    while ((lidos = in.read(buffer)) > 0) {
                         out.write(buffer, 0, lidos);
                         totalExtraido += lidos;
                         if (totalExtraido >= proximoLog) {
@@ -128,7 +149,6 @@ public final class Descompactador {
                         }
                     }
                 }
-                zis.closeEntry();
             }
         }
         log.accept("[Descompactador] ZIP extraído — total " + (totalExtraido / 1_048_576) + " MB.");
@@ -146,22 +166,27 @@ public final class Descompactador {
                 + "7-Zip instalado). Por favor, reenvie o arquivo compactado como .zip — "
                 + "qualquer WinRAR ou 7-Zip gera um .zip a partir do mesmo conteúdo.");
         }
+        rodarExtrator(ferramenta[0], ferramenta[1], rarPath, destino, log, "RAR");
+    }
 
-        String exe = ferramenta[0];
-        String tipo = ferramenta[1]; // "unrar" ou "7z"
-
+    /**
+     * Roda o extrator externo (UnRAR ou 7-Zip) e espera o processo terminar,
+     * repassando a saída para o log do job.
+     */
+    private static void rodarExtrator(String exe, String tipo, Path arquivo, Path destino,
+                                      Consumer<String> log, String rotulo) throws Exception {
         List<String> comando = new ArrayList<>();
         comando.add(exe);
         if ("7z".equals(tipo)) {
             comando.add("x");
             comando.add("-y");
             comando.add("-o" + destino.toAbsolutePath());
-            comando.add(rarPath.toAbsolutePath().toString());
+            comando.add(arquivo.toAbsolutePath().toString());
         } else {
             comando.add("x");
             comando.add("-y");
             comando.add("-o+");
-            comando.add(rarPath.toAbsolutePath().toString());
+            comando.add(arquivo.toAbsolutePath().toString());
             comando.add(destino.toAbsolutePath() + File.separator);
         }
 
@@ -170,6 +195,7 @@ public final class Descompactador {
         pb.redirectErrorStream(true);
         Process proc = pb.start();
 
+        String prefixo = "7z".equals(tipo) ? "[7-Zip] " : "[UnRAR] ";
         try (InputStream in = proc.getInputStream()) {
             byte[] buffer = new byte[4096];
             StringBuilder linha = new StringBuilder();
@@ -178,7 +204,7 @@ public final class Descompactador {
                 for (int i = 0; i < lidos; i++) {
                     char c = (char) buffer[i];
                     if (c == '\n') {
-                        log.accept("[UnRAR] " + linha);
+                        log.accept(prefixo + linha);
                         linha.setLength(0);
                     } else if (c != '\r') {
                         linha.append(c);
@@ -186,23 +212,35 @@ public final class Descompactador {
                 }
             }
             if (linha.length() > 0) {
-                log.accept("[UnRAR] " + linha);
+                log.accept(prefixo + linha);
             }
         }
 
         boolean terminou = proc.waitFor(TIMEOUT_MINUTOS, TimeUnit.MINUTES);
         if (!terminou) {
             proc.destroyForcibly();
-            throw new IllegalStateException("Extração do .rar excedeu o tempo limite de "
+            throw new IllegalStateException("Extração do " + rotulo + " excedeu o tempo limite de "
                 + TIMEOUT_MINUTOS + " minutos.");
         }
 
         int exitCode = proc.exitValue();
         if (exitCode != 0) {
-            throw new IllegalStateException("Extração do .rar falhou (código " + exitCode
-                + "). Verifique os logs acima ou reenvie como .zip.");
+            throw new IllegalStateException("Extração do " + rotulo + " falhou (código " + exitCode
+                + "). Verifique os logs acima.");
         }
-        log.accept("[Descompactador] RAR extraído com sucesso.");
+        log.accept("[Descompactador] " + rotulo + " extraído com sucesso.");
+    }
+
+    /** 7-Zip instalado (único que sabe abrir .zip e .rar); null se não houver. */
+    static String resolver7z() {
+        String[] candidatos = {
+            "C:\\Program Files\\7-Zip\\7z.exe",
+            "C:\\Program Files (x86)\\7-Zip\\7z.exe",
+        };
+        for (String c : candidatos) {
+            if (Files.exists(Paths.get(c))) return c;
+        }
+        return existeNoPath("7z") ? "7z" : null;
     }
 
     /** Procura, em ordem, uma ferramenta capaz de extrair .rar. Devolve {caminho, tipo} ou null. */
