@@ -83,6 +83,14 @@ public final class RegistroSistemas {
         // tabela B via cascata do .txt; NORMAL nao coberto pelo .txt original — ver
         // pendencia em ProsystemCstCfopStep). Isolado em br...syspdv.prosystem.
         MAP.put("prosystem", new Origem("mysqldump", "", "prosystem"));
+        // SYS LOJA / TK2000: dump .sql com o CREATE DATABASE + USE do proprio cliente — o
+        // nome do banco varia (a base de referencia veio como "sysloja_fiscal", o script fala
+        // "sysloja"), por isso o schema real e' sondado em execucao (SyslojaEsquema) e o nome
+        // abaixo vale so' como banco default da conexao. PRODUTO (produtos+codbarra)/CLIENTE/
+        // FORNECEDOR + lookups (categoria=cdgrupos, fabricante=cadlabor, unidade, NCM, CEST) +
+        // RECEBER (duplrece)/PAGAR (duplpaga), so' o que esta em aberto. Tributacao por regime.
+        // Isolado em br...syspdv.sysloja.
+        MAP.put("sysloja", new Origem("mysqldump", "", "sysloja_fiscal"));
 
         // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
         // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".

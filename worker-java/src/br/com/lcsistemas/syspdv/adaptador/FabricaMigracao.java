@@ -354,6 +354,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("sysloja".equalsIgnoreCase(sistema)) {
+            // SYS LOJA / TK2000 (dump MySQL) — PRODUTO (produtos + codbarra p/ as barras) /
+            // FORNECEDOR (forneced) / CLIENTE (clientes) + lookups (CATEGORIA=cdgrupos,
+            // FABRICANTE=cadlabor, UNIDADE, NCM, CEST) + RECEBER (duplrece) / PAGAR (duplpaga),
+            // ambos só com DatPag IS NULL. Tributação por regime (o script só cobriu o SIMPLES,
+            // tabela 'B'). O schema do dump é sondado em execução. Isolado em br...syspdv.sysloja.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sysloja.MigracaoSysloja(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sgasistemas".equalsIgnoreCase(sistema)) {
             // SGA SISTEMAS Firebird (SAC4WIN.FDB) — PRODUTO (PRODUTOS+RESUMOESTOQUEMES+
             // PROREFERENCIA)/FORNECEDOR/CLIENTE (+ CEPS p/ endereço) + lookups (CATEGORIA/
