@@ -68,8 +68,23 @@ public final class DedupProduto {
         // Nível 3 — líder interno. Roda SEMPRE, mesmo com a dedup por nome
         // desligada: desligar o nível 2 diz "não junte com a matriz por nome", não
         // "duplique o mesmo item dentro da própria filial".
-        Map<String, Integer> liderPorNome = new HashMap<String, Integer>();
+        //
+        // A mesma ordem dos níveis 1 e 2 vale aqui: BARRAS primeiro, nome depois.
+        // Sem o agrupamento por barras, dois produtos da própria filial com a mesma
+        // barra e nomes diferentes entravam como dois cadastros — e a Conferência
+        // (com razão) recusava a entrega inteira por "codigo de barras duplicado",
+        // sem saída para o operador. Caso real: um arquivo com 7891022242003 em
+        // três produtos e 7898604872054 em dois.
+        Map<String, Integer> liderPorBarras = new HashMap<String, Integer>();
+        Map<String, Integer> liderPorNome   = new HashMap<String, Integer>();
         for (LinhaProduto p : semCasamento) {
+            String barras = p.chaveBarras();
+            if (!barras.isEmpty()) {
+                Integer atual = liderPorBarras.get(barras);
+                if (atual == null || p.getId() < atual.intValue()) {
+                    liderPorBarras.put(barras, Integer.valueOf(p.getId()));
+                }
+            }
             String nome = p.chaveNome();
             if (nome.isEmpty()) continue;             // sem nome não há grupo: cada um é o seu líder
             Integer atual = liderPorNome.get(nome);
@@ -79,8 +94,12 @@ public final class DedupProduto {
         }
 
         for (LinhaProduto p : semCasamento) {
-            String  nome  = p.chaveNome();
-            Integer lider = nome.isEmpty() ? null : liderPorNome.get(nome);
+            String  barras = p.chaveBarras();
+            Integer lider  = barras.isEmpty() ? null : liderPorBarras.get(barras);
+            if (lider == null) {
+                String nome = p.chaveNome();
+                lider = nome.isEmpty() ? null : liderPorNome.get(nome);
+            }
             int     idLider = (lider == null) ? p.getId() : lider.intValue();
             resultado.add(new DestinoProduto(p.getId(), null, idLider,
                     idLider == p.getId() ? DestinoProduto.LIDER : DestinoProduto.SEGUIDOR));

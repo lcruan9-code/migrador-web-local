@@ -139,4 +139,36 @@ class DedupProdutoTest {
         assertEquals(20, r.get(1).getIdOrigem());
         assertEquals(30, r.get(2).getIdOrigem());
     }
+
+    @Test
+    void barra_repetida_dentro_da_filial_elege_um_lider_so() {
+        // Caso real (23/09/2026): um arquivo trazia a mesma barra em tres produtos,
+        // com nomes diferentes. Sem agrupar por barra, os tres entravam como tres
+        // cadastros e a Conferencia recusava a entrega por barra duplicada.
+        List<DestinoProduto> r = DedupProduto.resolver(
+                Arrays.asList(p(10, "7891022242003", "ARROZ TIPO 1"),
+                              p(11, "7891022242003", "ARROZ TIPO1 5KG"),
+                              p(12, "7891022242003", "ARROZ")),
+                new ArrayList<LinhaProduto>(),
+                true);
+
+        assertEquals(DestinoProduto.LIDER,     acha(r, 10).getCriterio());
+        assertEquals(DestinoProduto.SEGUIDOR,  acha(r, 11).getCriterio());
+        assertEquals(DestinoProduto.SEGUIDOR,  acha(r, 12).getCriterio());
+        assertEquals(10, acha(r, 11).getIdLider());
+        assertEquals(10, acha(r, 12).getIdLider());
+    }
+
+    @Test
+    void a_barra_manda_mais_que_o_nome_tambem_no_lider_interno() {
+        // Mesmo nome, barras diferentes: sao itens diferentes e cada um e' o seu lider.
+        List<DestinoProduto> r = DedupProduto.resolver(
+                Arrays.asList(p(20, "7891111111111", "REFRIGERANTE"),
+                              p(21, "7892222222222", "REFRIGERANTE")),
+                new ArrayList<LinhaProduto>(),
+                true);
+
+        assertEquals(DestinoProduto.LIDER, acha(r, 20).getCriterio());
+        assertEquals(DestinoProduto.LIDER, acha(r, 21).getCriterio());
+    }
 }

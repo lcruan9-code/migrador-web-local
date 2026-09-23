@@ -55,6 +55,31 @@ public abstract class StepUnificacaoBase implements UnificadorStep {
     }
 
     /** Existe a tabela no schema? Dump parcial é cenário legítimo. */
+    /**
+     * Garante que a tabela de destino existe na matriz, criando-a com a estrutura da filial.
+     *
+     * <p>Quando a matriz é um banco LC inteiro, todas existem. Quando ela é a SAÍDA de uma
+     * migração, existe só o que aquela migração entregou: a loja principal pode não ter
+     * {@code estoquesaldo} e a segunda ter. Sem esta garantia o step morre com
+     * "Table 'matriz.estoquesaldo' doesn't exist" — e, pior, o dado da outra loja sumiria.
+     *
+     * <p>Se nem a filial tem a tabela, não há o que criar nem o que copiar: quem chamou
+     * descobre isso na conferência de colunas, como antes.
+     */
+    protected static void garantirTabelaNoDestino(UnificadorContexto ctx, String tab)
+            throws SQLException {
+        if (temTabela(ctx, ctx.getSchemaMatriz(), tab)) return;
+        if (!temTabela(ctx, ctx.getSchemaFilial(), tab)) return;
+
+        String sql = "CREATE TABLE IF NOT EXISTS " + tabela(ctx.getSchemaMatriz(), tab)
+                   + " LIKE " + tabela(ctx.getSchemaFilial(), tab);
+        try (java.sql.Statement st = ctx.getConn().createStatement()) {
+            st.executeUpdate(sql);
+        }
+        ctx.log("[Unificador] A matriz nao tinha a tabela " + tab
+              + " — criada com a estrutura da filial para receber o dado dela.");
+    }
+
     protected static boolean temTabela(UnificadorContexto ctx, String schema, String tab)
             throws SQLException {
         String sql = "SELECT COUNT(*) FROM information_schema.tables "
@@ -117,6 +142,7 @@ public abstract class StepUnificacaoBase implements UnificadorStep {
     protected static String montarCopia(UnificadorContexto ctx, String tab,
                                         Map<String, String> overrides,
                                         String apelido, String onde) throws SQLException {
+        garantirTabelaNoDestino(ctx, tab);
         List<String> destino = colunas(ctx, ctx.getSchemaMatriz(), tab);
         List<String> origem  = colunas(ctx, ctx.getSchemaFilial(), tab);
 

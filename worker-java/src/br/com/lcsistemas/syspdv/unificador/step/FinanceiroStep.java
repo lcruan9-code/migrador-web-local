@@ -56,6 +56,12 @@ public class FinanceiroStep extends StepUnificacaoBase {
                "Contas a pagar foram escolhidas sem Fornecedores. O titulo precisa do "
              + "fornecedor migrado para apontar para alguem.");
 
+        // Numa matriz que é saída de migração, receber/pagar podem não existir (a loja
+        // principal veio só com cadastro e a segunda tem financeiro). As contagens abaixo
+        // batem na matriz antes do primeiro INSERT, então a tabela precisa estar de pé.
+        if (ctx.quer("RECEBER")) garantirTabelaNoDestino(ctx, "receber");
+        if (ctx.quer("PAGAR"))   garantirTabelaNoDestino(ctx, "pagar");
+
         long total = 0;
         if (ctx.quer("RECEBER")) total += receber(ctx);
         if (ctx.quer("PAGAR"))   total += pagar(ctx);

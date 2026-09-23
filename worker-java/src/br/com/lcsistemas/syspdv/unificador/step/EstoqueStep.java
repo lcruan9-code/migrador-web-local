@@ -51,6 +51,13 @@ public class EstoqueStep extends StepUnificacaoBase {
                "Estoque foi escolhido sem Produto. O saldo da filial precisa dos "
              + "produtos migrados para saber onde entrar.");
 
+        // Este step monta os INSERT/COUNT na mão (não passa pelo montarCopia), então
+        // pede as tabelas aqui: numa matriz que é saída de migração elas podem não
+        // existir — a loja principal pode ter vindo sem estoque e a segunda com.
+        for (String t : new String[]{ "estoquesaldo", "estoque", "ajusteestoque" }) {
+            garantirTabelaNoDestino(ctx, t);
+        }
+
         // Retrato do estoque da matriz ANTES — a conferência exige que ele saia intacto.
         long       matrizAntesQtdLinhas = umNumero(ctx, contaSaldoMatriz(ctx));
         BigDecimal matrizAntesTotal     = umValor(ctx,  somaSaldoMatriz(ctx));
