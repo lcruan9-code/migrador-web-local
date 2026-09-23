@@ -104,6 +104,24 @@ jobs:
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
           Start-Sleep -Seconds 3
 
+          # O worker sobe um servidor Firebird de dentro de FIREBIRD\ para ler o
+          # .FDB do cliente, e esse processo NAO morre junto com o java. Ele fica
+          # com arquivos abertos dentro da propria pasta de destino, e ai o
+          # robocopy /MIR abaixo sai com 11 ("arquivos nao copiados"): o deploy
+          # aborta ANTES de reiniciar o worker, deixando producao fora do ar com
+          # o espelho pela metade. Aconteceu duas vezes em 23/09/2026, nos deploys
+          # do SGF e do PONTTI, sempre depois de uma migracao Firebird.
+          # So' matamos o que roda DE DENTRO do destino - um Firebird instalado na
+          # maquina para outra coisa nao e' nosso para derrubar.
+          $fbDestino = Join-Path $destino 'FIREBIRD'
+          Get-CimInstance Win32_Process -Filter "Name='fbserver.exe' OR Name='firebird.exe' OR Name='fbguard.exe'" |
+            Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($fbDestino, 'OrdinalIgnoreCase') } |
+            ForEach-Object {
+              Write-Host ("Parando Firebird do destino: " + $_.ExecutablePath)
+              Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            }
+          Start-Sleep -Seconds 2
+
           # Estado que o worker CRIA sozinho e que o repositorio nao tem (hoje o
           # entregues.json; amanha o que vier) nao e' coberto pelo /XF: para o
           # /MIR ele e' "sobra no destino", e sobra o /MIR apaga. Foi assim que
