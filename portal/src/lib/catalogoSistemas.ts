@@ -38,6 +38,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "prodo",    grupo: "firebird",  label: "Prodo",                  arquivo: ".FDB",           sigla: "PD" },
   { value: "salepro",  grupo: "firebird",  label: "SalePro",                arquivo: ".FDB",           sigla: "SP" },
   { value: "farmax",   grupo: "firebird",  label: "Farmax",                 arquivo: ".FDB / .FBK",    sigla: "FA" },
+  { value: "sgf",      grupo: "firebird",  label: "SGF - Gerenc. Farmacia", arquivo: ".FDB / .FBK",    sigla: "SF" },
   { value: "sgbr",     grupo: "firebird",  label: "SGBR",                   arquivo: ".FDB",           sigla: "SG" },
   { value: "sgasistemas", grupo: "firebird", label: "SGA Sistemas",        arquivo: ".FDB / .FBK",    sigla: "SS" },
   { value: "conectpdv",grupo: "firebird",  label: "Conect PDV",             arquivo: ".FDB",           sigla: "CN" },

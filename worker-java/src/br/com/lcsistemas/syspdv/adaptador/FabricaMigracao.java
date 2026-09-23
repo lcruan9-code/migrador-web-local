@@ -355,6 +355,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("sgf".equalsIgnoreCase(sistema)) {
+            // SGF — Sistema de Gerenciamento de Farmacia (Firebird). Mesma familia do SERVSIC,
+            // com as tabelas renomeadas: produto TABEST1, categoria TABEST8, fabricante TABLAB
+            // (nao o campo texto), fornecedor TABFORN (liga por CODIGO), cliente TABCLI (liga por
+            // CODIGO — o CONTROLE esta vazio), receber TABRECEBER (uma tabela so', marca BAIXA) e
+            // pagar PAGAR. Isolado em br.com.lcsistemas.syspdv.sgf.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sgf.MigracaoSgf(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("farmax".equalsIgnoreCase(sistema)) {
             // FARMAX (farmácia, Firebird ODS 13.x) — PRODUTO (PRODUTOS, estoque/preço da filial 0,
             // princípio ativo na descrição e tipo do medicamento pela LISTA_MARCACAO) /
