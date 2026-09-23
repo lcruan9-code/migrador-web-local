@@ -238,7 +238,15 @@ public class FinanceiroStep extends StepUnificacaoBase {
         }
     }
 
+    /**
+     * Mantém o id quando ele existe na matriz; senão devolve o padrão.
+     *
+     * <p>Numa matriz que é SAÍDA de migração a tabela {@code pagamento} nem existe — ela nasce
+     * com o LC, na instalação. Sem nada contra o que conferir, o valor da filial passa direto;
+     * consultar a tabela ausente derrubaria o step com "Table 'matriz.pagamento' doesn't exist".
+     */
     private static String seExistir(UnificadorContexto ctx, String tab, String expr, String padrao) {
+        if (!ctx.temTabelaNaMatriz(tab)) return expr;
         return "IFNULL((SELECT r.id FROM " + tabela(ctx.getSchemaMatriz(), tab) + " r "
              + "WHERE r.id = " + expr + "), " + padrao + ")";
     }

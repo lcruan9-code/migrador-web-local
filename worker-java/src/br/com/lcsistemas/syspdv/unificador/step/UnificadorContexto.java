@@ -60,6 +60,30 @@ public class UnificadorContexto {
 
     public Connection getConn()             { return conn; }
     public String  getSchemaMatriz()        { return schemaMatriz; }
+
+    /**
+     * true se a matriz tem a tabela de referência pedida.
+     *
+     * <p>Um banco LC inteiro tem todas; a SAÍDA de uma migração
+     * ({@code TabelasParaImportacao.sql}) leva só as tabelas de entrega — nela não existem
+     * {@code cfop}, {@code pagamento} nem {@code nutricional}, que nascem com o LC na
+     * instalação. Quem monta SQL contra essas tabelas precisa perguntar antes: consultar uma
+     * tabela ausente derruba o step inteiro ("Table 'matriz.cfop' doesn't exist").
+     */
+    public boolean temTabelaNaMatriz(String tabela) {
+        String sql = "SELECT COUNT(*) FROM information_schema.tables "
+                   + "WHERE table_schema = ? AND table_name = ?";
+        try (java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, schemaMatriz);
+            ps.setString(2, tabela);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        } catch (java.sql.SQLException e) {
+            // Sem resposta do banco, o caminho seguro é o de sempre: conferir na matriz.
+            return true;
+        }
+    }
     public String  getSchemaFilial()        { return schemaFilial; }
     public int     getIdEmpresaDestino()    { return idEmpresaDestino; }
     public int     getIdLocalEstoque()      { return idLocalEstoque; }

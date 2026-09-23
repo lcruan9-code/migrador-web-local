@@ -103,9 +103,19 @@ public class ProdutoStep extends StepUnificacaoBase {
         exigirIgual(0, semDestino, "produto da filial sem destino apos a insercao");
     }
 
-    /** Mantém o id quando ele existe na matriz; senão devolve o padrão. */
+    /**
+     * Mantém o id quando ele existe na matriz; senão devolve o padrão.
+     *
+     * <p>Quando a matriz é a SAÍDA de uma migração, a tabela de referência pode nem existir:
+     * {@code cfop} e {@code nutricional} não vão no arquivo de entrega (elas nascem com o LC).
+     * Nesse caso não há contra o que conferir, e o valor da filial passa direto — ele veio da
+     * própria migração, que usa os ids fixos do LC. Consultar uma tabela ausente derrubaria o
+     * step inteiro com "Table 'matriz.cfop' doesn't exist".
+     */
     private static String seExistir(UnificadorContexto ctx, String tab, String expr, String padrao) {
+        if (!ctx.temTabelaNaMatriz(tab)) return expr;
         return "IFNULL((SELECT r.id FROM " + tabela(ctx.getSchemaMatriz(), tab) + " r "
              + "WHERE r.id = " + expr + "), " + padrao + ")";
     }
+
 }

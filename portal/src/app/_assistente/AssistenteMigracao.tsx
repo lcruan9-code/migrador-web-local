@@ -1023,14 +1023,6 @@ export default function AssistenteMigracao() {
                       <input type="radio" name="modoLc" value="unificarMigracao"
                              checked={modoLc === "unificarMigracao"}
                              onChange={() => setModoLc("unificarMigracao")} />
-                      <span><b>Unificar migração</b> — juntar os arquivos que as migrações
-                            entregaram (TabelasParaImportacao.sql) num só, antes de importar no LC.
-                            Use quando as lojas ainda não estão num banco LC.</span>
-                    </label>
-                    <label className={modoLc === "unificarMigracao" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
-                      <input type="radio" name="modoLc" value="unificarMigracao"
-                             checked={modoLc === "unificarMigracao"}
-                             onChange={() => setModoLc("unificarMigracao")} />
                       <span><b>Unificar migração</b> — juntar os arquivos que as migrações já
                             entregaram (TabelasParaImportacao.sql) num só, antes de importar no LC.
                             Use quando as lojas ainda não estão dentro de um banco LC.</span>
