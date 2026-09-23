@@ -284,7 +284,8 @@ public final class FabricaMigracao {
         }
 
         if ("vrsystem".equalsIgnoreCase(sistema)) {
-            // E-Trade / VR System SQL Server (schema dbo) — sem contas a pagar.
+            // E-Trade / VR System SQL Server (schema dbo) — receber E pagar saem de
+            // Financeiro_Conta (Pagar_Receber R/P); o filtro Tipo='P' so' vale no receber.
             return Arrays.<AdaptadorMigracao>asList(
                 new br.com.lcsistemas.syspdv.vrsystem.MigracaoVrSystem(ctx, listener, cancelCheck)
             );

@@ -20,8 +20,12 @@ import java.util.logging.Logger;
  *
  * <p>Peculiaridades: preços vêm direto da Produto (Preco1/Custo1); FKs por GUID
  * (Marca/CEST/ClasseImposto); cidade resolvida por nome+UF; CST derivado de
- * ClasseImposto + regime. <b>Não há contas a pagar</b> (espelha o script). Cliente =
- * Cli_For tipo 'C'; fornecedor = tipo 'F'. GrupoTributacao por último.
+ * ClasseImposto + regime. Cliente = Cli_For tipo 'C'; fornecedor = tipo 'F'.
+ * GrupoTributacao por último.
+ *
+ * <p>Financeiro: as duas pontas saem da mesma {@code Financeiro_Conta} — receber com
+ * {@code Pagar_Receber='R'} e pagar com {@code 'P'}. O filtro {@code Tipo='P'} vale só no
+ * receber; no pagar ele zerava o resultado (ver {@code VrSystemPagarStep}).
  */
 public class MigracaoVrSystem implements AdaptadorMigracao {
 
@@ -101,9 +105,10 @@ public class MigracaoVrSystem implements AdaptadorMigracao {
         boolean comFornecedor = tudo || sel.contains("FORNECEDORES");
         boolean comCliente    = tudo || sel.contains("CLIENTE");
         boolean comReceber    = tudo || sel.contains("RECEBER");
-        // VR System NÃO tem contas a pagar — PAGAR é ignorado de propósito.
+        boolean comPagar      = tudo || sel.contains("PAGAR");
 
         if (comReceber) comCliente = true;
+        if (comPagar)   comFornecedor = true;   // o título a pagar precisa do fornecedor
 
         if (comProduto || sel.contains("NCM"))          steps.add(new VrSystemNcmStep());
         if (comProduto || sel.contains("FABRICANTE"))   steps.add(new VrSystemFabricanteStep());
@@ -114,6 +119,7 @@ public class MigracaoVrSystem implements AdaptadorMigracao {
         if (comProduto)                                 steps.add(new VrSystemProdutoStep());
         if (comCliente)                                 steps.add(new VrSystemClienteStep());
         if (comReceber)                                 steps.add(new VrSystemReceberStep());
+        if (comPagar)                                   steps.add(new VrSystemPagarStep());
 
         steps.add(new AjustePosMigracaoStep());
         steps.add(new AjusteGeralStep());
