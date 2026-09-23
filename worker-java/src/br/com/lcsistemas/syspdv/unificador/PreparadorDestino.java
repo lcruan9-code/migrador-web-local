@@ -31,6 +31,15 @@ public final class PreparadorDestino {
                                AlocacaoProposta alvo) throws SQLException {
         int idEmpresa = alvo.getIdEmpresa();
 
+        // Quando a matriz é a SAÍDA de uma migração (TabelasParaImportacao.sql), ela não
+        // tem empresa nem localestoque — essas duas tabelas nascem com o LC, na instalação.
+        // Não há o que criar nem para onde apontar: o destino é o próprio número da empresa,
+        // e é o LC que vai materializar empresa e local quando importar o arquivo.
+        if (!existeTabela(conn, matriz, "empresa")) {
+            Integer local = alvo.getIdLocalEstoque();
+            return local != null ? local.intValue() : idEmpresa;
+        }
+
         if (!existeEmpresa(conn, matriz, idEmpresa)) {
             criarEmpresa(conn, matriz, schemaFilial, idEmpresa);
         }
@@ -58,6 +67,20 @@ public final class PreparadorDestino {
     }
 
     // ── Empresa ─────────────────────────────────────────────────────────────
+
+    /** true se o schema tem a tabela — a saida de migracao nao tem empresa/localestoque. */
+    private static boolean existeTabela(Connection conn, String schema, String tabela)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM information_schema.tables "
+              + "WHERE table_schema = ? AND table_name = ?")) {
+            ps.setString(1, schema);
+            ps.setString(2, tabela);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        }
+    }
 
     private static boolean existeEmpresa(Connection conn, String matriz, int id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(

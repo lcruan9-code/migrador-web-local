@@ -265,8 +265,13 @@ export default function AssistenteMigracao() {
   const isExcel = sistema === "excel";
   // LC Sistemas nao tem "migracao simples": trazer um banco LC para outro LC e'
   // sempre uma das duas operacoes abaixo. Unificar e' o padrao por ser a mais usada.
-  const [modoLc, setModoLc] = useState<"unificar" | "extrair">("unificar");
-  const isUnificar = sistema === "lcsistemas" && modoLc === "unificar";
+  const [modoLc, setModoLc] = useState<"unificar" | "unificarMigracao" | "extrair">("unificar");
+  /* "Unificar migração" usa o MESMO fluxo do unificador: o que muda é a entrada — em vez de
+     bancos LC inteiros, são as saídas de migração (TabelasParaImportacao.sql), que não trazem
+     empresa nem localestoque (essas duas nascem com o LC, na instalação). */
+  const isUnificarMigracao = sistema === "lcsistemas" && modoLc === "unificarMigracao";
+  const isUnificar = sistema === "lcsistemas"
+    && (modoLc === "unificar" || modoLc === "unificarMigracao");
   // Um banco so', pelo mesmo campo de arquivo da migracao comum — o que muda e' o
   // que o worker faz com ele: sanear em vez de converter.
   const isExtrair  = sistema === "lcsistemas" && modoLc === "extrair";
@@ -1014,6 +1019,22 @@ export default function AssistenteMigracao() {
                       <span><b>Unificar empresas</b> — juntar a matriz e as filiais num banco só,
                             com cadastro unificado e estoque e financeiro separados por empresa.</span>
                     </label>
+                    <label className={modoLc === "unificarMigracao" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
+                      <input type="radio" name="modoLc" value="unificarMigracao"
+                             checked={modoLc === "unificarMigracao"}
+                             onChange={() => setModoLc("unificarMigracao")} />
+                      <span><b>Unificar migração</b> — juntar os arquivos que as migrações
+                            entregaram (TabelasParaImportacao.sql) num só, antes de importar no LC.
+                            Use quando as lojas ainda não estão num banco LC.</span>
+                    </label>
+                    <label className={modoLc === "unificarMigracao" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
+                      <input type="radio" name="modoLc" value="unificarMigracao"
+                             checked={modoLc === "unificarMigracao"}
+                             onChange={() => setModoLc("unificarMigracao")} />
+                      <span><b>Unificar migração</b> — juntar os arquivos que as migrações já
+                            entregaram (TabelasParaImportacao.sql) num só, antes de importar no LC.
+                            Use quando as lojas ainda não estão dentro de um banco LC.</span>
+                    </label>
                     <label className={modoLc === "extrair" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
                       <input type="radio" name="modoLc" value="extrair"
                              checked={modoLc === "extrair"}
@@ -1080,7 +1101,9 @@ export default function AssistenteMigracao() {
                   <div>
                     <h2>{isUnificar ? "Bancos" : isExcel ? "Planilhas" : "Arquivo de backup"}</h2>
                     <p>{isUnificar
-                      ? "Suba o banco da matriz e os bancos das filiais. Pode adicionar quantas filiais quiser."
+                      ? (isUnificarMigracao
+                          ? "Suba o arquivo da loja principal e os das demais lojas — os .sql que as migrações entregaram."
+                          : "Suba o banco da matriz e os bancos das filiais. Pode adicionar quantas filiais quiser.")
                       : isExcel
                       ? "Suba uma planilha por tipo de dado — as colunas são mapeadas na próxima etapa."
                       : `Backup do sistema ${sistemaSel?.label ?? ""} (${sistemaSel?.arquivo ?? ""}).`}</p>
@@ -1090,8 +1113,12 @@ export default function AssistenteMigracao() {
                 {isUnificar && (
                   <>
                     <div className="map-note">
-                      📦 A <b>matriz</b> é o banco que recebe tudo. As <b>filiais</b> entram em fila e são
-                      processadas na ordem — cada uma vira uma empresa própria, com estoque e financeiro separados.
+                      {isUnificarMigracao
+                        ? <>📦 A <b>loja principal</b> é a base que recebe tudo e fica como empresa 1. As
+                          <b> demais lojas</b> entram em fila — cada uma vira uma empresa própria. Sai um único
+                          arquivo de importação; empresa e local de estoque quem cria é o LC, na instalação.</>
+                        : <>📦 A <b>matriz</b> é o banco que recebe tudo. As <b>filiais</b> entram em fila e são
+                          processadas na ordem — cada uma vira uma empresa própria, com estoque e financeiro separados.</>}
                     </div>
 
                     <div className="uni-slot">

@@ -21,42 +21,76 @@ public class InspetorDump {
         this.conn = conn;
     }
 
+    /** A loja de uma saída de migração é sempre a empresa 1 — é assim que o .sql é escrito. */
+    private static final int EMPRESA_PRESUMIDA = 1;
+
     public DumpInspecionado inspecionar(String schema, String papel, String arquivo)
             throws SQLException {
         List<EmpresaEncontrada>      empresas = new ArrayList<EmpresaEncontrada>();
         List<LocalEstoqueEncontrado> locais   = new ArrayList<LocalEstoqueEncontrado>();
 
-        try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(
-                     "SELECT id, razao_social, cnpj FROM `" + schema + "`.empresa ORDER BY id")) {
-            while (rs.next()) {
-                int id = rs.getInt("id");
-                empresas.add(new EmpresaEncontrada(
-                        id,
-                        rs.getString("razao_social"),
-                        rs.getString("cnpj"),
-                        contar(schema, "produto",      id),
-                        contar(schema, "estoquesaldo", id),
-                        contar(schema, "receber",      id),
-                        contar(schema, "pagar",        id),
-                        contar(schema, "venda",        id)));
+        // O arquivo pode ser um banco LC inteiro ou a SAÍDA de uma migração
+        // (TabelasParaImportacao.sql), que leva só as tabelas de entrega — sem
+        // empresa e sem localestoque. Os dois são entrada legítima: no segundo
+        // caso a loja é, por construção, a empresa 1.
+        if (existeTabela(schema, "empresa")) {
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery(
+                         "SELECT id, razao_social, cnpj FROM `" + schema + "`.empresa ORDER BY id")) {
+                while (rs.next()) {
+                    int id = rs.getInt("id");
+                    empresas.add(new EmpresaEncontrada(
+                            id,
+                            rs.getString("razao_social"),
+                            rs.getString("cnpj"),
+                            contar(schema, "produto",      id),
+                            contar(schema, "estoquesaldo", id),
+                            contar(schema, "receber",      id),
+                            contar(schema, "pagar",        id),
+                            contar(schema, "venda",        id)));
+                }
             }
+        } else {
+            empresas.add(new EmpresaEncontrada(
+                    EMPRESA_PRESUMIDA,
+                    "(saida de migracao — sem cadastro de empresa)",
+                    "",
+                    contar(schema, "produto",      EMPRESA_PRESUMIDA),
+                    contar(schema, "estoquesaldo", EMPRESA_PRESUMIDA),
+                    contar(schema, "receber",      EMPRESA_PRESUMIDA),
+                    contar(schema, "pagar",        EMPRESA_PRESUMIDA),
+                    contar(schema, "venda",        EMPRESA_PRESUMIDA)));
         }
 
-        try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(
-                     "SELECT id, id_empresa, nome, ativo FROM `" + schema
-                   + "`.localestoque ORDER BY id")) {
-            while (rs.next()) {
-                locais.add(new LocalEstoqueEncontrado(
-                        rs.getInt("id"),
-                        rs.getInt("id_empresa"),
-                        rs.getString("nome"),
-                        rs.getInt("ativo") == 1));
+        if (existeTabela(schema, "localestoque")) {
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery(
+                         "SELECT id, id_empresa, nome, ativo FROM `" + schema
+                       + "`.localestoque ORDER BY id")) {
+                while (rs.next()) {
+                    locais.add(new LocalEstoqueEncontrado(
+                            rs.getInt("id"),
+                            rs.getInt("id_empresa"),
+                            rs.getString("nome"),
+                            rs.getInt("ativo") == 1));
+                }
             }
         }
 
         return new DumpInspecionado(papel, schema, arquivo, empresas, locais);
+    }
+
+    /** true se o schema restaurado tem a tabela — saída de migração não tem todas. */
+    private boolean existeTabela(String schema, String tabela) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM information_schema.tables "
+              + "WHERE table_schema = ? AND table_name = ?")) {
+            ps.setString(1, schema);
+            ps.setString(2, tabela);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        }
     }
 
     /**
