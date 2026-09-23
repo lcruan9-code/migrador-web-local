@@ -355,6 +355,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("farmax".equalsIgnoreCase(sistema)) {
+            // FARMAX (farmácia, Firebird ODS 13.x) — PRODUTO (PRODUTOS, estoque/preço da filial 0,
+            // princípio ativo na descrição e tipo do medicamento pela LISTA_MARCACAO) /
+            // FORNECEDOR (DISTRIBUIDORES) / CLIENTE (CLIENTES) + lookups (FABRICANTE=LABORATORIOS,
+            // CATEGORIA=CLASSES, SUBCATEGORIA=GRUPOS, NCM, CEST) + RECEBER (CONTAS_RECEBER com
+            // saldo) / PAGAR (CONTAS_PAGAR 'A', filiais 0 e 1). PMC em coluna própria.
+            // Isolado em br.com.lcsistemas.syspdv.farmax.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.farmax.MigracaoFarmax(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sysloja".equalsIgnoreCase(sistema)) {
             // SYS LOJA / TK2000 (dump MySQL) — PRODUTO (produtos + codbarra p/ as barras) /
             // FORNECEDOR (forneced) / CLIENTE (clientes) + lookups (CATEGORIA=cdgrupos,

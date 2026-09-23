@@ -546,6 +546,24 @@ public class MigracaoEngine {
                 ultimoErro = e;
                 String msg = e.getMessage() != null ? e.getMessage() : "";
 
+                // O servidor que acabamos de subir pode não ter login definido: as
+                // instalações oficiais do FB4/FB5 vêm com o banco de segurança de fábrica,
+                // sem SYSDBA. O banco do cliente está bom — quem não abre é o servidor.
+                // Nesse caso vale o engine embedded, que lê o arquivo sem autenticação.
+                if (br.com.lcsistemas.syspdv.firebird.ConexaoFirebirdEmbedded.ehLoginNaoDefinido(msg)) {
+                    logCallback.log("[Firebird] O servidor não tem login SYSDBA definido "
+                        + "(banco de segurança de fábrica). Tentando pelo engine embedded...");
+                    GerenciadorFirebird.pararSeIniciado(logCallback);   // embedded e servidor não dividem o arquivo
+                    try {
+                        return br.com.lcsistemas.syspdv.firebird.ConexaoFirebirdEmbedded
+                            .conectar(config, logCallback);
+                    } catch (Exception emb) {
+                        throw new MigracaoException("Conexão Firebird",
+                            "O servidor Firebird não tem login definido e o acesso embedded "
+                            + "também falhou: " + emb.getMessage(), emb);
+                    }
+                }
+
                 // Só auto-retry para erros de ODS incompatível
                 boolean ehOds = msg.contains("335544379") || msg.contains("on-disk structure");
                 if (!ehOds) {
