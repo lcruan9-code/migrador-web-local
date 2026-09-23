@@ -355,6 +355,15 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("pontti".equalsIgnoreCase(sistema)) {
+            // PONTTI (dump MySQL sem schema declarado) — PRODUTO (produto) / FORNECEDOR /
+            // CLIENTE + lookups (categoria_produto, unidade pela Medida, NCM, CEST). Cidade por
+            // NOME+UF. Sem receber/pagar. Isolado em br.com.lcsistemas.syspdv.pontti.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.pontti.MigracaoPontti(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sgf".equalsIgnoreCase(sistema)) {
             // SGF — Sistema de Gerenciamento de Farmacia (Firebird). Mesma familia do SERVSIC,
             // com as tabelas renomeadas: produto TABEST1, categoria TABEST8, fabricante TABLAB

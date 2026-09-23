@@ -106,6 +106,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
   { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
   { value: "sysloja",  grupo: "mysql",     label: "SYS LOJA / Tk2000",      arquivo: ".sql",           sigla: "SL" },
+  { value: "pontti",   grupo: "mysql",     label: "Pontti Sistemas",        arquivo: ".sql",           sigla: "PT" },
   // ── Planilha (origem não é banco) ──
   { value: "excel",    grupo: "excel",     label: "Excel / Planilha",       arquivo: ".xlsx · .xls · .csv", sigla: "XL" },
 ];
@@ -229,7 +230,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro"]);
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti"]);
 
 /** Extensões por grupo — usado só para os sistemas catalogados (sem contrato). */
 const EXTENSOES_POR_GRUPO: Record<string, string> = {
@@ -268,6 +269,9 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   gestores: ["pagar"],
   sief: ["receber", "pagar"],
   supermarket: ["receber", "pagar"],
+  // PONTTI: o script do setor nao cobre o financeiro; a origem tem as tabelas,
+  // mas ninguem mapeou as regras ainda.
+  pontti: ["receber", "pagar"],
   // Achados na conferência dos steps contra os scripts do setor (2026-09-02):
   // Link Pro — origem só tem o financeiro na view vw_contas_pagar_receber, decisão
   // antiga de deixar fora; Digisat — o script do setor faz receber, mas o worker

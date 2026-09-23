@@ -91,6 +91,11 @@ public final class RegistroSistemas {
         // RECEBER (duplrece)/PAGAR (duplpaga), so' o que esta em aberto. Tributacao por regime.
         // Isolado em br...syspdv.sysloja.
         MAP.put("sysloja", new Origem("mysqldump", "", "sysloja_fiscal"));
+        // PONTTI: dump .sql SEM CREATE DATABASE/USE — o banco "pontti" e' criado na subida do
+        // container (MYSQL_DATABASE) e e' onde as tabelas caem. PRODUTO (produto)/CLIENTE/
+        // FORNECEDOR + lookups (categoria_produto, unidade pela Medida, NCM, CEST). Sem contas
+        // a receber/pagar (o script do setor nao cobre). Isolado em br...syspdv.pontti.
+        MAP.put("pontti", new Origem("mysqldump", "", "pontti"));
 
         // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
         // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".
