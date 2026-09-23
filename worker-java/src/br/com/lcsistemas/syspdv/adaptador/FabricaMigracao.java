@@ -342,6 +342,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("nortesys".equalsIgnoreCase(sistema)) {
+            // NORTESYS SQL Server (.MDF+.LDF, schema dbo, banco anexado "nortesys") —
+            // PRODUTO (produtos + prodlojas p/ preços/estoque/fornecedor) / FORNECEDOR (cadfor) /
+            // CLIENTE (clientes) + lookups (FABRICANTE/CATEGORIA/SUBCATEGORIA/UNIDADE/NCM/CEST)
+            // + RECEBER (titulos, pagamento IS NULL, valor = valor - valreceb) / PAGAR (titulosp,
+            // valreceb = 0). Tributação por regime (o script só cobriu o SIMPLES, tabela 'B').
+            // Cidade por NOME+UF. Isolado em pacote próprio br...syspdv.nortesys.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.nortesys.MigracaoNortesys(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sgasistemas".equalsIgnoreCase(sistema)) {
             // SGA SISTEMAS Firebird (SAC4WIN.FDB) — PRODUTO (PRODUTOS+RESUMOESTOQUEMES+
             // PROREFERENCIA)/FORNECEDOR/CLIENTE (+ CEPS p/ endereço) + lookups (CATEGORIA/

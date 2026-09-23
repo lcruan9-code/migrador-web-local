@@ -113,6 +113,11 @@ public final class RegistroSistemas {
         // Produto (Produtos+EstFil)/cliente/fornecedor (Clientes+CadFor) + lookups
         // (Grupos/Marcas/Unidades/Tributos). Isolado em br...syspdv.cmm.
         MAP.put("cmmsistemas", new Origem("sqlserver", "dbo", "cmmsistemas"));
+        // NORTESYS: .MDF+.LDF (SQL Server), schema dbo, banco anexado "nortesys". Produto
+        // (produtos+prodlojas)/cliente (clientes)/fornecedor (cadfor) + lookups (marcas/grupos/
+        // sub_grupos/unidade/NCM/CEST) + receber (titulos)/pagar (titulosp). Tributação por
+        // regime; cidade por NOME+UF. Isolado em br...syspdv.nortesys.
+        MAP.put("nortesys", new Origem("sqlserver", "dbo", "nortesys"));
         // (novos sistemas SQL Server entram aqui)
 
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────
