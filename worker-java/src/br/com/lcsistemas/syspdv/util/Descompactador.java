@@ -56,6 +56,7 @@ public final class Descompactador {
             ".backup", ".dump", ".sql",                  // Postgres / MySQL
             ".mdb", ".accdb",                            // Access
             ".dbf",                                      // dBase
+            ".db", ".sqlite", ".sqlite3",                // SQLite (NAVI Vendas / PDV+)
             ".xlsx", ".xls", ".csv"));                   // planilha
 
     private Descompactador() {

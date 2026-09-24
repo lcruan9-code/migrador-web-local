@@ -204,6 +204,14 @@ public class MigracaoEngine {
                     + " clientes=" + excelPl.clientes.size() + " receber=" + excelPl.receber.size()
                     + ". Sem conexão de banco de origem.");
                 // origemConn permanece null — os steps Excel leem os registros do contexto.
+            } else if (config.isOrigemSqlite()) {
+                // ── Origem SQLite: o proprio arquivo enviado e' o banco ────────
+                // Nao ha servidor, container nem restore — o driver abre o .db no disco.
+                log("[2/5] Origem SQLite — arquivo e' o proprio banco (sem servidor).");
+                log("[3/5] Abrindo o banco de origem (SQLite)...");
+                origemConn = br.com.lcsistemas.syspdv.sqlite.ConexaoSqlite
+                    .conectar(config.getFbArquivo(), m -> logCallback.log(m));
+                origemConn.setAutoCommit(true);
             } else if (config.isOrigemPostgres()) {
                 // ── Origem PostgreSQL (container Docker efêmero) ──────────────
                 log("[2/5] Origem PostgreSQL — preparando instância Docker...");

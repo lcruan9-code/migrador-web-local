@@ -364,6 +364,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("navivendas".equalsIgnoreCase(sistema) || "navi".equalsIgnoreCase(sistema)) {
+            // NAVI VENDAS / PDV+ (SQLite, arquivo navi_db.db) — PRODUTO (produto +
+            // prod_cod_barras) / CLIENTE / FORNECEDOR + lookups (prod_grupo, prod_subgrupo,
+            // prod_unidade, NCM e CEST do proprio produto) + RECEBER (conta_pagar_receber em
+            // aberto). Sem contas a pagar: no NAVI a tabela e' so' de receber.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.navi.MigracaoNavi(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("ecocentauro".equalsIgnoreCase(sistema)) {
             // ECO CENTAURO (Firebird, arquivo com extensao .ECO) — PRODUTO (TESTPRODUTOGERAL +
             // TESTPRODUTO por empresa) / CLIENTE (TRECCLIENTEGERAL) / FORNECEDOR (TPAGFORNECEDOR)

@@ -505,3 +505,31 @@ quando a resposta veio só por IPv6 (vira `"[::1]"`, formato pronto para a URL J
 qualquer sistema que precise trocar de versão Firebird em produção (não só SGA — qualquer ODS
 diferente de 2.5) tinha risco de cair nesse mesmo travamento, de forma intermitente (só quando o
 Windows demorasse a liberar o TIME_WAIT do IPv4).
+
+
+**11.10 — NAVI Vendas / PDV+ trouxe um TIPO DE ORIGEM NOVO: SQLite (24/09/2026).** O NAVI guarda o
+sistema inteiro num arquivo só (`navi_db.db`, 110 MB, `PRAGMA encoding = UTF-8`), sem servidor,
+sem restore e sem container — é o primeiro sistema assim no worker. O caminho novo é curto de
+propósito: `RegistroSistemas` ganhou o tipo `"sqlite"`, `MigracaoConfig.isOrigemSqlite()`, um ramo
+no `MigracaoEngine` e `ConexaoSqlite`, que abre `jdbc:sqlite:<arquivo>` com `open_mode=1`
+(SQLITE_OPEN_READONLY) — confirmado na sonda: `CREATE TABLE` volta
+`[SQLITE_READONLY] Attempt to write a readonly database`. O driver (`sqlite-jdbc`, org.xerial)
+entrou em `worker-java/lib` como qualquer outro JDBC; o `lib\*` do `build.bat` já o alcança.
+
+Três armadilhas do SQLite que valem para o próximo sistema assim:
+* **Não existe tipo de data.** O NAVI grava ISO-8601 em texto (`2025-08-26T11:57:56.397689`), e
+  `rs.getDate` não serve — a data sai por corte dos 10 primeiros caracteres, que é o mesmo
+  `substring_index(campo,"T",1)` do script do setor.
+* **Número chega como texto com ponto** (`"9.49"`); `StepBase.numBR` já lida (só converte vírgula),
+  mas ler com `getDouble` continua proibido pela regra da casa.
+* **A chave primária é UUID em texto**, não inteiro: os mapas entre steps são
+  `Map<String,Integer>` (`id_produto`/`id_cliente` → id do LC). No receber isso é uma melhoria
+  sobre o script, que casava o título com o cliente **pelo nome**.
+
+Medido no banco de referência (o que um teste real deve bater): produto 856 · cliente 17 (18
+menos o deletado) · fornecedor 0 · categoria 43 · subcategoria 241 · unidade 8 · NCM 134 · CEST
+107 · receber 27 (dos 205 títulos, só os sem linha em `recebimento_pagamento`). Todo produto tem
+exatamente um código de barras, e 724 dos 803 começam com 789 — a dança de três tempos do script
+(referência → delete → LEFT JOIN → correção) vira, em memória, "primeiro código é referência;
+se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar: as 205 linhas de
+`conta_pagar_receber` são todas `positiva_negativa = 1`, e PAGAR fica bloqueado no portal.

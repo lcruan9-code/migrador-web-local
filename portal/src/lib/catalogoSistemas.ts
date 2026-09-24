@@ -108,6 +108,8 @@ export const SISTEMAS: Sistema[] = [
   { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
   { value: "sysloja",  grupo: "mysql",     label: "SYS LOJA / Tk2000",      arquivo: ".sql",           sigla: "SL" },
   { value: "pontti",   grupo: "mysql",     label: "Pontti Sistemas",        arquivo: ".sql",           sigla: "PT" },
+  // ── SQLite (o banco é um arquivo só, sem servidor) ──
+  { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
   // ── Planilha (origem não é banco) ──
   { value: "excel",    grupo: "excel",     label: "Excel / Planilha",       arquivo: ".xlsx · .xls · .csv", sigla: "XL" },
 ];
@@ -117,6 +119,7 @@ export const SISTEMAS_GRUPOS = [
   { key: "postgres",   titulo: "PostgreSQL", emoji: "🐘", cor: "#4a90d9" },
   { key: "sqlserver",  titulo: "SQL Server", emoji: "🟥", cor: "#e0574c" },
   { key: "mysql",      titulo: "MySQL",      emoji: "🐬", cor: "#12a5b8" },
+  { key: "sqlite",     titulo: "SQLite",     emoji: "🪶", cor: "#7a63c7" },
   { key: "excel",      titulo: "Planilha (sem banco de origem)", emoji: "📄", cor: "#1fa971" },
   // grupos que só existem no catálogo de sistemas ainda não mapeados
   { key: "access",     titulo: "Access",     emoji: "🗄️", cor: "#b05ec2" },
@@ -232,6 +235,8 @@ export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb",
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti"]);
+/** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
+export const SISTEMAS_SQLITE = new Set(["navivendas"]);
 
 /** Extensões por grupo — usado só para os sistemas catalogados (sem contrato). */
 const EXTENSOES_POR_GRUPO: Record<string, string> = {
@@ -246,6 +251,8 @@ const EXTENSOES_POR_GRUPO: Record<string, string> = {
 
 /** Extensões aceitas no input de arquivo, por sistema. */
 export function accitaExtensoes(sistema: string): string {
+  // NAVI Vendas / PDV+: o banco e' um arquivo SQLite unico (navi_db.db).
+  if (SISTEMAS_SQLITE.has(sistema)) return ".db,.sqlite,.sqlite3,.zip,.rar";
   // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.
   if (sistema === "ecocentauro") return ".eco,.fdb,.fbk,.zip,.rar";
   // Sistemas implementados: comportamento idêntico ao de sempre (contrato).
@@ -287,6 +294,10 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // não aparece. Confere com o banco do cliente: PESSOA tinha 1 registro, CRECEBER e
   // CPAGAR zero. Migra produto + estoque; o resto fica bloqueado até alguém mapear.
   mercadinho: ["fornecedores", "cliente", "receber", "pagar"],
+  // NAVI Vendas / PDV+: a conta_pagar_receber da origem so' tem titulo de RECEBER
+  // (positiva_negativa = 1 nas 205 linhas do banco de referencia) e o script do setor
+  // tambem so' cobre receber.
+  navivendas: ["pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────

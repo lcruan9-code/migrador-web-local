@@ -133,6 +133,15 @@ public final class RegistroSistemas {
         MAP.put("nortesys", new Origem("sqlserver", "dbo", "nortesys"));
         // (novos sistemas SQL Server entram aqui)
 
+        // ── Sistemas SQLite (arquivo .db lido direto, sem servidor) ────────────
+        // NAVI VENDAS / PDV+: o sistema guarda tudo num unico arquivo SQLite (navi_db.db).
+        // Nao ha servidor nem restore: o worker abre o arquivo com o driver do SQLite.
+        // PRODUTO (produto + prod_cod_barras) / CLIENTE / FORNECEDOR + lookups (prod_grupo,
+        // prod_subgrupo, prod_unidade, NCM e CEST do proprio produto) + RECEBER
+        // (conta_pagar_receber em aberto). Isolado em br...syspdv.navi.
+        MAP.put("navivendas", new Origem("sqlite", "", ""));
+        MAP.put("navi",       new Origem("sqlite", "", ""));   // apelido curto
+
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────
         // Origem não é banco: o portal envia as linhas já normalizadas (JSON) como
         // "arquivo"; o MigracaoEngine lê o JSON e injeta os registros no contexto.
