@@ -8,10 +8,13 @@ import br.com.lcsistemas.syspdv.excel.ExcelValores;
 
 import java.sql.*;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * EXCEL (registros normalizados) → lc_sistemas.receber (contas a receber EM ABERTO)
@@ -24,11 +27,29 @@ import java.util.Map;
  * MESMA geração (ou já existir no destino) — os mapas são lidos de lc_sistemas.cliente.
  *
  * <p>Campos: cliente_codigo/cliente_nome (chave), documento, parcela, emissao,
- * vencimento, valor (→valor_original), obs. Registros sem cliente resolvido são
- * ignorados (com amostra de erro). Defaults/colunas espelham o SicnetReceberStep.
+ * vencimento, valor (→valor_original), obs. Defaults/colunas espelham o SicnetReceberStep.
+ *
+ * <p><b>Cliente que só existe na planilha de receber é criado aqui.</b> É o caso comum de
+ * quem exporta o sistema antigo em dois relatórios: o de clientes traz o cadastro "oficial" e
+ * o de contas traz quem realmente deve — e os dois não batem (no VELO do Mercado Oliveira,
+ * 3 dos 118 nomes do receber não estavam na relação de clientes). Antes esses títulos eram
+ * simplesmente descartados, ou seja, sumia dívida. Agora entra um cliente com o nome (e o
+ * código, quando a planilha traz) e o título fica pendurado nele. Sem nome não dá para criar
+ * nada: aí sim o título é ignorado, com amostra de erro.
+ *
+ * <p><b>Emissão.</b> Quando a planilha não traz emissão, ela é o vencimento menos 30 dias —
+ * a mesma conta que o portal já faz no preparo; aqui é a rede de segurança para quem mandar
+ * o JSON sem passar pela tela.
  */
 @SuppressWarnings("unchecked")
 public class ExcelReceberStep extends StepBase {
+
+    /** SCRIPT/regra da casa: o balcão não vira cliente. */
+    private static final Set<String> BALCAO = new HashSet<>(Arrays.asList(
+        "CONSUMIDOR FINAL", "CONSUMIDOR", "CLIENTE FINAL"));
+
+    /** Sem emissão na planilha, o título nasce 30 dias antes de vencer. */
+    private static final int DIAS_EMISSAO_ANTES_DO_VENCIMENTO = 30;
 
     @Override public String getNome() { return "ReceberStep"; }
 
@@ -58,10 +79,18 @@ public class ExcelReceberStep extends StepBase {
             LOG.warning("[ExcelReceberStep] mapas cliente: " + e.getMessage());
         } finally { close(rc); close(sc); }
 
-        int ins = 0, ign = 0, err = 0;
-        PreparedStatement pst = null;
+        int cidadeDef = ctx.getConfig().getCidadeDefaultId();
+        int estadoDef = ctx.getConfig().getEstadoDefaultId();
+
+        int ins = 0, ign = 0, err = 0, criados = 0;
+        PreparedStatement pst = null, pstCli = null;
         String stamp = new Timestamp(System.currentTimeMillis()).toString();
         try {
+            pstCli = prepararInsert(my,
+                "INSERT INTO lc_sistemas.cliente(numero_cartao, nome, obs, id_cidade, id_cidade2, "
+                + "id_estado, id_estado2, id_pais, id_clientecanal, id_empresa, ativo) "
+                + "VALUES (?,?,?,?,?,?,?, " + ID_PAIS + ", 0, " + ID_EMPRESA + ", '1')",
+                Statement.RETURN_GENERATED_KEYS);
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
@@ -83,6 +112,31 @@ public class ExcelReceberStep extends StepBase {
                 Integer idCli = null;
                 if (!codigo.isEmpty()) idCli = porCodigo.get(codigo);
                 if (idCli == null && !nome.isEmpty()) idCli = porNome.get(nome.toUpperCase());
+                if (idCli == null && !nome.isEmpty() && !BALCAO.contains(nome.toUpperCase())) {
+                    // Cliente que só aparece no receber: entra no cadastro agora.
+                    try {
+                        pstCli.setString(1, fit(codigo, 20));
+                        pstCli.setString(2, fit(nome, 80));
+                        pstCli.setString(3, fit("MIGRACAO EXCEL (cliente do contas a receber): "
+                                                + stamp.substring(0, 10), 100));
+                        pstCli.setInt(4, cidadeDef);
+                        pstCli.setInt(5, cidadeDef);
+                        pstCli.setInt(6, estadoDef);
+                        pstCli.setInt(7, estadoDef);
+                        pstCli.executeUpdate();
+                        ResultSet gk = pstCli.getGeneratedKeys();
+                        if (gk.next()) idCli = gk.getInt(1);
+                        close(gk);
+                        if (idCli != null) {
+                            porNome.put(nome.toUpperCase(), idCli);
+                            if (!codigo.isEmpty()) porCodigo.putIfAbsent(codigo, idCli);
+                            criados++;
+                        }
+                    } catch (SQLException e) {
+                        LOG.warning("[ExcelReceberStep] criando cliente '" + nome + "': " + e.getMessage());
+                        guardarAmostraErro(ctx, "cliente do receber '" + nome + "' → " + e.getMessage());
+                    }
+                }
                 if (idCli == null) {
                     guardarAmostraErro(ctx, "receber sem cliente (codigo='" + codigo + "' nome='" + nome + "')");
                     ign++; continue;
@@ -95,7 +149,10 @@ public class ExcelReceberStep extends StepBase {
                 Date vencto  = parseData(ExcelValores.campo(r, "vencimento"));
                 Date emissao = parseData(ExcelValores.campo(r, "emissao"));
 
-                Date lancamento = emissao != null ? emissao : new Date(System.currentTimeMillis());
+                // Sem emissão: 30 dias antes do vencimento (e só então a data de hoje).
+                Date lancamento = emissao != null ? emissao
+                    : vencto != null ? menosDias(vencto, DIAS_EMISSAO_ANTES_DO_VENCIMENTO)
+                    : new Date(System.currentTimeMillis());
                 String emissaoDt = lancamento.toString() + " 00:00:00";
 
                 try {
@@ -132,11 +189,20 @@ public class ExcelReceberStep extends StepBase {
             my.commit();
         } catch (SQLException e) {
             throw new MigracaoException(getNome(), "Erro inserindo receber: " + e.getMessage(), e);
-        } finally { close(pst); }
+        } finally { close(pst); close(pstCli); }
 
+        if (criados > 0) {
+            LOG.info("[ExcelReceberStep] " + criados
+                + " cliente(s) criado(s) a partir do contas a receber.");
+        }
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);
+    }
+
+    /** A data menos N dias — a emissão de quem só tem vencimento. */
+    static Date menosDias(Date d, int dias) {
+        return Date.valueOf(d.toLocalDate().minusDays(dias));
     }
 
     /** Aceita ISO (yyyy-mm-dd), dd/mm/yyyy, dd-mm-yyyy e serial do Excel; null se vazio/inválido. */
