@@ -364,6 +364,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("ecocentauro".equalsIgnoreCase(sistema)) {
+            // ECO CENTAURO (Firebird, arquivo com extensao .ECO) — PRODUTO (TESTPRODUTOGERAL +
+            // TESTPRODUTO por empresa) / CLIENTE (TRECCLIENTEGERAL) / FORNECEDOR (TPAGFORNECEDOR)
+            // + lookups (TESTFABRICANTE, TESTGRUPO, TESTSUBGRUPO, unidade pela EMBALAGEM, NCM
+            // pela CLASSIFICACAOFISCAL) + RECEBER (TRECPARCELA) / PAGAR (TPAGPARCELA), so' com
+            // valorpendente > 0. Tributacao pelo CSF do TESTGRUPOICMS.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.ecocentauro.MigracaoEcoCentauro(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sgf".equalsIgnoreCase(sistema)) {
             // SGF — Sistema de Gerenciamento de Farmacia (Firebird). Mesma familia do SERVSIC,
             // com as tabelas renomeadas: produto TABEST1, categoria TABEST8, fabricante TABLAB

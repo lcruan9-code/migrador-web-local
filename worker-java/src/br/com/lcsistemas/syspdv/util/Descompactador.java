@@ -51,7 +51,7 @@ public final class Descompactador {
      */
     public static final List<String> EXTENSOES_ORIGEM = java.util.Collections.unmodifiableList(
         java.util.Arrays.asList(
-            ".fdb", ".fbk", ".gbk", ".gdb",              // Firebird (.gdb = base antiga)
+            ".fdb", ".fbk", ".gbk", ".gdb", ".eco",      // Firebird (.gdb antiga; .eco = ECO CENTAURO)
             ".bak", ".mdf",                              // SQL Server
             ".backup", ".dump", ".sql",                  // Postgres / MySQL
             ".mdb", ".accdb",                            // Access

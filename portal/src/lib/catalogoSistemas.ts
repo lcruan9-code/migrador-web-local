@@ -39,6 +39,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "salepro",  grupo: "firebird",  label: "SalePro",                arquivo: ".FDB",           sigla: "SP" },
   { value: "farmax",   grupo: "firebird",  label: "Farmax",                 arquivo: ".FDB / .FBK",    sigla: "FA" },
   { value: "sgf",      grupo: "firebird",  label: "SGF - Gerenc. Farmacia", arquivo: ".FDB / .FBK",    sigla: "SF" },
+  { value: "ecocentauro", grupo: "firebird", label: "ECO Centauro",       arquivo: ".ECO / .FDB",    sigla: "EK" },
   { value: "sgbr",     grupo: "firebird",  label: "SGBR",                   arquivo: ".FDB",           sigla: "SG" },
   { value: "sgasistemas", grupo: "firebird", label: "SGA Sistemas",        arquivo: ".FDB / .FBK",    sigla: "SS" },
   { value: "conectpdv",grupo: "firebird",  label: "Conect PDV",             arquivo: ".FDB",           sigla: "CN" },
@@ -245,6 +246,8 @@ const EXTENSOES_POR_GRUPO: Record<string, string> = {
 
 /** Extensões aceitas no input de arquivo, por sistema. */
 export function accitaExtensoes(sistema: string): string {
+  // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.
+  if (sistema === "ecocentauro") return ".eco,.fdb,.fbk,.zip,.rar";
   // Sistemas implementados: comportamento idêntico ao de sempre (contrato).
   if (SISTEMAS_SQLSERVER.has(sistema)) return ".bak,.mdf,.ldf,.zip,.rar";
   if (SISTEMAS_POSTGRES.has(sistema))  return ".backup,.dump,.sql,.zip,.rar";
