@@ -364,6 +364,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("jcsistemas".equalsIgnoreCase(sistema)) {
+            // JC SISTEMAS (SQL Server, banco "Agenda") — PRODUTO (Produtos) / CLIENTE e
+            // FORNECEDOR (CadCli, separados pela coluna C18) + lookups (Grupos, Marca, unidade
+            // pelo UNIPRO, NCM e CEST do proprio produto) + RECEBER e PAGAR (CadContas,
+            // separados pelo D5). Tributacao por regime a partir do DARF.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.jc.MigracaoJc(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("navivendas".equalsIgnoreCase(sistema) || "navi".equalsIgnoreCase(sistema)) {
             // NAVI VENDAS / PDV+ (SQLite, arquivo navi_db.db) — PRODUTO (produto +
             // prod_cod_barras) / CLIENTE / FORNECEDOR + lookups (prod_grupo, prod_subgrupo,

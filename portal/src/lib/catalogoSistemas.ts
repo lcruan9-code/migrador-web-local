@@ -102,6 +102,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "moderniza",grupo: "sqlserver", label: "Moderniza / Lojamix",    arquivo: ".BAK",           sigla: "MZ" },
   { value: "nortesys", grupo: "sqlserver", label: "Nortesys",               arquivo: ".MDF+.LDF / .BAK", sigla: "NO" },
   { value: "cmmsistemas", grupo: "sqlserver", label: "CMM Sistemas",       arquivo: ".BAK / .MDF",    sigla: "CS" },
+  { value: "jcsistemas", grupo: "sqlserver", label: "JC Sistemas",         arquivo: ".BAK / .MDF",    sigla: "JS" },
   // ── MySQL ──
   { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip",           sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
@@ -232,7 +233,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro"]);
-export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys"]);
+export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */

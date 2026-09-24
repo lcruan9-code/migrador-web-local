@@ -131,6 +131,11 @@ public final class RegistroSistemas {
         // sub_grupos/unidade/NCM/CEST) + receber (titulos)/pagar (titulosp). Tributação por
         // regime; cidade por NOME+UF. Isolado em br...syspdv.nortesys.
         MAP.put("nortesys", new Origem("sqlserver", "dbo", "nortesys"));
+        // JC SISTEMAS: .BAK (SQL Server), schema dbo, banco restaurado com o nome de origem
+        // "Agenda". Produto (Produtos)/cliente e fornecedor (CadCli, coluna C18) + lookups
+        // (Grupos, Marca, unidade/NCM/CEST dentro do produto) + receber e pagar (CadContas,
+        // coluna D5). Isolado em br...syspdv.jc.
+        MAP.put("jcsistemas", new Origem("sqlserver", "dbo", "Agenda"));
         // (novos sistemas SQL Server entram aqui)
 
         // ── Sistemas SQLite (arquivo .db lido direto, sem servidor) ────────────
