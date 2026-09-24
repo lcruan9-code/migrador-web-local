@@ -70,12 +70,20 @@ public class ClipProProdutoStep extends StepBase {
             String colSubgrupo = probeColumns(fb, "TB_ESTOQUE").contains("ID_SUBGRUPO")
                 ? "e.ID_SUBGRUPO"
                 : "CAST(NULL AS INTEGER) AS ID_SUBGRUPO";
+            // CSOSN: o campo que vale e' o CSOSN_CFE (o script do setor passou a ler ele).
+            // Bases antigas do Clip Pro so' tem CSOSN, entao a coluna e' sondada — o resto do
+            // step nao muda, porque o alias entregue ao ResultSet continua CSOSN.
+            java.util.Set<String> colsProduto = probeColumns(fb, "TB_EST_PRODUTO");
+            String colCsosn = pick(colsProduto, "CSOSN_CFE", "CSOSN");
+            String projCsosn = colCsosn == null
+                ? "CAST(NULL AS VARCHAR(10)) AS CSOSN"
+                : "p." + colCsosn.toUpperCase() + " AS CSOSN";
             rs = stFb.executeQuery(
                 "SELECT e.ID_ESTOQUE, e.DESCRICAO, e.UNI_MEDIDA, e.PRC_VENDA, e.PRC_CUSTO, " +
                 "e.PRC_ATACADO, e.POR_COMISSAO, e.FRACIONADO, e.DT_CADAST, " +
                 "e.ID_GRUPO, " + colSubgrupo + ", e.CFOP, e.CST_PIS, e.CST_COFINS, e.PIS, e.COFINS, " +
                 "e.ULT_FORNEC, e.OBSERVACAO, " +
-                "p.COD_BARRA, p.REFERENCIA, p.PRC_MEDIO, p.COD_NCM, p.COD_CEST, p.CST, p.CSOSN, " +
+                "p.COD_BARRA, p.REFERENCIA, p.PRC_MEDIO, p.COD_NCM, p.COD_CEST, p.CST, " + projCsosn + ", " +
                 "p.QTD_ATUAL, p.QTD_MINIM " +
                 "FROM TB_ESTOQUE e " +
                 "LEFT JOIN TB_EST_IDENTIFICADOR i ON i.ID_ESTOQUE = e.ID_ESTOQUE " +
