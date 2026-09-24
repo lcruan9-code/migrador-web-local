@@ -13,10 +13,26 @@ public class DumpInspecionado {
     private final String arquivo;  // nome do .sql enviado
     private final List<EmpresaEncontrada>      empresas;
     private final List<LocalEstoqueEncontrado> locais;
+    /**
+     * true quando o arquivo NAO tem a tabela empresa — e' a saida de uma migracao
+     * (TabelasParaImportacao.sql), nao um banco LC. Nesse caso a loja e', por
+     * construcao, a empresa 1, e nao ha' empresa/local para alocar: o cadastro das
+     * outras lojas entra na MESMA empresa 1 e quem cria empresa e local e' o LC, na
+     * instalacao.
+     */
+    private final boolean semCadastroEmpresa;
 
     public DumpInspecionado(String papel, String schema, String arquivo,
                             List<EmpresaEncontrada> empresas,
                             List<LocalEstoqueEncontrado> locais) {
+        this(papel, schema, arquivo, empresas, locais, false);
+    }
+
+    public DumpInspecionado(String papel, String schema, String arquivo,
+                            List<EmpresaEncontrada> empresas,
+                            List<LocalEstoqueEncontrado> locais,
+                            boolean semCadastroEmpresa) {
+        this.semCadastroEmpresa = semCadastroEmpresa;
         this.papel    = papel;
         this.schema   = schema;
         this.arquivo  = arquivo;
@@ -24,6 +40,7 @@ public class DumpInspecionado {
         this.locais   = Collections.unmodifiableList(new ArrayList<LocalEstoqueEncontrado>(locais));
     }
 
+    public boolean isSemCadastroEmpresa() { return semCadastroEmpresa; }
     public String getPapel()   { return papel; }
     public String getSchema()  { return schema; }
     public String getArquivo() { return arquivo; }

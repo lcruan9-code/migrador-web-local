@@ -79,6 +79,13 @@ public class FinanceiroStep extends StepUnificacaoBase {
     // ── Receber ─────────────────────────────────────────────────────────────
 
     private long receber(UnificadorContexto ctx) throws Exception {
+        // A filial pode não ter a tabela: saída de migração leva só o que aquela migração
+        // entregou, e há sistema sem contas a receber. Sem tabela, não há o que trazer.
+        if (!temTabela(ctx, ctx.getSchemaFilial(), "receber")) {
+            ctx.log("[Financeiro] A filial nao tem a tabela receber: nada a trazer.");
+            return 0;
+        }
+
         String mapa = tabela(ctx.getSchemaMatriz(), Mapas.MAP_CLIENTE);
 
         String emAberto = "UPPER(TRIM(IFNULL(e.status,''))) = 'CA' "
@@ -135,6 +142,12 @@ public class FinanceiroStep extends StepUnificacaoBase {
     // ── Pagar ───────────────────────────────────────────────────────────────
 
     private long pagar(UnificadorContexto ctx) throws Exception {
+        // Idem receber: sem a tabela na filial não há título para trazer.
+        if (!temTabela(ctx, ctx.getSchemaFilial(), "pagar")) {
+            ctx.log("[Financeiro] A filial nao tem a tabela pagar: nada a trazer.");
+            return 0;
+        }
+
         String mapa = tabela(ctx.getSchemaMatriz(), Mapas.MAP_FORNECEDOR);
 
         String emAberto = "UPPER(TRIM(IFNULL(e.status,''))) = 'CA' "

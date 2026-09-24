@@ -33,7 +33,8 @@ public class InspetorDump {
         // (TabelasParaImportacao.sql), que leva só as tabelas de entrega — sem
         // empresa e sem localestoque. Os dois são entrada legítima: no segundo
         // caso a loja é, por construção, a empresa 1.
-        if (existeTabela(schema, "empresa")) {
+        boolean temEmpresa = existeTabela(schema, "empresa");
+        if (temEmpresa) {
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery(
                          "SELECT id, razao_social, cnpj FROM `" + schema + "`.empresa ORDER BY id")) {
@@ -77,7 +78,7 @@ public class InspetorDump {
             }
         }
 
-        return new DumpInspecionado(papel, schema, arquivo, empresas, locais);
+        return new DumpInspecionado(papel, schema, arquivo, empresas, locais, !temEmpresa);
     }
 
     /** true se o schema restaurado tem a tabela — saída de migração não tem todas. */

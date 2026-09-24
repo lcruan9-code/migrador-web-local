@@ -124,6 +124,7 @@ public final class UnificadorExecutor {
 
             List<ResultadoFilial> resultados = new ArrayList<ResultadoFilial>();
 
+            List<String> entrega = TABELAS_ENTREGA;
             try (Connection conn = DriverManager.getConnection(url,
                     config.getMysqlOrigemUsuario(), config.getMysqlOrigemSenha())) {
 
@@ -155,9 +156,18 @@ public final class UnificadorExecutor {
                 // O arquivo entregue tem que ser um LC comum: nada de de-para nem de
                 // coluna de rastreio dentro dele.
                 Mapas.remover(conn, "matriz");
+
+                // Só entra na entrega o que existe no schema: uma unificação de saídas de
+                // migração pode não ter estoque nem financeiro, e o mysqldump recusa a lista
+                // inteira quando UMA tabela não existe ("Couldn't find table").
+                entrega = tabelasPresentes(conn, "matriz", TABELAS_ENTREGA, log);
             }
 
-            if (!gerenciador.exportarSchema("matriz", saida, TABELAS_ENTREGA, log)) {
+            // Só entra na entrega o que existe no schema: uma unificação de saídas de
+            // migração pode não ter estoque nem financeiro, e o mysqldump recusa a lista
+            // inteira quando UMA tabela não existe ("Couldn't find table").
+
+            if (!gerenciador.exportarSchema("matriz", saida, entrega, log)) {
                 throw new IllegalStateException("Falha ao gerar o dump da matriz unificada.");
             }
             log.log("[Unificador] Dump gerado: " + (saida.length() / 1_048_576) + " MB.");
@@ -231,6 +241,30 @@ public final class UnificadorExecutor {
         return new ResultadoFilial(schema, arquivo, alvo.getIdEmpresa(), idLocal,
                 new ArrayList<ContagemStep>(ctx.getContagens().values()),
                 ctx.getAmostraErros());
+    }
+
+    /** Das tabelas pedidas, as que realmente existem no schema. */
+    private static List<String> tabelasPresentes(Connection conn, String schema,
+                                                 List<String> pedidas, LogCallback log) {
+        List<String> existem = new ArrayList<String>();
+        List<String> faltam  = new ArrayList<String>();
+        String sql = "SELECT COUNT(*) FROM information_schema.tables "
+                   + "WHERE table_schema = ? AND table_name = ?";
+        for (String t : pedidas) {
+            try (java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, schema);
+                ps.setString(2, t);
+                try (java.sql.ResultSet rs = ps.executeQuery()) {
+                    if (rs.next() && rs.getLong(1) > 0) existem.add(t); else faltam.add(t);
+                }
+            } catch (java.sql.SQLException e) {
+                existem.add(t);   // na duvida, mantem: o mysqldump dira' se e' problema
+            }
+        }
+        if (!faltam.isEmpty() && log != null) {
+            log.log("[Unificador] Fora da entrega (nao existem nesta base): " + faltam);
+        }
+        return existem;
     }
 
     /** Remove os .sql extraidos do compactado. Devolve quantos MB liberou. */

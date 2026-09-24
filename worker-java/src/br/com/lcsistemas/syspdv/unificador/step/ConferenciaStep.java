@@ -45,6 +45,11 @@ public class ConferenciaStep extends StepUnificacaoBase {
                 "clientes criados nesta carga deixaram CPF/CNPJ duplicado");
 
         for (String tab : new String[]{ "receber", "pagar", "estoquesaldo", "estoque", "ajusteestoque" }) {
+            // Saída de migração só traz o que aquela migração entregou: a tabela pode
+            // nem existir no destino. Não há o que conferir — e a conferência não pode
+            // ser o que derruba uma carga que deu certo.
+            if (!temTabela(ctx, ctx.getSchemaMatriz(), tab)) continue;
+
             long foraDaEmpresa = umNumero(ctx,
                     "SELECT COUNT(*) FROM " + tabela(ctx.getSchemaMatriz(), tab)
                   + " WHERE id_empresa NOT IN (" + UnificadorContexto.ID_EMPRESA_MATRIZ

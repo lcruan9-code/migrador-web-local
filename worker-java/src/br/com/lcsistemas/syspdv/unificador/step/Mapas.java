@@ -56,8 +56,10 @@ public final class Mapas {
                         + " schema_origem VARCHAR(64) NOT NULL,"
                         + " id_origem  INT NOT NULL,"
                         + " id_destino INT NULL,"
+                        + " id_lider   INT NOT NULL,"
                         + " criterio   VARCHAR(12) NOT NULL,"
-                        + " PRIMARY KEY (schema_origem, id_origem)"
+                        + " PRIMARY KEY (schema_origem, id_origem),"
+                        + " KEY k_lider_cad (schema_origem, id_lider)"
                         + ") ENGINE=InnoDB DEFAULT CHARSET=latin1");
             }
 
@@ -133,7 +135,7 @@ public final class Mapas {
                                       String schemaFilial, List<DestinoCadastro> linhas)
             throws SQLException {
         String sql = "INSERT INTO `" + matriz + "`.`" + tabelaMapa + "` "
-                   + "(schema_origem, id_origem, id_destino, criterio) VALUES (?,?,?,?)";
+                   + "(schema_origem, id_origem, id_destino, id_lider, criterio) VALUES (?,?,?,?,?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             int naFila = 0;
             for (DestinoCadastro d : linhas) {
@@ -141,7 +143,8 @@ public final class Mapas {
                 ps.setInt(2, d.getIdOrigem());
                 if (d.getIdDestino() == null) ps.setNull(3, Types.INTEGER);
                 else ps.setInt(3, d.getIdDestino().intValue());
-                ps.setString(4, d.getCriterio());
+                ps.setInt(4, d.getIdLider());
+                ps.setString(5, d.getCriterio());
                 ps.addBatch();
                 if (++naFila % 1000 == 0) ps.executeBatch();
             }

@@ -63,6 +63,17 @@ public final class DedupCadastro {
             }
         }
 
+        // Líder interno da filial: o mesmo documento pode aparecer em mais de um
+        // cadastro da PRÓPRIA loja. Sem agrupar aqui, todos entram como novos e a
+        // Conferência recusa a carga por "CPF/CNPJ duplicado" — sem saída para o
+        // operador. O líder é o de menor id, o mesmo desempate do resto da cascata.
+        Map<String, Integer> liderPorDocumento = new HashMap<String, Integer>();
+        for (LinhaCadastro c : filial) {
+            if (excluirBalcao && BALCAO.contains(Chaves.nome(c.getNome()))) continue;
+            if (!Documentos.ehChaveValida(c.getDocumento())) continue;
+            menor(liderPorDocumento, Documentos.normalizar(c.getDocumento()), c.getId());
+        }
+
         List<DestinoCadastro> resultado = new ArrayList<DestinoCadastro>();
         for (LinhaCadastro c : filial) {
             if (excluirBalcao && BALCAO.contains(Chaves.nome(c.getNome()))) {
@@ -86,9 +97,20 @@ public final class DedupCadastro {
                 }
             }
 
-            resultado.add(alvo != null
-                    ? new DestinoCadastro(c.getId(), alvo, como)
-                    : new DestinoCadastro(c.getId(), null, DestinoCadastro.NOVO));
+            if (alvo != null) {
+                resultado.add(new DestinoCadastro(c.getId(), alvo, como));
+                continue;
+            }
+
+            // Não casou com a matriz: ou é o líder do seu documento dentro da filial,
+            // ou é um irmão que entra atrás dele.
+            Integer lider = Documentos.ehChaveValida(c.getDocumento())
+                    ? liderPorDocumento.get(Documentos.normalizar(c.getDocumento()))
+                    : null;
+            int idLider = (lider == null) ? c.getId() : lider.intValue();
+            resultado.add(new DestinoCadastro(c.getId(), null,
+                    idLider == c.getId() ? DestinoCadastro.NOVO : DestinoCadastro.SEGUIDOR,
+                    idLider));
         }
         return resultado;
     }

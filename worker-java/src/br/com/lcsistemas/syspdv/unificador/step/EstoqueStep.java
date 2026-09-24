@@ -51,6 +51,15 @@ public class EstoqueStep extends StepUnificacaoBase {
                "Estoque foi escolhido sem Produto. O saldo da filial precisa dos "
              + "produtos migrados para saber onde entrar.");
 
+        // A filial pode simplesmente não ter estoque: uma saída de migração leva só o
+        // que aquela migração entregou, e há migração que não migra estoque. Sem a
+        // tabela na origem não há o que trazer — e isso não pode derrubar a carga.
+        if (!temTabela(ctx, ctx.getSchemaFilial(), "estoquesaldo")) {
+            ctx.contagem(nome()).detalhe("a filial nao tem estoquesaldo — nada a trazer");
+            ctx.log("[Estoque] A filial nao tem a tabela estoquesaldo: esta carga nao traz estoque.");
+            return;
+        }
+
         // Este step monta os INSERT/COUNT na mão (não passa pelo montarCopia), então
         // pede as tabelas aqui: numa matriz que é saída de migração elas podem não
         // existir — a loja principal pode ter vindo sem estoque e a segunda com.

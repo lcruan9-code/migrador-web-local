@@ -20,8 +20,11 @@ import java.util.Set;
  */
 public final class AlocadorEmpresa {
 
-    /** A empresa 1 é sempre a matriz e nunca recebe uma filial. */
+    /** A empresa 1 é sempre a matriz e nunca recebe uma filial — salvo saída de migração. */
     private static final int ID_EMPRESA_MATRIZ = 1;
+
+    /** Local de estoque da empresa 1 num arquivo de importação: o LC cria o 1. */
+    private static final int LOCAL_PADRAO = 1;
 
     private AlocadorEmpresa() {}
 
@@ -31,6 +34,16 @@ public final class AlocadorEmpresa {
         Set<Integer> jaUsados = new HashSet<Integer>();
 
         for (DumpInspecionado filial : filiais) {
+            // Saida de migracao: nao ha' empresa para alocar nem slot para procurar.
+            // As lojas entram TODAS na empresa 1 — o pedido e' unificar o cadastro, e
+            // quem cria empresa e local de estoque e' o LC, na instalacao.
+            if (matriz.isSemCadastroEmpresa()) {
+                propostas.add(new AlocacaoProposta(filial.getSchema(), ID_EMPRESA_MATRIZ,
+                        Integer.valueOf(LOCAL_PADRAO), false, false,
+                        "saida de migracao: o cadastro entra todo na empresa 1"));
+                continue;
+            }
+
             EmpresaEncontrada vaga = proximaVaga(matriz, jaUsados);
 
             int     idEmpresa;
@@ -92,6 +105,16 @@ public final class AlocadorEmpresa {
 
         for (AlocacaoProposta a : escolhas) {
             Integer id = Integer.valueOf(a.getIdEmpresa());
+
+            // Numa saida de migracao a empresa 1 e' o destino certo: e' o unico
+            // numero que existe no arquivo, e o pedido e' juntar o cadastro.
+            if (matriz.isSemCadastroEmpresa()) {
+                if (a.getIdEmpresa() != ID_EMPRESA_MATRIZ) {
+                    erros.add("Este arquivo e' saida de migracao: o cadastro de "
+                            + a.getSchemaFilial() + " tem que entrar na empresa 1.");
+                }
+                continue;
+            }
 
             if (a.getIdEmpresa() == ID_EMPRESA_MATRIZ) {
                 erros.add("A filial " + a.getSchemaFilial()

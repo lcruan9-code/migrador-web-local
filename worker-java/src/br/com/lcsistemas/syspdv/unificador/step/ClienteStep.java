@@ -42,6 +42,19 @@ public class ClienteStep extends StepUnificacaoBase {
               + "SET x.id_destino = cl.id "
               + "WHERE x.schema_origem = '" + ctx.getSchemaFilial() + "' AND x.id_destino IS NULL");
 
+        // Irmaos do mesmo documento herdam o destino do lider — e' o que impede o mesmo
+        // CPF/CNPJ de virar dois cadastros dentro de uma loja so'.
+        long seguidores = executar(ctx,
+                "UPDATE " + mapa + " x "
+              + "JOIN " + mapa + " l "
+              + "  ON l.schema_origem = x.schema_origem AND l.id_origem = x.id_lider "
+              + "SET x.id_destino = l.id_destino "
+              + "WHERE x.schema_origem = '" + ctx.getSchemaFilial() + "' "
+              + "  AND x.id_destino IS NULL AND l.id_destino IS NOT NULL");
+        if (seguidores > 0) {
+            ctx.log("[Cliente]  " + seguidores + " cadastro(s) agrupado(s) no irmao de mesmo documento.");
+        }
+
         // Sem destino só pode sobrar quem foi deliberadamente deixado de fora (balcão).
         long semDestino = umNumero(ctx,
                 "SELECT COUNT(*) FROM " + mapa + " WHERE schema_origem = '" + ctx.getSchemaFilial()
