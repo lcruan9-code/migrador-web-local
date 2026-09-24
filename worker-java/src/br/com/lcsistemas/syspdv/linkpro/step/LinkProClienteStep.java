@@ -7,14 +7,19 @@ import br.com.lcsistemas.syspdv.core.MigracaoException;
 
 import java.sql.*;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * LINK PRO (Postgres public.cliente) → lc_sistemas.cliente
  *
  * <p>Espelha o bloco CLIENTE do script (linhas 292-316). Resolve cidade/estado pelo
- * id_cidade (LinkProCidadeResolver). Não gera mapa (não há Receber).
+ * id_cidade (LinkProCidadeResolver).
+ *
+ * <p>Deixa {@code ctx["mapaClienteLinkPro"]} ({@code cliente.id_cliente da origem → cliente.id
+ * do LC}) para o ReceberStep — o título do Link Pro chega pelo id, não pelo nome.
  *
  * <p><b>Consumidor final:</b> exclui nome in ('Não cadastrado','Consumidor','Diversos')
  * — é o cliente balcão padrão do LC (não migrar).
@@ -23,6 +28,9 @@ import java.util.Set;
  * telefone/tel_comercial/fax via limparTelefone.
  */
 public class LinkProClienteStep extends StepBase {
+
+    /** {@code id_cliente} da origem &rarr; {@code cliente.id} do LC. */
+    public static final String CHAVE_MAPA = "mapaClienteLinkPro";
 
     @Override public String getNome() { return "ClienteStep"; }
 
@@ -56,6 +64,7 @@ public class LinkProClienteStep extends StepBase {
         String cFax  = pick(cols, "fax");
         String selFax  = cFax  != null ? cFax : "NULL";
 
+        Map<Integer, Integer> mapaCliente = new HashMap<>();
         int ins = 0, err = 0, ign = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
@@ -71,9 +80,11 @@ public class LinkProClienteStep extends StepBase {
                 "numero_cartao, nome, razao_social, endereco, numero, bairro, cep, email_adi, " +
                 "cpf_cnpj, ie, rg, tipo, id_cidade, id_cidade2, id_estado, id_estado2, " +
                 "id_empresa, ativo, id_pais, id_clientecanal, telefone, tel_comercial, fax) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
+                Integer idOrigem  = toIntOrNull(rs.getString("id_cliente"));
                 String clienteCod = s(rs.getString("cliente_codigo"));
                 String nome       = s(rs.getString("nome"));
                 if (nome.isEmpty()) { ign++; continue; }
@@ -142,6 +153,12 @@ public class LinkProClienteStep extends StepBase {
                     pst.setString(22, limparTelefone(celSrc, 14)); // tel_comercial ← celular
                     pst.setString(23, limparTelefone(faxSrc, 14));
                     pst.executeUpdate();
+
+                    ResultSet gk = pst.getGeneratedKeys();
+                    if (gk.next() && idOrigem != null) {
+                        mapaCliente.put(idOrigem, Integer.valueOf(gk.getInt(1)));
+                    }
+                    close(gk);
                     ins++;
                 } catch (SQLException e) {
                     LOG.warning("[LinkProClienteStep] codigo=" + clienteCod + ": " + e.getMessage());
@@ -155,6 +172,7 @@ public class LinkProClienteStep extends StepBase {
             throw new MigracaoException(getNome(), "Erro lendo cliente: " + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
+        ctx.put(CHAVE_MAPA, mapaCliente);
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);

@@ -115,9 +115,15 @@ public class MigracaoLinkPro implements AdaptadorMigracao {
         boolean comProduto    = tudo || sel.contains("PRODUTO");
         boolean comFornecedor = tudo || sel.contains("FORNECEDORES");
         boolean comCliente    = tudo || sel.contains("CLIENTE");
+        boolean comReceber    = tudo || sel.contains("RECEBER");
+        boolean comPagar      = tudo || sel.contains("PAGAR");
 
         // Produto liga por id_fornecedor → Fornecedor precisa rodar antes.
         if (comProduto) comFornecedor = true;
+        // O titulo do financeiro chega pelo id da contraparte: cliente p/ receber,
+        // fornecedor p/ pagar. Sem o cadastro migrado nao ha em quem pendurar a conta.
+        if (comReceber) comCliente    = true;
+        if (comPagar)   comFornecedor = true;
 
         // Lookups necessários ao produto (ou se a tabela foi explicitamente marcada)
         if (comProduto || sel.contains("NCM"))          steps.add(new LinkProNcmStep());
@@ -131,6 +137,8 @@ public class MigracaoLinkPro implements AdaptadorMigracao {
         if (comFornecedor)                              steps.add(new LinkProFornecedorStep());
         if (comProduto)                                 steps.add(new LinkProProdutoStep());
         if (comCliente)                                 steps.add(new LinkProClienteStep());
+        if (comReceber)                                 steps.add(new LinkProReceberStep());
+        if (comPagar)                                   steps.add(new LinkProPagarStep());
 
         // Ajustes finais — SEMPRE; GrupoTributacao é o ÚLTIMO (precisa de tudo ajustado)
         steps.add(new AjustePosMigracaoStep());

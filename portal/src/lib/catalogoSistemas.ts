@@ -283,11 +283,8 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // PONTTI: o script do setor nao cobre o financeiro; a origem tem as tabelas,
   // mas ninguem mapeou as regras ainda.
   pontti: ["receber", "pagar"],
-  // Achados na conferência dos steps contra os scripts do setor (2026-09-02):
-  // Link Pro — origem só tem o financeiro na view vw_contas_pagar_receber, decisão
-  // antiga de deixar fora; Digisat — o script do setor faz receber, mas o worker
-  // ainda não tem o step. Retirar daqui quando o step existir.
-  linkpro: ["receber", "pagar"],
+  // Digisat — o script do setor faz receber, mas o worker ainda não tem o step.
+  // Retirar daqui quando o step existir.
   digisat: ["receber", "pagar"],
   // Mercadinho (promovido em 14/09/2026): o script do setor — que é a fonte de verdade —
   // só INSERE categoria, unidade, produto e grupo de tributação. Para ncm, cest,
