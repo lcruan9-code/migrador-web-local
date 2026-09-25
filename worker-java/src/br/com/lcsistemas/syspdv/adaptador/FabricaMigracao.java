@@ -526,7 +526,7 @@ public final class FabricaMigracao {
             );
         }
 
-        if ("excel".equalsIgnoreCase(sistema)) {
+        if ("excel".equalsIgnoreCase(sistema) || "velosistemas".equalsIgnoreCase(sistema)) {
             // IMPORTADOR GENÉRICO DE EXCEL — origem = planilha (JSON normalizado do portal),
             // não banco. Só PRODUTOS (+ lookups NCM/CEST/CATEGORIA/UNIDADE/FABRICANTE +
             // tributação por regime). Isolado em br.com.lcsistemas.syspdv.excel.

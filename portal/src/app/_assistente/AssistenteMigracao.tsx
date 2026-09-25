@@ -19,7 +19,7 @@ import "./assistente.css";
 
 import {
   SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
-  SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, aceitaMultiplos, accitaExtensoes,
+  SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, SISTEMAS_PLANILHA, aceitaMultiplos, accitaExtensoes,
   autoMapearColunas, tabelasDosGrupos, ESTADOS_DEFAULT,
   SISTEMAS_POR_PAGINA, sistemasDoGrupo, paginasDoGrupo, nomesResumidos,
   SISTEMAS_UI, buscarSistemas, sistemaUI,
@@ -262,7 +262,10 @@ export default function AssistenteMigracao() {
   const inputFiliaisRef = useRef<HTMLInputElement | null>(null);
   const carrosseisRef = useRef<HTMLDivElement | null>(null);
 
-  const isExcel = sistema === "excel";
+  // Planilha nao e' um sistema so': o importador generico e o VELO usam o mesmo fluxo de
+  // tres arquivos (produtos, clientes, receber). Amarrar isto ao literal "excel" fazia o
+  // VELO cair no fluxo de banco, que aceita UM arquivo — e a migracao dele sao tres.
+  const isExcel = SISTEMAS_PLANILHA.has(sistema);
   // LC Sistemas nao tem "migracao simples": trazer um banco LC para outro LC e'
   // sempre uma das duas operacoes abaixo. Unificar e' o padrao por ser a mais usada.
   const [modoLc, setModoLc] = useState<"unificar" | "unificarMigracao" | "extrair">("unificar");
@@ -402,7 +405,7 @@ export default function AssistenteMigracao() {
     setSistema(valor);
     setErro(null);
     // Trocar entre planilha e banco muda o significado das etapas seguintes.
-    if ((valor === "excel") !== eraExcel) {
+    if (SISTEMAS_PLANILHA.has(valor) !== eraExcel) {
       setMaxEtapa((m) => Math.min(m, 1));
       setArquivo(null); setArquivoLdf(null);
       setPlanilhas({ produto: null, cliente: null, receber: null });
@@ -648,7 +651,7 @@ export default function AssistenteMigracao() {
           throw new Error("Contas a receber: mapeie o Código OU o Nome do cliente (chave de ligação).");
         }
         novoJob = await enviarPlanilhas({
-          empresa: { sistema: "excel", uf, cidade, regime, cnpjDestino: cnpjDigitos, gerarLcWeb },
+          empresa: { sistema, uf, cidade, regime, cnpjDestino: cnpjDigitos, gerarLcWeb },
           produtos, clientes, receber,
           onLog: (m) => setLogs((l) => [...l, m]),
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },

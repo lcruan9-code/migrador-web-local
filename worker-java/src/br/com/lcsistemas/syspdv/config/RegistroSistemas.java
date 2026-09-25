@@ -151,6 +151,11 @@ public final class RegistroSistemas {
         // Origem não é banco: o portal envia as linhas já normalizadas (JSON) como
         // "arquivo"; o MigracaoEngine lê o JSON e injeta os registros no contexto.
         MAP.put("excel", new Origem("excel", "", ""));
+        // VELO: o sistema nao entrega banco — a migracao e' feita pelos relatorios que ele
+        // exporta em planilha (produtos, clientes e contas a receber). Mesmo motor do
+        // importador generico; o nome proprio existe para o operador achar na tela e para o
+        // relatorio de migracoes sair com o sistema certo.
+        MAP.put("velosistemas", new Origem("excel", "", ""));
 
         // ── Sistemas Firebird ──────────────────────────────────────────────────
         // syspdv, gdoor, clipp, sgbr, hotline, gfil, resulth, sief, athenas, acmil, galago →

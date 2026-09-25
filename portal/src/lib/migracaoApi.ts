@@ -443,7 +443,7 @@ export async function enviarMigracaoBanco({
 export type LinhasPlanilha = Record<string, string | number | boolean | null>[];
 
 export type EnvioPlanilha = {
-  empresa: DadosEmpresa;            // sistema = "excel"
+  empresa: DadosEmpresa;            // sistema: "excel" (generico) ou o sistema de planilha (VELO)
   produtos: LinhasPlanilha;
   clientes: LinhasPlanilha;
   receber: LinhasPlanilha;
@@ -483,7 +483,9 @@ export async function enviarPlanilhas({
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      sistema: "excel",
+      // O sistema vem de quem chamou (o VELO tambem migra por planilha) e so' cai no
+      // importador generico quando ninguem informou — e' o que a tela antiga manda.
+      sistema: empresa.sistema && empresa.sistema.trim() ? empresa.sistema.trim() : "excel",
       uf: empresa.uf,
       cidade: empresa.cidade,
       regime: empresa.regime,

@@ -113,6 +113,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
   // ── Planilha (origem não é banco) ──
   { value: "excel",    grupo: "excel",     label: "Excel / Planilha",       arquivo: ".xlsx · .xls · .csv", sigla: "XL" },
+  { value: "velosistemas", grupo: "excel", label: "VELO Sistemas",          arquivo: ".xlsx · .xls · .csv", sigla: "VS" },
 ];
 
 export const SISTEMAS_GRUPOS = [
@@ -238,6 +239,12 @@ export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas"]);
+/**
+ * Origem é PLANILHA, não banco: o operador envia um arquivo por entidade (produtos,
+ * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o
+ * sistema não entrega banco — o que ele exporta são esses relatórios.
+ */
+export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas"]);
 
 /** Extensões por grupo — usado só para os sistemas catalogados (sem contrato). */
 const EXTENSOES_POR_GRUPO: Record<string, string> = {
@@ -252,6 +259,8 @@ const EXTENSOES_POR_GRUPO: Record<string, string> = {
 
 /** Extensões aceitas no input de arquivo, por sistema. */
 export function accitaExtensoes(sistema: string): string {
+  // Planilha: o mesmo conjunto para todos os sistemas que migram por relatório.
+  if (SISTEMAS_PLANILHA.has(sistema)) return ".xlsx,.xls,.csv";
   // NAVI Vendas / PDV+: o banco e' um arquivo SQLite unico (navi_db.db).
   if (SISTEMAS_SQLITE.has(sistema)) return ".db,.sqlite,.sqlite3,.zip,.rar";
   // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.
