@@ -112,6 +112,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "quicksys", grupo: "mysql",     label: "Quicksys",               arquivo: ".sql",           sigla: "QS" },
   // ── SQLite (o banco é um arquivo só, sem servidor) ──
   { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
+  { value: "gestorpdv", grupo: "sqlite",  label: "Gestor PDV",             arquivo: ".db",            sigla: "GP" },
   // ── Planilha (origem não é banco) ──
   { value: "excel",    grupo: "excel",     label: "Excel / Planilha",       arquivo: ".xlsx · .xls · .csv", sigla: "XL" },
   { value: "velosistemas", grupo: "excel", label: "VELO Sistemas",          arquivo: ".xlsx · .xls · .csv", sigla: "VS" },
@@ -239,7 +240,7 @@ export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hipe
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
-export const SISTEMAS_SQLITE = new Set(["navivendas"]);
+export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
 /**
  * Origem é PLANILHA, não banco: o operador envia um arquivo por entidade (produtos,
  * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o
@@ -306,6 +307,9 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // (positiva_negativa = 1 nas 205 linhas do banco de referencia) e o script do setor
   // tambem so' cobre receber.
   navivendas: ["pagar"],
+  // GESTOR PDV: o app nao tem cadastro de fornecedor nem contas a pagar. O receber existe —
+  // e' a venda fiado que o cliente ainda nao quitou.
+  gestorpdv: ["fornecedores", "pagar"],
   // QUICKSYS: o script do setor nao cobre o financeiro — so' cadastro e estoque.
   quicksys: ["receber", "pagar"],
 };

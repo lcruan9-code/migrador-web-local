@@ -383,6 +383,14 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("gestorpdv".equalsIgnoreCase(sistema)) {
+            // GESTOR PDV (SQLite, arquivo pdv.db) — PRODUTO / CLIENTE + RECEBER (venda fiado
+            // nao quitada). Sem fornecedor, sem pagar e sem tributacao na origem.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.gestorpdv.MigracaoGestorPdv(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("navivendas".equalsIgnoreCase(sistema) || "navi".equalsIgnoreCase(sistema)) {
             // NAVI VENDAS / PDV+ (SQLite, arquivo navi_db.db) — PRODUTO (produto +
             // prod_cod_barras) / CLIENTE / FORNECEDOR + lookups (prod_grupo, prod_subgrupo,

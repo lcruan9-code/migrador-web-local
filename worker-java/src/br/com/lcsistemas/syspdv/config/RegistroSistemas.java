@@ -152,6 +152,10 @@ public final class RegistroSistemas {
         // (conta_pagar_receber em aberto). Isolado em br...syspdv.navi.
         MAP.put("navivendas", new Origem("sqlite", "", ""));
         MAP.put("navi",       new Origem("sqlite", "", ""));   // apelido curto
+        // GESTOR PDV: app de PDV que guarda tudo num SQLite (pdv.db). PRODUTO/CLIENTE +
+        // RECEBER (a venda fiado nao quitada). Sem fornecedor e sem pagar — o sistema nao tem
+        // esses cadastros. Isolado em br...syspdv.gestorpdv.
+        MAP.put("gestorpdv", new Origem("sqlite", "", ""));
 
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────
         // Origem não é banco: o portal envia as linhas já normalizadas (JSON) como
