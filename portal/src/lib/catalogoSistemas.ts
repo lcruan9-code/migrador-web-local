@@ -109,6 +109,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
   { value: "sysloja",  grupo: "mysql",     label: "SYS LOJA / Tk2000",      arquivo: ".sql",           sigla: "SL" },
   { value: "pontti",   grupo: "mysql",     label: "Pontti Sistemas",        arquivo: ".sql",           sigla: "PT" },
+  { value: "quicksys", grupo: "mysql",     label: "Quicksys",               arquivo: ".sql",           sigla: "QS" },
   // ── SQLite (o banco é um arquivo só, sem servidor) ──
   { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
   // ── Planilha (origem não é banco) ──
@@ -236,7 +237,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro"]);
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas"]);
 /**
@@ -305,6 +306,8 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // (positiva_negativa = 1 nas 205 linhas do banco de referencia) e o script do setor
   // tambem so' cobre receber.
   navivendas: ["pagar"],
+  // QUICKSYS: o script do setor nao cobre o financeiro — so' cadastro e estoque.
+  quicksys: ["receber", "pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────

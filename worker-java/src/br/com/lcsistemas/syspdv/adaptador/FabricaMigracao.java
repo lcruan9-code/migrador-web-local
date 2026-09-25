@@ -364,6 +364,15 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("quicksys".equalsIgnoreCase(sistema)) {
+            // QUICKSYS (dump MySQL) — PRODUTO (safpro, com a tributacao do safctb e o estoque
+            // do safqdt) / CLIENTE (safcli) / FORNECEDOR (saffrn) + lookups (safgpr, safcve,
+            // unidade/marca/NCM/CEST do proprio produto). Sem financeiro.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.quicksys.MigracaoQuicksys(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("jcsistemas".equalsIgnoreCase(sistema)) {
             // JC SISTEMAS (SQL Server, banco "Agenda") — PRODUTO (Produtos) / CLIENTE e
             // FORNECEDOR (CadCli, separados pela coluna C18) + lookups (Grupos, Marca, unidade

@@ -96,6 +96,12 @@ public final class RegistroSistemas {
         // FORNECEDOR + lookups (categoria_produto, unidade pela Medida, NCM, CEST). Sem contas
         // a receber/pagar (o script do setor nao cobre). Isolado em br...syspdv.pontti.
         MAP.put("pontti", new Origem("mysqldump", "", "pontti"));
+        // QUICKSYS: dump .sql de um MariaDB no Windows. O dump traz CREATE DATABASE/USE com o
+        // nome do cliente ("quick" no arquivo de referencia) — as duas linhas sao cortadas no
+        // restore, entao as tabelas caem no schema abaixo. PRODUTO (safpro + safctb + safqdt)/
+        // CLIENTE (safcli)/FORNECEDOR (saffrn) + lookups (safgpr, safcve, unidade/marca/NCM/
+        // CEST dentro do produto). Sem receber/pagar. Isolado em br...syspdv.quicksys.
+        MAP.put("quicksys", new Origem("mysqldump", "", "quicksys"));
 
         // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
         // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".

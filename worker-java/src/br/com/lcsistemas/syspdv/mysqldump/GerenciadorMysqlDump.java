@@ -168,7 +168,15 @@ public class GerenciadorMysqlDump {
                 // sql_mode não-estrito NO SERVIDOR (arg do mysqld, sem shell/aspas): tolera
                 // truncamento em vez de abortar (ERROR 1406/1366) — evita o inferno de aspas
                 // de um --init-command dentro do sh -c.
-                "--sql-mode=NO_ENGINE_SUBSTITUTION");
+                "--sql-mode=NO_ENGINE_SUBSTITUTION",
+                // Nome de tabela sem diferenciar maiúscula (como no Windows, de onde vêm os
+                // dumps). O servidor do cliente é Windows: lá `Safqdt` e `safqdt` são a mesma
+                // tabela, e o dump sai com as duas grafias. No container (Linux) isso é erro
+                // — no Quicksys uma VIEW referencia `Safqdt.CCU001` e o restore ABORTA ali,
+                // levando junto todas as tabelas seguintes (safgpr e safcve ficaram vazias no
+                // teste). O flag vale porque o data dir nasce com o container: em MySQL 5.7 a
+                // opção só é segura quando definida antes da inicialização, que é o caso.
+                "--lower-case-table-names=1");
             if (run.exit == 0) { porta = p; break; }
             String o = (run.out == null ? "" : run.out.toLowerCase());
             boolean erroPorta = o.contains("ports are not available")
