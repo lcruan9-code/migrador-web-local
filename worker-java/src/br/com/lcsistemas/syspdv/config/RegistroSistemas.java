@@ -55,6 +55,11 @@ public final class RegistroSistemas {
         // fornecedor/cliente/cidade. Tributação por regime (CST tabela A/B). SEM receber/pagar
         // (tabelas do .txt são planilhas EXCEL, não estão no backup — só a view vw_contas_pagar_receber).
         MAP.put("linkpro", new Origem("postgres", "public", "postgres"));
+        // SIGECOM PLUS: backup .backup do PostgreSQL, schema public. Vem em duas formas — o
+        // banco do servidor (produto+produtoi, grupo, icms, cliente, fornecedor, contapag,
+        // venda) e o do PDV (so' a tabela pdvproduto). Qual chegou e' descoberto em execucao
+        // (SgEsquema). Isolado em br...syspdv.sigecomplus.
+        MAP.put("sigecomplus", new Origem("postgres", "public", "postgres"));
         // (novos sistemas Postgres entram aqui)
 
         // ── Sistemas MySQL ─────────────────────────────────────────────────────

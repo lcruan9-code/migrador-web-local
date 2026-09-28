@@ -364,6 +364,15 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("sigecomplus".equalsIgnoreCase(sistema)) {
+            // SIGECOM PLUS (PostgreSQL) — banco do servidor OU do PDV, decidido em execucao.
+            // PRODUTO (produto+produtoi ou pdvproduto) / CLIENTE / FORNECEDOR + lookups
+            // (grupo, unidade/NCM/CEST do produto) + PAGAR (contapag) e RECEBER (venda a prazo).
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sigecomplus.MigracaoSigecomPlus(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("quicksys".equalsIgnoreCase(sistema)) {
             // QUICKSYS (dump MySQL) — PRODUTO (safpro, com a tributacao do safctb e o estoque
             // do safqdt) / CLIENTE (safcli) / FORNECEDOR (saffrn) + lookups (safgpr, safcve,
