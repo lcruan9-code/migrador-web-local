@@ -256,16 +256,44 @@ public class SgProdutoStep extends StepBase {
         if (simples) {
             String csosn = regra != null ? regra[0] : "";
             if (csosn.isEmpty() && regra != null) csosn = csosnDoCst(regra[1]);
-            alvo = csosn.isEmpty() ? CSOSN_PADRAO : csosn;
+            alvo = escadaSimples(csosn);
             if (!mapaCst.containsKey(alvo)) alvo = CSOSN_PADRAO;
         } else {
             String cst = regra != null ? regra[1] : "";
-            alvo = cst.isEmpty() ? CST_PADRAO : (cst.length() == 1 ? "0" + cst : cst);
+            alvo = escadaNormal(cst);
             if (!mapaCst.containsKey(alvo)) alvo = CST_PADRAO;
         }
         Integer id = mapaCst.get(alvo);
         return new int[]{ id != null ? id.intValue() : -1,
                           ("500".equals(alvo) || "60".equals(alvo)) ? CFOP_ST : CFOP_PADRAO };
+    }
+
+    /**
+     * SCRIPT (bloco SIMPLES): {@code 0/10/20 → 102, 40/50/51 → 300, 60 → 500, 90 → 900}; o que
+     * não estiver na tabela de CSOSN cai em 102. Vazio é o CSOSN "000" da origem, que o script
+     * também joga em 102.
+     */
+    static String escadaSimples(String csosn) {
+        String v = csosn == null ? "" : csosn;
+        if (v.isEmpty() || v.equals("10") || v.equals("20"))         return "102";
+        if (v.equals("40") || v.equals("50") || v.equals("51"))      return "300";
+        if (v.equals("60"))                                          return "500";
+        if (v.equals("90"))                                          return "900";
+        return v;
+    }
+
+    /**
+     * SCRIPT (bloco NORMAL): {@code 400 → 41, 500 → 60, 102 → 00}; o resto entra como veio, com
+     * dois dígitos, e o que não estiver na tabela de CST cai em 00. Os três primeiros casos são
+     * a instalação que gravou CSOSN na coluna de CST — sem essa tradução o produto perderia a
+     * substituição tributária e viraria 00.
+     */
+    static String escadaNormal(String cst) {
+        String v = cst == null ? "" : cst;
+        if (v.isEmpty() || v.equals("102")) return "00";
+        if (v.equals("400"))                return "41";
+        if (v.equals("500"))                return "60";
+        return v.length() == 1 ? "0" + v : v;
     }
 
     /** SCRIPT antigo (quando a regra não traz CSOSN): 000→102, 060→500, 041→400. */

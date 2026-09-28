@@ -20,7 +20,8 @@ import java.util.Map;
  * banco já tinha virado MySQL).
  *
  * <p>O cliente vem pelo {@code lkcliente}, que é o código do cadastro. Sem vencimento na
- * origem, o título entra vencido na data da venda.
+ * origem, o título entra vencido na data da venda. Só entra a <b>loja 1</b>, como no script: a
+ * migração entrega uma empresa.
  *
  * <p>No banco de referência não há venda a prazo — todas as 2.376 são à vista —, então o step
  * termina em zero. É o cadastro do cliente, não defeito.
@@ -29,6 +30,9 @@ public class SgReceberStep extends StepBase {
 
     /** {@code tipopag}: 1 = À Vista, 2 = Prazo. */
     private static final int TIPO_PAGAMENTO_PRAZO = 2;
+
+    /** SCRIPT: só a loja 1 — a migração entrega uma empresa. */
+    private static final int LOJA = 1;
 
     private static final int ID_PAGAMENTO_SG   = 6;
     private static final int ID_PLANOCONTAS_SG = 28;
@@ -59,7 +63,8 @@ public class SgReceberStep extends StepBase {
             st = pg.createStatement();
             rs = st.executeQuery(
                 "SELECT codigo, data, total, lkcliente, descliente, obs FROM venda "
-                + "WHERE lktippag = " + TIPO_PAGAMENTO_PRAZO + " AND efetivada");
+                + "WHERE lktippag = " + TIPO_PAGAMENTO_PRAZO + " AND efetivada "
+                + "AND lkloja = " + LOJA);
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.receber("

@@ -73,6 +73,28 @@ class SgRegrasTest {
         assertArrayEquals(new int[]{1, 289}, SgProdutoStep.resolver(null, cstA(), false));
     }
 
+    // ── as escadas do script novo ────────────────────────────────────────────
+
+    @Test
+    void simples_aplica_a_escada_inteira_do_script() {
+        Map<String, Integer> b = cstB();
+        b.put("300", 17);
+        assertArrayEquals(new int[]{15, 289}, SgProdutoStep.resolver(new String[]{"10", ""}, b, true));
+        assertArrayEquals(new int[]{15, 289}, SgProdutoStep.resolver(new String[]{"20", ""}, b, true));
+        assertArrayEquals(new int[]{17, 289}, SgProdutoStep.resolver(new String[]{"51", ""}, b, true));
+        assertArrayEquals(new int[]{19, 355}, SgProdutoStep.resolver(new String[]{"60", ""}, b, true));
+        assertArrayEquals(new int[]{21, 289}, SgProdutoStep.resolver(new String[]{"90", ""}, b, true));
+    }
+
+    @Test
+    void normal_traduz_csosn_gravado_na_coluna_de_cst() {
+        // Instalação que guardou CSOSN em CST: sem a tradução o 500 viraria 00 e o produto
+        // perderia a substituição tributária.
+        assertArrayEquals(new int[]{8, 355}, SgProdutoStep.resolver(new String[]{"", "500"}, cstA(), false));
+        assertArrayEquals(new int[]{6, 289}, SgProdutoStep.resolver(new String[]{"", "400"}, cstA(), false));
+        assertArrayEquals(new int[]{1, 289}, SgProdutoStep.resolver(new String[]{"", "102"}, cstA(), false));
+    }
+
     // ── limpezas de cadastro ─────────────────────────────────────────────────
 
     @Test
