@@ -373,6 +373,15 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("smallsoft".equalsIgnoreCase(sistema)) {
+            // SMALLSOFT (Firebird 2.5) — PRODUTO (ESTOQUE, com categoria/unidade/NCM/CEST dentro
+            // do proprio cadastro) / CLIENTE e FORNECEDOR (CLIFOR, separados pelo tamanho do CGC)
+            // + RECEBER e PAGAR sem baixa, amarrados pelo nome.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.smallsoft.MigracaoSmallsoft(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("quicksys".equalsIgnoreCase(sistema)) {
             // QUICKSYS (dump MySQL) — PRODUTO (safpro, com a tributacao do safctb e o estoque
             // do safqdt) / CLIENTE (safcli) / FORNECEDOR (saffrn) + lookups (safgpr, safcve,
