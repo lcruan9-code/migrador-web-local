@@ -8,11 +8,17 @@ import br.com.lcsistemas.syspdv.core.MigracaoException;
 import java.sql.*;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * E-Trade/VR System (SQL Server dbo.Produto) → lc_sistemas.produto
  *
- * Preços vêm direto da Produto (Preco1=venda, Custo1=custo/custo_medio, Preco2/3=venda2/3).
+ * <p><b>Preço de venda.</b> Não vem do cadastro: a {@code Produto.Preco1} está ZERADA nas
+ * bases do E-TRADE — o preço mora na tabela <b>ProdutoPreco</b>, uma linha por produto (e por
+ * filial, quando a instalação tem mais de uma). O nome das colunas muda de versão para versão,
+ * então a tabela é sondada em execução (ver {@code carregarPrecos}); sem ela, vale o que
+ * estiver na Produto, que é o comportamento antigo. Custo e custo médio continuam saindo da
+ * {@code Produto.Custo1}.
  * Estoque de Estoque_Atual (Filial=1). FKs por GUID/código resolvidas pelos mapas dos
  * steps anteriores. CST derivado de ClasseImposto.Nome + regime (id_cfop 355=ST / 289=normal);
  * o GrupoTributacaoStep (genérico, ao final) monta a tributação a partir de id_cst/id_cfop.
@@ -44,6 +50,7 @@ public class VrSystemProdutoStep extends StepBase {
         Map<String, String>  mClasse = carregarClasseImposto(ms);     // ClasseImposto.Ide(GUID) → Nome(upper)
         Map<String, Double>  mEstoque = carregarEstoque(ms);          // Produto.Codigo → qtde
         Map<String, Long>    mProdForn = carregarProdutoFornecedor(ms); // Produto.Codigo → Cli_For.Codigo
+        Map<String, double[]> mPrecos = carregarPrecos(ms);           // Produto.Codigo → {venda, venda2, venda3}
 
         int ins = 0, err = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
@@ -79,9 +86,11 @@ public class VrSystemProdutoStep extends StepBase {
                 double comissaoVlr = clamp(rs.getDouble("Comissao_Valor"));
                 boolean balanca    = rs.getBoolean("Exportar_Balanca");
                 double custo  = clamp(rs.getDouble("Custo1"));
-                double venda  = clamp(rs.getDouble("Preco1"));
-                double venda2 = clamp(rs.getDouble("Preco2"));
-                double venda3 = clamp(rs.getDouble("Preco3"));
+                // O preço da ProdutoPreco manda; a coluna do cadastro é só a reserva.
+                double[] preco = mPrecos.get(s(rs.getString("Codigo")));
+                double venda  = clamp(preco != null && preco[0] > 0 ? preco[0] : numBR(rs, "Preco1"));
+                double venda2 = clamp(preco != null && preco[1] > 0 ? preco[1] : numBR(rs, "Preco2"));
+                double venda3 = clamp(preco != null && preco[2] > 0 ? preco[2] : numBR(rs, "Preco3"));
                 String marca  = up(rs.getString("Marca"));
                 String cestId = up(rs.getString("CEST"));
                 int    classe = rs.getInt("Classe");
@@ -175,16 +184,86 @@ public class VrSystemProdutoStep extends StepBase {
         return m;
     }
 
+    /** A filial do E-TRADE que o migrador entrega — a mesma do estoque e das contas. */
+    private static final int FILIAL = 1;
+
     private static Map<String, Double> carregarEstoque(Connection ms) {
         Map<String, Double> m = new HashMap<>();
         Statement st = null; ResultSet rs = null;
         try {
             st = ms.createStatement();
-            rs = st.executeQuery("SELECT Produto, Qtde FROM dbo.Estoque_Atual WHERE Filial = 1 AND Produto IS NOT NULL");
+            rs = st.executeQuery("SELECT Produto, Qtde FROM dbo.Estoque_Atual WHERE Filial = " + FILIAL + " AND Produto IS NOT NULL");
             while (rs.next()) { String p = rs.getString(1); if (p != null) m.put(p.trim(), rs.getDouble(2)); }
         } catch (SQLException e) { LOG.warning("[VrSystemProdutoStep] estoque: " + e.getMessage()); }
         finally { close(rs); close(st); }
         return m;
+    }
+
+    /**
+     * {@code Produto.Codigo → {venda, venda2, venda3}}, lido da <b>ProdutoPreco</b>.
+     *
+     * <p>É onde o E-TRADE guarda o preço de venda; o cadastro do produto vem zerado. O nome das
+     * colunas não é o mesmo em todas as versões do VR System, então o schema é sondado e o
+     * primeiro candidato existente é usado — o que foi escolhido vai para o log, para a
+     * conferência não virar adivinhação. Tabela ausente = mapa vazio, e o step segue com o
+     * preço do cadastro, como fazia antes.
+     *
+     * <p>Quando a tabela separa por filial, vale a filial 1 — a mesma que o resto do E-TRADE
+     * usa (estoque e contas).
+     */
+    private Map<String, double[]> carregarPrecos(Connection ms) {
+        Map<String, double[]> mapa = new HashMap<>();
+
+        String tabela = null;
+        Set<String> cols = null;
+        for (String cand : new String[]{ "dbo.ProdutoPreco", "dbo.Produto_Preco" }) {
+            Set<String> c = probeColumns(ms, cand);
+            if (!c.isEmpty()) { tabela = cand; cols = c; break; }
+        }
+        if (tabela == null) {
+            LOG.warning("[VrSystemProdutoStep] tabela de precos (ProdutoPreco) nao encontrada — "
+                + "usando o preco do cadastro do produto.");
+            return mapa;
+        }
+
+        String colProduto = pick(cols, "Produto__Codigo", "Produto_Codigo", "Produto", "Codigo_Produto");
+        String colVenda   = pick(cols, "PrecoVenda", "Preco_Venda", "Preco1", "Valor_Venda", "Valor", "Preco");
+        String colVenda2  = pick(cols, "PrecoVenda2", "Preco_Venda2", "Preco2", "PrecoAtacado", "Preco_Atacado");
+        String colVenda3  = pick(cols, "PrecoVenda3", "Preco_Venda3", "Preco3");
+        String colFilial  = pick(cols, "Filial__Codigo", "Filial_Codigo", "Filial");
+
+        if (colProduto == null || colVenda == null) {
+            LOG.warning("[VrSystemProdutoStep] " + tabela + " existe mas sem as colunas esperadas "
+                + "(produto=" + colProduto + " venda=" + colVenda + ") — usando o preco do cadastro.");
+            return mapa;
+        }
+        LOG.info("[VrSystemProdutoStep] precos de " + tabela + ": produto=" + colProduto
+            + " venda=" + colVenda + " venda2=" + colVenda2 + " venda3=" + colVenda3
+            + (colFilial == null ? "" : " (filial " + FILIAL + " por " + colFilial + ")"));
+
+        String sql = "SELECT " + colProduto + " AS P, " + colVenda + " AS V1, "
+            + (colVenda2 == null ? "NULL" : colVenda2) + " AS V2, "
+            + (colVenda3 == null ? "NULL" : colVenda3) + " AS V3 FROM " + tabela
+            + (colFilial == null ? "" : " WHERE " + colFilial + " = " + FILIAL);
+
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = ms.createStatement();
+            rs = st.executeQuery(sql);
+            while (rs.next()) {
+                String cod = s(rs.getString("P"));
+                if (cod.isEmpty()) continue;
+                double[] novoPreco = new double[]{ numBR(rs, "V1"), numBR(rs, "V2"), numBR(rs, "V3") };
+                double[] atual = mapa.get(cod);
+                // Mais de uma linha para o mesmo produto: fica a que tem preço.
+                if (atual == null || (atual[0] <= 0 && novoPreco[0] > 0)) mapa.put(cod, novoPreco);
+            }
+        } catch (SQLException e) {
+            LOG.warning("[VrSystemProdutoStep] lendo " + tabela + ": " + e.getMessage());
+        } finally { close(rs); close(st); }
+
+        LOG.info("[VrSystemProdutoStep] " + mapa.size() + " produto(s) com preco em " + tabela + ".");
+        return mapa;
     }
 
     private static Map<String, Long> carregarProdutoFornecedor(Connection ms) {
