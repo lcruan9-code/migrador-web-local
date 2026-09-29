@@ -69,7 +69,7 @@ public class FarmaxReceberStep extends StepBase {
                 + "?, 0.000, NULL, 0.000, 0.000, 0.000, 0.000, '', '', '', '', '', ?, ?)");
 
             while (rs.next()) {
-                Integer codigo = toIntOrNull(rs.getString("CD_CLIENTE"));
+                Integer codigo = FarmaxUtil.codigoInt(rs.getString("CD_CLIENTE"));
                 Integer idCliente = codigo == null ? null : mapaCliente.get(codigo);
                 if (idCliente == null) { semCliente++; ign++; continue; }
 
