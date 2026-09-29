@@ -28,7 +28,7 @@ import java.util.Set;
  * <p><b>Telefone.</b> O script padroniza fone/fax com uma série de UPDATEs que mascaram o
  * número e <b>acrescentam o DDD 21</b> quando faltam dígitos — isso vale para aquele cliente
  * (RJ), não para o sistema. Aqui a limpeza é a do worker ({@code limparTelefone}), que tira
- * marcações legadas sem inventar DDD: {@code FONE → telefone},
+ * marcações legadas: {@code FONE → telefone},
  * {@code FONE_COMERCIAL → tel_comercial} e {@code FAX → fax}, cada um no seu campo.
  *
  * <p><b>Balcão não migra</b> — o LC já tem o dele.
@@ -60,6 +60,9 @@ public class FarmaxClienteStep extends StepBase {
         boolean somenteAtivos = ctx.getConfig().isSomenteClientesAtivos();
 
         Map<Integer, Integer> mapa = new HashMap<Integer, Integer>();
+        String ddd = descobrirDdd(fb);
+        LOG.info("[FarmaxClienteStep] DDD da base: " + (ddd == null ? "(nao identificado)" : ddd));
+
         int ins = 0, ign = 0, err = 0, inativos = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
@@ -88,7 +91,7 @@ public class FarmaxClienteStep extends StepBase {
                 if (inativo) inativos++;
                 if (inativo && somenteAtivos) { ign++; continue; }
 
-                Integer codigo = toIntOrNull(rs.getString("CD_CLIENTE"));
+                String codigo = FarmaxUtil.codigo(rs.getString("CD_CLIENTE"));
                 String cnpj = FarmaxUtil.txt(rs.getString("CNPJ"));
                 String cpf  = FarmaxUtil.txt(rs.getString("CPF"));
                 String doc  = !cnpj.isEmpty() ? cnpj : cpf;   // SCRIPT
@@ -114,16 +117,16 @@ public class FarmaxClienteStep extends StepBase {
                     obs.append(obs.length() > 0 ? " | " : "").append("CONTATO: ").append(contato);
 
                 try {
-                    pst.setString(1,  fit(codigo == null ? "" : String.valueOf(codigo), 20));
+                    pst.setString(1,  fit(codigo, 20));
                     pst.setString(2,  fit(nome, 80));
                     pst.setString(3,  fit(FarmaxUtil.txt(rs.getString("ENDERECO")), 80));
                     pst.setString(4,  fit(FarmaxUtil.txt(rs.getString("NUMERO")), 10));
                     pst.setString(5,  fit(referencia, 80));
                     pst.setString(6,  fit(FarmaxUtil.txt(rs.getString("BAIRRO")), 45));
                     pst.setString(7,  fit(extrairNumeros(rs.getString("CEP")), 15));
-                    pst.setString(8,  limparTelefone(fone, 14));
-                    pst.setString(9,  limparTelefone(comercial, 25));
-                    pst.setString(10, limparTelefone(fax, 14));
+                    pst.setString(8,  fit(FarmaxUtil.telefone(fone, ddd), 14));
+                    pst.setString(9,  fit(FarmaxUtil.telefone(comercial, ddd), 25));
+                    pst.setString(10, fit(FarmaxUtil.telefone(fax, ddd), 14));
                     pst.setString(11, fit(obs.toString(), 100));
                     pst.setString(12, fit(doc, 19));
                     pst.setString(13, fit(FarmaxUtil.txt(rs.getString("INSCRICAO")), 20));
@@ -142,7 +145,8 @@ public class FarmaxClienteStep extends StepBase {
                     pst.executeUpdate();
 
                     ResultSet gk = pst.getGeneratedKeys();
-                    if (gk.next() && codigo != null) mapa.put(codigo, Integer.valueOf(gk.getInt(1)));
+                    Integer chave = toIntOrNull(codigo);
+                    if (gk.next() && chave != null) mapa.put(chave, Integer.valueOf(gk.getInt(1)));
                     close(gk);
                     ins++;
                 } catch (SQLException e) {
@@ -164,6 +168,46 @@ public class FarmaxClienteStep extends StepBase {
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);
     }
+
+    /**
+     * O DDD da loja, deduzido dos telefones que já trazem DDD.
+     *
+     * <p>O script usa um DDD fixo digitado à mão. Aqui ele sai do próprio cadastro: entre os
+     * telefones de 10 e 11 dígitos, o prefixo mais frequente — na base de referência, 891 dos
+     * 978 começam com <b>21</b> (a loja é em Queimados/RJ). Só vale quando domina a amostra;
+     * sem isso, o telefone curto entra como está e ninguém inventa DDD para ele.
+     */
+    static String descobrirDdd(Connection fb) {
+        Map<String, Integer> contagem = new HashMap<String, Integer>();
+        int total = 0;
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = fb.createStatement();
+            rs = st.executeQuery("SELECT FONE FROM CLIENTES WHERE FONE IS NOT NULL");
+            while (rs.next()) {
+                String d = FarmaxUtil.txt(rs.getString(1)).replaceAll("[^0-9]", "");
+                if (d.length() > 10 && d.startsWith("0")) d = d.substring(1);
+                if (d.length() < 10 || d.length() > 11) continue;
+                String ddd = d.substring(0, 2);
+                if (ddd.charAt(0) == '0') continue;          // 00… é lixo, não DDD
+                Integer n = contagem.get(ddd);
+                contagem.put(ddd, Integer.valueOf(n == null ? 1 : n.intValue() + 1));
+                total++;
+            }
+        } catch (SQLException e) {
+            LOG.warning("[FarmaxClienteStep] nao consegui deduzir o DDD: " + e.getMessage());
+        } finally { close(rs); close(st); }
+
+        if (total < MIN_AMOSTRA_DDD) return null;
+        String melhor = null; int max = 0;
+        for (Map.Entry<String, Integer> e : contagem.entrySet()) {
+            if (e.getValue().intValue() > max) { max = e.getValue().intValue(); melhor = e.getKey(); }
+        }
+        return (melhor != null && max * 2 > total) ? melhor : null;   // precisa ser maioria
+    }
+
+    /** Sem uma amostra mínima de telefones com DDD, não se deduz nada. */
+    private static final int MIN_AMOSTRA_DDD = 20;
 
     @Override
     public void rollback(MigracaoContext ctx) {

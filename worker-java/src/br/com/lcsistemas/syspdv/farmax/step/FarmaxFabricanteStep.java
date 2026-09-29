@@ -54,7 +54,7 @@ public class FarmaxFabricanteStep extends StepBase {
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
-                Integer codigo = toIntOrNull(rs.getString(1));
+                Integer codigo = FarmaxUtil.codigoInt(rs.getString(1));
                 String nome = FarmaxUtil.txt(rs.getString(2));
                 if (codigo == null || nome.isEmpty() || ignorado(nome)) continue;
 

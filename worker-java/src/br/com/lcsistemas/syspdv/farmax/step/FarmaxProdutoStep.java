@@ -140,10 +140,10 @@ public class FarmaxProdutoStep extends StepBase {
                 Integer idCat  = chave(mapaCat, rs.getString("CD_CLASSE"));
                 Integer idSub  = chave(mapaSub, rs.getString("CD_GRUPO"));
 
-                Integer cdPrincipio = toIntOrNull(rs.getString("CD_PRINCIPIO"));
+                Integer cdPrincipio = FarmaxUtil.codigoInt(rs.getString("CD_PRINCIPIO"));
                 String descricao = cdPrincipio == null ? "" : FarmaxUtil.txt(principios.get(cdPrincipio));
 
-                Integer cdLista = toIntOrNull(rs.getString("CD_LISTA"));
+                Integer cdLista = FarmaxUtil.codigoInt(rs.getString("CD_LISTA"));
                 String tipoMed = tipoMed(cdLista == null ? null : listas.get(cdLista));
 
                 double embalagem = numBR(rs, "QT_EMBALAGEM");

@@ -61,7 +61,7 @@ public class FarmaxPagarStep extends StepBase {
                 + "0.000, 0.000, 0.000, 0.000, '', '', '', '', '', ?, 0.000, ?)");
 
             while (rs.next()) {
-                Integer codigo = toIntOrNull(rs.getString("CD_DISTRIBUIDOR"));
+                Integer codigo = FarmaxUtil.codigoInt(rs.getString("CD_DISTRIBUIDOR"));
                 Integer idFornecedor = codigo == null ? null : mapaFornecedor.get(codigo);
                 if (idFornecedor == null) { semFornecedor++; ign++; continue; }
 

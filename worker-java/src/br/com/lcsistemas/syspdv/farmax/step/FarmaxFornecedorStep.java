@@ -70,7 +70,7 @@ public class FarmaxFornecedorStep extends StepBase {
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
-                Integer codigo = toIntOrNull(rs.getString("CD_DISTRIBUIDOR"));
+                Integer codigo = FarmaxUtil.codigoInt(rs.getString("CD_DISTRIBUIDOR"));
                 String nome = FarmaxUtil.txt(rs.getString("NOME"));
                 if (nome.isEmpty()) { ign++; continue; }     // SCRIPT: length(trim(nome))>=1
 
