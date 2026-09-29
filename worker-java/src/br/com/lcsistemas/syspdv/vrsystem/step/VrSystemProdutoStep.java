@@ -17,8 +17,9 @@ import java.util.Set;
  * bases do E-TRADE — o preço mora na tabela <b>ProdutoPreco</b>, uma linha por produto (e por
  * filial, quando a instalação tem mais de uma). O nome das colunas muda de versão para versão,
  * então a tabela é sondada em execução (ver {@code carregarPrecos}); sem ela, vale o que
- * estiver na Produto, que é o comportamento antigo. Custo e custo médio continuam saindo da
- * {@code Produto.Custo1}.
+ * estiver na Produto, que é o comportamento antigo. <b>O custo tem o mesmo problema</b>: a
+ * {@code Produto.Custo1} vem zerada em 10.741 dos 14.469 produtos, e o valor está na mesma
+ * ProdutoPreco, na tabela de preço marcada como de custo.
  * Estoque de Estoque_Atual (Filial=1). FKs por GUID/código resolvidas pelos mapas dos
  * steps anteriores. CST derivado de ClasseImposto.Nome + regime (id_cfop 355=ST / 289=normal);
  * o GrupoTributacaoStep (genérico, ao final) monta a tributação a partir de id_cst/id_cfop.
@@ -51,13 +52,16 @@ public class VrSystemProdutoStep extends StepBase {
         Map<String, Double>  mEstoque = carregarEstoque(ms);          // Produto.Codigo → qtde
         Map<String, Long>    mProdForn = carregarProdutoFornecedor(ms); // Produto.Codigo → Cli_For.Codigo
         Map<String, double[]> mPrecos = carregarPrecos(ms);           // Produto.Codigo → {venda, venda2, venda3}
+        Map<String, double[]> mCustos = carregarCustos(ms);           // Produto.Codigo → {custo}
+        Map<String, String>  mAdicional = carregarCodigoAdicional(ms);// Produto.Ide → 1º codigo adicional
 
         int ins = 0, err = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = ms.createStatement();
             rs = st.executeQuery(
-                "SELECT Codigo, Codigo_EAN, Codigo_Fabricante1, Nome, CAST(NCM AS VARCHAR(20)) AS NCM, " +
+                "SELECT Codigo, Ide, Codigo_EAN, Codigo_EAN_Ordenacao, Codigo_Fabricante1, Nome, "
+                + "CAST(NCM AS VARCHAR(20)) AS NCM, " +
                 "Fracionado, Inativo, Data_Cadastro, Comissao_Perc, Comissao_Valor, Exportar_Balanca, " +
                 "Custo1, Preco1, Preco2, Preco3, Marca, CEST, Classe, Subclasse, ClasseImposto__Ide " +
                 "FROM dbo.Produto WHERE LEN(LTRIM(RTRIM(ISNULL(Nome,'')))) >= 1");
@@ -75,7 +79,11 @@ public class VrSystemProdutoStep extends StepBase {
                 String codigo = s(rs.getString("Codigo")).replace(".", "");
                 String nome   = s(rs.getString("Nome"));
                 if (nome.isEmpty()) continue;
-                String ean    = s(rs.getString("Codigo_EAN"));
+                // Codigo de barras: o EAN do cadastro, a coluna de ORDENACAO (o mesmo EAN
+                // alinhado a direita com '+') e, por ultimo, a tabela de codigos adicionais.
+                String ean = primeiroCodigo(rs.getString("Codigo_EAN"),
+                                            rs.getString("Codigo_EAN_Ordenacao"),
+                                            mAdicional.get(s(rs.getString("Ide"))));
                 String ref    = s(rs.getString("Codigo_Fabricante1"));
                 String ncm    = s(rs.getString("NCM")).replaceAll("[^0-9]", "");
                 if (ncm.length() < 8 && !ncm.isEmpty()) { while (ncm.length() < 8) ncm = "0" + ncm; }
@@ -85,7 +93,12 @@ public class VrSystemProdutoStep extends StepBase {
                 double comissao    = clamp(rs.getDouble("Comissao_Perc"));
                 double comissaoVlr = clamp(rs.getDouble("Comissao_Valor"));
                 boolean balanca    = rs.getBoolean("Exportar_Balanca");
-                double custo  = clamp(rs.getDouble("Custo1"));
+                // Custo1 vem zerada em 10.741 dos 14.469: o custo tambem esta na ProdutoPreco,
+                // na tabela de preco marcada como de custo.
+                double[] precoCusto = mCustos.get(s(rs.getString("Codigo")));
+                double custoCadastro = numBR(rs, "Custo1");
+                double custo = clamp(custoCadastro > 0 ? custoCadastro
+                    : (precoCusto != null ? precoCusto[0] : 0.0));
                 // O preço da ProdutoPreco manda; a coluna do cadastro é só a reserva.
                 double[] preco = mPrecos.get(s(rs.getString("Codigo")));
                 double venda  = clamp(preco != null && preco[0] > 0 ? preco[0] : numBR(rs, "Preco1"));
@@ -202,17 +215,34 @@ public class VrSystemProdutoStep extends StepBase {
     /**
      * {@code Produto.Codigo → {venda, venda2, venda3}}, lido da <b>ProdutoPreco</b>.
      *
-     * <p>É onde o E-TRADE guarda o preço de venda; o cadastro do produto vem zerado. O nome das
-     * colunas não é o mesmo em todas as versões do VR System, então o schema é sondado e o
-     * primeiro candidato existente é usado — o que foi escolhido vai para o log, para a
-     * conferência não virar adivinhação. Tabela ausente = mapa vazio, e o step segue com o
-     * preço do cadastro, como fazia antes.
+     * <p>É onde o E-TRADE guarda o preço: a {@code Produto.Preco1} vem <b>zerada nos 14.469
+     * produtos</b> da base de referência.
      *
-     * <p>Quando a tabela separa por filial, vale a filial 1 — a mesma que o resto do E-TRADE
-     * usa (estoque e contas).
+     * <p><b>A ProdutoPreco tem mais de uma tabela de preço por produto</b> — na base de
+     * referência são duas, "Preco" e "Custo", 28.938 linhas para 14.469 produtos. Pegar
+     * "a primeira linha com valor" traria o CUSTO como preço de venda em boa parte dos casos.
+     * A separação é a flag {@code TabelaPreco.Custo} (0 = venda, 1 = custo); sem essa tabela,
+     * o nome dela desempata, e sem nada disso o step volta ao comportamento antigo.
      */
     private Map<String, double[]> carregarPrecos(Connection ms) {
+        return carregarProdutoPreco(ms, false);
+    }
+
+    /** O mesmo, do lado do custo — vale quando a {@code Produto.Custo1} vem zerada. */
+    private Map<String, double[]> carregarCustos(Connection ms) {
+        return carregarProdutoPreco(ms, true);
+    }
+
+    /**
+     * Lê a ProdutoPreco de um dos lados (venda ou custo).
+     *
+     * <p>Os nomes de coluna são sondados porque mudam entre versões do VR System; os candidatos
+     * começam pelos nomes reais da base de referência. O que foi escolhido vai para o log —
+     * conferência não pode depender de adivinhação.
+     */
+    private Map<String, double[]> carregarProdutoPreco(Connection ms, boolean ladoCusto) {
         Map<String, double[]> mapa = new HashMap<>();
+        String lado = ladoCusto ? "custo" : "venda";
 
         String tabela = null;
         Set<String> cols = null;
@@ -221,30 +251,41 @@ public class VrSystemProdutoStep extends StepBase {
             if (!c.isEmpty()) { tabela = cand; cols = c; break; }
         }
         if (tabela == null) {
-            LOG.warning("[VrSystemProdutoStep] tabela de precos (ProdutoPreco) nao encontrada — "
-                + "usando o preco do cadastro do produto.");
+            if (!ladoCusto) {
+                LOG.warning("[VrSystemProdutoStep] ProdutoPreco nao encontrada — usando o preco do cadastro.");
+            }
             return mapa;
         }
 
         String colProduto = pick(cols, "Produto__Codigo", "Produto_Codigo", "Produto", "Codigo_Produto");
-        String colVenda   = pick(cols, "PrecoVenda", "Preco_Venda", "Preco1", "Valor_Venda", "Valor", "Preco");
-        String colVenda2  = pick(cols, "PrecoVenda2", "Preco_Venda2", "Preco2", "PrecoAtacado", "Preco_Atacado");
-        String colVenda3  = pick(cols, "PrecoVenda3", "Preco_Venda3", "Preco3");
+        String colValor   = pick(cols, "Preco", "PrecoVenda", "Preco_Venda", "Preco1", "Valor");
+        String colValor2  = pick(cols, "PrecoVenda2", "Preco2", "PrecoAtacado");
+        String colValor3  = pick(cols, "PrecoVenda3", "Preco3");
+        String colTabela  = pick(cols, "TabelaPreco__Ide", "TabelaPreco_Ide", "TabelaPreco");
         String colFilial  = pick(cols, "Filial__Codigo", "Filial_Codigo", "Filial");
 
-        if (colProduto == null || colVenda == null) {
-            LOG.warning("[VrSystemProdutoStep] " + tabela + " existe mas sem as colunas esperadas "
-                + "(produto=" + colProduto + " venda=" + colVenda + ") — usando o preco do cadastro.");
+        if (colProduto == null || colValor == null) {
+            if (!ladoCusto) {
+                LOG.warning("[VrSystemProdutoStep] " + tabela + " sem as colunas esperadas (produto="
+                    + colProduto + " valor=" + colValor + ") — usando o cadastro.");
+            }
             return mapa;
         }
-        LOG.info("[VrSystemProdutoStep] precos de " + tabela + ": produto=" + colProduto
-            + " venda=" + colVenda + " venda2=" + colVenda2 + " venda3=" + colVenda3
-            + (colFilial == null ? "" : " (filial " + FILIAL + " por " + colFilial + ")"));
 
-        String sql = "SELECT " + colProduto + " AS P, " + colVenda + " AS V1, "
-            + (colVenda2 == null ? "NULL" : colVenda2) + " AS V2, "
-            + (colVenda3 == null ? "NULL" : colVenda3) + " AS V3 FROM " + tabela
-            + (colFilial == null ? "" : " WHERE " + colFilial + " = " + FILIAL);
+        String filtro = filtroDaTabelaDePreco(ms, colTabela, ladoCusto);
+        if (colTabela != null && filtro == null && ladoCusto) return mapa;
+
+        String sql = "SELECT p." + colProduto + " AS P, p." + colValor + " AS V1, "
+            + (colValor2 == null ? "NULL" : "p." + colValor2) + " AS V2, "
+            + (colValor3 == null ? "NULL" : "p." + colValor3) + " AS V3 "
+            + "FROM " + tabela + " p"
+            + (filtro == null ? "" : filtro)
+            + (colFilial == null ? "" : (filtro == null ? " WHERE " : " AND ")
+                                        + "p." + colFilial + " = " + FILIAL);
+
+        LOG.info("[VrSystemProdutoStep] precos (" + lado + ") de " + tabela + ": produto=" + colProduto
+            + " valor=" + colValor
+            + (filtro == null ? " | SEM separacao por tabela de preco" : " | lado separado pela TabelaPreco"));
 
         Statement st = null; ResultSet rs = null;
         try {
@@ -253,17 +294,111 @@ public class VrSystemProdutoStep extends StepBase {
             while (rs.next()) {
                 String cod = s(rs.getString("P"));
                 if (cod.isEmpty()) continue;
-                double[] novoPreco = new double[]{ numBR(rs, "V1"), numBR(rs, "V2"), numBR(rs, "V3") };
+                double[] achado = new double[]{ numBR(rs, "V1"), numBR(rs, "V2"), numBR(rs, "V3") };
                 double[] atual = mapa.get(cod);
-                // Mais de uma linha para o mesmo produto: fica a que tem preço.
-                if (atual == null || (atual[0] <= 0 && novoPreco[0] > 0)) mapa.put(cod, novoPreco);
+                if (atual == null || (atual[0] <= 0 && achado[0] > 0)) mapa.put(cod, achado);
             }
         } catch (SQLException e) {
-            LOG.warning("[VrSystemProdutoStep] lendo " + tabela + ": " + e.getMessage());
+            LOG.warning("[VrSystemProdutoStep] lendo " + tabela + " (" + lado + "): " + e.getMessage());
         } finally { close(rs); close(st); }
 
-        LOG.info("[VrSystemProdutoStep] " + mapa.size() + " produto(s) com preco em " + tabela + ".");
+        LOG.info("[VrSystemProdutoStep] " + mapa.size() + " produto(s) com " + lado + " em " + tabela + ".");
         return mapa;
+    }
+
+    /**
+     * O pedaço de {@code JOIN ... WHERE} que restringe a ProdutoPreco ao lado pedido.
+     *
+     * <p>Devolve {@code null} quando não dá para separar (sem tabela de preço, ou sem coluna que
+     * diga qual é qual): aí o chamador lê tudo, como antes.
+     */
+    private String filtroDaTabelaDePreco(Connection ms, String colTabela, boolean ladoCusto) {
+        if (colTabela == null) return null;
+        Set<String> cols = probeColumns(ms, "dbo.TabelaPreco");
+        if (cols.isEmpty()) return null;
+
+        String colCusto = pick(cols, "Custo");
+        String colNome  = pick(cols, "Nome", "Descricao");
+        String chave    = pick(cols, "Ide", "Id");
+        if (chave == null) return null;
+
+        if (colCusto != null) {
+            return " JOIN dbo.TabelaPreco t ON t." + chave + " = p." + colTabela
+                 + " WHERE ISNULL(t." + colCusto + ", 0) " + (ladoCusto ? "<> 0" : "= 0");
+        }
+        if (colNome != null) {
+            return " JOIN dbo.TabelaPreco t ON t." + chave + " = p." + colTabela
+                 + " WHERE UPPER(t." + colNome + ") " + (ladoCusto ? "LIKE '%CUSTO%'" : "NOT LIKE '%CUSTO%'");
+        }
+        return null;
+    }
+
+    /**
+     * {@code Produto.Ide → primeiro código adicional}, da <b>ProdutoCodigoAdicional</b>.
+     *
+     * <p>É a terceira fonte de código de barras, e nem toda instalação do E-TRADE tem essa
+     * tabela — por isso ela é sondada, e a ausência não muda nada. Na base de referência são
+     * 5.378 códigos para 5.360 produtos (só 14 têm mais de um, o caso de grade), e 244 deles
+     * pertencem a produto sem EAN e sem ordenação: sem esta tabela, esses ficariam sem código.
+     *
+     * <p>O {@code Status} NÃO entra como filtro: as 433 linhas com {@code Status = -1} são
+     * justamente as que repetem o EAN do próprio produto — é a marca do código principal, não
+     * de exclusão.
+     */
+    private Map<String, String> carregarCodigoAdicional(Connection ms) {
+        Map<String, String> mapa = new HashMap<>();
+        Set<String> cols = probeColumns(ms, "dbo.ProdutoCodigoAdicional");
+        if (cols.isEmpty()) {
+            LOG.info("[VrSystemProdutoStep] esta versao nao tem ProdutoCodigoAdicional.");
+            return mapa;
+        }
+        String colProduto = pick(cols, "Produto__Ide", "Produto_Ide", "Produto__Codigo", "Produto");
+        String colCodigo  = pick(cols, "CodigoAdicional", "Codigo_Adicional", "Codigo");
+        if (colProduto == null || colCodigo == null) {
+            LOG.warning("[VrSystemProdutoStep] ProdutoCodigoAdicional sem as colunas esperadas (produto="
+                + colProduto + " codigo=" + colCodigo + ").");
+            return mapa;
+        }
+
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = ms.createStatement();
+            rs = st.executeQuery("SELECT " + colProduto + " AS P, " + colCodigo + " AS C "
+                + "FROM dbo.ProdutoCodigoAdicional");
+            while (rs.next()) {
+                String prod = s(rs.getString("P"));
+                String cod  = somenteDigitos(rs.getString("C"));
+                if (prod.isEmpty() || cod.isEmpty()) continue;
+                if (!mapa.containsKey(prod)) mapa.put(prod, cod);
+            }
+        } catch (SQLException e) {
+            LOG.warning("[VrSystemProdutoStep] lendo ProdutoCodigoAdicional: " + e.getMessage());
+        } finally { close(rs); close(st); }
+
+        LOG.info("[VrSystemProdutoStep] " + mapa.size() + " produto(s) com codigo adicional.");
+        return mapa;
+    }
+
+    /** O primeiro dos candidatos que seja um código de barras de verdade. */
+    static String primeiroCodigo(String... candidatos) {
+        for (String c : candidatos) {
+            String so = somenteDigitos(c);
+            if (!so.isEmpty()) return so;
+        }
+        return "";
+    }
+
+    /**
+     * Só os dígitos — vazio quando não sobra nada.
+     *
+     * <p>A {@code Codigo_EAN_Ordenacao} é o EAN alinhado à direita com o caractere de
+     * preenchimento até 30 posições, e produto sem código fica com a coluna inteira de
+     * enchimento. Limpar isso é o que devolve o código de barras de 4.593 produtos que hoje
+     * chegam ao LC sem nenhum.
+     */
+    static String somenteDigitos(String v) {
+        if (v == null) return "";
+        return v.replaceAll("[^0-9]", "");
     }
 
     private static Map<String, Long> carregarProdutoFornecedor(Connection ms) {
