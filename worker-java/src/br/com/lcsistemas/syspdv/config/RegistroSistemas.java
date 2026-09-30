@@ -88,6 +88,13 @@ public final class RegistroSistemas {
         // tabela B via cascata do .txt; NORMAL nao coberto pelo .txt original — ver
         // pendencia em ProsystemCstCfopStep). Isolado em br...syspdv.prosystem.
         MAP.put("prosystem", new Origem("mysqldump", "", "prosystem"));
+        // SYSON PDV: dump .sql que ja' traz CREATE DATABASE `banco` + USE `banco` — o schema
+        // restaurado se chama sempre "banco". Produto (cadproduto, com unidade/grupo/subgrupo/
+        // marca como texto)/CLIENTE/FORNECEDOR + RECEBER (venda a prazo com saldo em aprazo) +
+        // lookups (CATEGORIA/SUBCATEGORIA/UNIDADE/FABRICANTE/NCM). Sem contas a pagar.
+        // Tributacao por regime (a coluna CTS da origem vem zerada).
+        // Isolado em br.com.lcsistemas.syspdv.syson.
+        MAP.put("sysonpdv", new Origem("mysqldump", "", "banco"));
         // SYS LOJA / TK2000: dump .sql com o CREATE DATABASE + USE do proprio cliente — o
         // nome do banco varia (a base de referencia veio como "sysloja_fiscal", o script fala
         // "sysloja"), por isso o schema real e' sondado em execucao (SyslojaEsquema) e o nome

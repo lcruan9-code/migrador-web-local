@@ -218,6 +218,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("sysonpdv".equalsIgnoreCase(sistema)) {
+            // SYSON PDV — origem MySQL via dump .sql (schema "banco") restaurado em container 5.7.
+            // PRODUTO/FORNECEDOR/CLIENTE + RECEBER (venda a prazo com saldo em aprazo) + lookups
+            // (CATEGORIA/SUBCATEGORIA/UNIDADE/FABRICANTE/NCM). Sem contas a pagar. Tributacao
+            // por regime. Isolado em br.com.lcsistemas.syspdv.syson.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.syson.MigracaoSyson(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sti3".equalsIgnoreCase(sistema)) {
             // STI3 POWER STOCK — origem MySQL via dump .sql (schema sti3database) restaurado
             // em container 5.7. PRODUTO (estoque+produtos)/FORNECEDOR/CLIENTE + RECEBER + PAGAR
