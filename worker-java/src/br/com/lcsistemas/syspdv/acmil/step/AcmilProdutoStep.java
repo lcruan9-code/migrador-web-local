@@ -56,6 +56,7 @@ public class AcmilProdutoStep extends StepBase {
         Map<Integer, Integer> mapaForn = mapaInt(ctx, "mapaFornecedorAcmil");
 
         Map<Integer, String>  ean       = carregarEan(fb);
+        java.util.Set<Integer> unidadesDePeso  = carregarUnidadesDePeso(fb);
         Map<Integer, Integer> prodForn  = carregarProdFornecedor(fb);
 
         int ins = 0, err = 0;
@@ -71,7 +72,8 @@ public class AcmilProdutoStep extends StepBase {
                 "CAST(DESCRICAORESUMIDA AS VARCHAR(120) CHARACTER SET OCTETS) AS DESCRICAORESUMIDA, " +
                 "CAST(NBM AS VARCHAR(20) CHARACTER SET OCTETS) AS NBM, " +
                 "CAST(CEST AS VARCHAR(20) CHARACTER SET OCTETS) AS CEST, " +
-                "CAST(CODORIGEM AS VARCHAR(10) CHARACTER SET OCTETS) AS CODORIGEM " +
+                "CAST(CODORIGEM AS VARCHAR(10) CHARACTER SET OCTETS) AS CODORIGEM, " +
+                "CAST(PESOVARIAVEL_SIAC AS VARCHAR(4) CHARACTER SET OCTETS) AS PESOVARIAVEL_SIAC " +
                 "FROM TB_PRODUTO WHERE COALESCE(EXCLUIDO,'') <> '*'");
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
@@ -86,7 +88,11 @@ public class AcmilProdutoStep extends StepBase {
                 if (nome.isEmpty()) { contarIgnorados(ctx, 1); continue; }
 
                 // codigo gravado no destino = CODPLU quando existir (>0), senão o COD interno.
-                int plu = rs.getInt("CODPLU");
+                // O PLU é o número que o operador digita na balança, e é por isso que ele tem
+                // que chegar ao LC no campo "codigo" — sem zeros à esquerda, que é como a
+                // balança espera. O CODPLU da origem é inteiro, então o valor já sai limpo.
+                Integer pluObj = getIntObj(rs, "CODPLU");
+                int plu = pluObj == null ? 0 : pluObj.intValue();
                 String codigo = (plu > 0) ? String.valueOf(plu) : String.valueOf(cod);
 
                 String descricao = octets(rs, "DESCRICAORESUMIDA");
@@ -104,9 +110,28 @@ public class AcmilProdutoStep extends StepBase {
                 String ncm = AcmilNcmStep.limpar(octets(rs, "NBM"));
                 String cest = octets(rs, "CEST").replaceAll("[^0-9]", "");
 
-                boolean fracionado = Math.abs(estoque - Math.rint(estoque)) > 1e-9;
                 String barras = ean.get(cod);
                 if (barras == null || barras.length() > 15) barras = "";
+
+                // Produto de balança: vai pesado no PDV, então entra no LC já marcado como
+                // pesável e fracionado. São três sinais na origem, e qualquer um basta — no
+                // banco do cliente eles se completam (41 com PLU, 84 em quilograma, 124 no
+                // total):
+                //   1. PESOVARIAVEL_SIAC marcado — é o campo que o operador vê na tela do
+                //      ACMIL como "peso variável" (veio 'N' em todos NESTE backup);
+                //   2. CODPLU > 0 — o PLU é o número digitado na balança, só existe para quem
+                //      é vendido lá;
+                //   3. unidade de peso (quilograma/grama).
+                boolean pesoVariavel = "S".equalsIgnoreCase(octets(rs, "PESOVARIAVEL_SIAC").trim());
+                boolean unidadePeso = codUnid != null && unidadesDePeso.contains(codUnid);
+                boolean balanca = pesoVariavel || plu > 0 || unidadePeso;
+                // Fracionado: quem é pesado sempre; os demais, quando o saldo tem casa decimal.
+                boolean fracionado = balanca || Math.abs(estoque - Math.rint(estoque)) > 1e-9;
+
+                // No produto de balança o código interno não serve de código de barras: ele é
+                // remontado a cada pesagem com o peso no meio, e o que está no cadastro é a
+                // versão zerada. É o "vem com vários 000000 na frente" que o cliente apontou.
+                if (balanca && ehEanDeBalanca(barras, cod)) barras = "";
 
                 Integer idCat    = codSub != null ? mapaSubToCat.get(String.valueOf(codSub)) : null;
                 Integer idSubcat = codSub != null ? mapaSubcat.get(String.valueOf(codSub))   : null;
@@ -124,7 +149,7 @@ public class AcmilProdutoStep extends StepBase {
                     pst.setString(4, fit(descricao, 250));            // descricao
                     pst.setInt(5, 1);                                 // ativo (filtro já removeu excluídos)
                     pst.setString(6, origem);                         // origem_produto
-                    pst.setString(7, "N");                            // pode_balanca
+                    pst.setString(7, balanca ? "S" : "N");            // pode_balanca
                     pst.setString(8, fracionado ? "S" : "N");         // pode_fracionado
                     pst.setDouble(9, ultimoCusto);                    // preco_custo
                     pst.setDouble(10, custoMedio);                    // custo_medio
@@ -156,7 +181,14 @@ public class AcmilProdutoStep extends StepBase {
         contarErros(ctx, err);
     }
 
-    /** TB_PRODUTOEAN: CODPROD → primeiro EAN válido (&gt;= 8 díg.), sem casas decimais. */
+    /**
+     * TB_PRODUTOEAN: {@code CODPROD → primeiro EAN de verdade} (&gt;= 8 dígitos).
+     *
+     * <p>O ACMIL gera um código interno ({@code prefixo + 0 + código + zeros}) para todo produto
+     * que não tem EAN de fábrica — no banco do cliente são 1.054 dos 1.404. Ele é mantido aqui:
+     * a loja imprime etiqueta com esse número. Quem o descarta é o produto de balança, no
+     * laço principal, porque lá o número muda a cada pesagem.
+     */
     private Map<Integer, String> carregarEan(Connection fb) {
         Map<Integer, String> m = new HashMap<>();
         Statement st = null; ResultSet rs = null;
@@ -168,12 +200,57 @@ public class AcmilProdutoStep extends StepBase {
                 long ean = rs.getLong("CODEAN");
                 if (rs.wasNull() || ean <= 0) continue;
                 String s = String.valueOf(ean);
-                if (s.length() < 8) continue; // ignora junk (ex.: "2")
+                if (s.length() < 8) continue;        // ignora junk (ex.: "2")
                 m.putIfAbsent(codProd, s);
             }
         } catch (SQLException e) { LOG.warning("[AcmilProdutoStep] carregarEan: " + e.getMessage()); }
         finally { close(rs); close(st); }
         return m;
+    }
+
+    /**
+     * EAN interno de balança: {@code prefixo + 0 + código interno (4) + peso (6) + dígito}.
+     *
+     * <p>É o número que a balança monta na etiqueta: o peso só entra na hora da venda, então no
+     * cadastro ele aparece zerado. No banco do cliente aparecem os dois prefixos de uso interno
+     * — {@code 1012280000005} e {@code 2012280000005} para o produto 1228 —, e é esse "cheio de
+     * zeros no meio" que o cliente apontou como código poluído.
+     *
+     * <p>A conferência é feita <b>contra o próprio código do produto</b>, não por "começa com 1
+     * ou 2": EAN de verdade também pode começar assim, e descartá-lo perderia um código bom.
+     */
+    static boolean ehEanDeBalanca(String ean, int cod) {
+        if (ean == null || ean.length() != 13 || cod <= 0 || cod > 9999) return false;
+        char prefixo = ean.charAt(0);
+        if (prefixo != '1' && prefixo != '2') return false;        // faixas de uso interno
+        if (ean.charAt(1) != '0') return false;
+        return ean.substring(2, 6).equals(String.format("%04d", Integer.valueOf(cod)));
+    }
+
+    /**
+     * {@code COD} das unidades que são de peso (quilograma, grama) na TB_UNIDADE.
+     *
+     * <p>Quem vende por peso vai para a balança. No banco do cliente são duas unidades —
+     * UNIDADE e QUILOGRAMA — e 84 produtos na segunda.
+     */
+    private java.util.Set<Integer> carregarUnidadesDePeso(Connection fb) {
+        java.util.Set<Integer> out = new java.util.HashSet<Integer>();
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = fb.createStatement();
+            rs = st.executeQuery("SELECT COD, CAST(UNIDADE AS VARCHAR(60) CHARACTER SET OCTETS) "
+                               + "AS UNIDADE FROM TB_UNIDADE");
+            while (rs.next()) {
+                String nome = octets(rs, "UNIDADE").trim().toUpperCase();
+                if (nome.startsWith("QUILO") || nome.startsWith("KG") || nome.startsWith("GRAMA")
+                    || nome.equals("K") || nome.equals("G")) {
+                    out.add(Integer.valueOf(rs.getInt("COD")));
+                }
+            }
+        } catch (SQLException e) {
+            LOG.warning("[AcmilProdutoStep] carregarUnidadesDePeso: " + e.getMessage());
+        } finally { close(rs); close(st); }
+        return out;
     }
 
     /** TB_PRODUTO_FORNECEDOR: CODPROD → primeiro CODFOR (fornecedor principal). */
