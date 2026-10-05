@@ -571,10 +571,12 @@ public final class FabricaMigracao {
             );
         }
 
-        if ("excel".equalsIgnoreCase(sistema) || "velosistemas".equalsIgnoreCase(sistema)) {
+        if ("excel".equalsIgnoreCase(sistema) || "velosistemas".equalsIgnoreCase(sistema)
+            || "meuerponline".equalsIgnoreCase(sistema)) {
             // IMPORTADOR GENÉRICO DE EXCEL — origem = planilha (JSON normalizado do portal),
-            // não banco. Só PRODUTOS (+ lookups NCM/CEST/CATEGORIA/UNIDADE/FABRICANTE +
-            // tributação por regime). Isolado em br.com.lcsistemas.syspdv.excel.
+            // não banco. PRODUTOS (+ lookups NCM/CEST/CATEGORIA/UNIDADE/FABRICANTE +
+            // tributação por regime), CLIENTE, FORNECEDOR, RECEBER e PAGAR — cada lista só
+            // entra se vier no JSON. Isolado em br.com.lcsistemas.syspdv.excel.
             return Arrays.<AdaptadorMigracao>asList(
                 new br.com.lcsistemas.syspdv.excel.MigracaoExcel(ctx, listener, cancelCheck)
             );

@@ -178,6 +178,9 @@ public final class RegistroSistemas {
         // importador generico; o nome proprio existe para o operador achar na tela e para o
         // relatorio de migracoes sair com o sistema certo.
         MAP.put("velosistemas", new Origem("excel", "", ""));
+        // MEU ERP Online: tambem so' entrega relatorio em planilha — produtos, clientes,
+        // fornecedores, contas a receber e a pagar, um arquivo por entidade. Mesmo motor.
+        MAP.put("meuerponline", new Origem("excel", "", ""));
 
         // ── Sistemas Firebird ──────────────────────────────────────────────────
         // syspdv, gdoor, clipp, sgbr, hotline, gfil, resulth, sief, athenas, acmil, galago →
