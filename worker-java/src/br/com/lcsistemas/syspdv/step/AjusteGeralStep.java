@@ -802,10 +802,10 @@ public class AjusteGeralStep extends StepBase {
             String numero = safeStr(c.get("numero"));
             if (numero.isEmpty()) c.put("numero", "SN");
 
-            // ie_indicador
+            // ie_indicador — a regra (e o porque do vazio contar como ausente) esta' em
+            // StepBase.indicadorIe.
             String ie = safeStr(c.get("ie"));
-            if (isNull(c.get("ie_indicador"))) c.put("ie_indicador", "9");
-            if (ie.length() >= 1 && "J".equals(tipo)) c.put("ie_indicador", "1");
+            c.put("ie_indicador", indicadorIe(c.get("ie_indicador"), ie, tipo));
 
             // Fones default
             if (isNull(c.get("filiacao_fonemae"))) c.put("filiacao_fonemae", "(  )     -    ");
@@ -1357,7 +1357,7 @@ public class AjusteGeralStep extends StepBase {
         }
 
         execIgnore(c, "UPDATE "+t+" SET numero = 'SN' WHERE numero IS NULL OR numero = ''", t);
-        execIgnore(c, "UPDATE "+t+" SET ie_indicador    = '9'              WHERE ie_indicador    IS NULL", t);
+        execIgnore(c, "UPDATE "+t+" SET ie_indicador    = '9'              WHERE ie_indicador    IS NULL OR TRIM(ie_indicador) = ''", t);
         execIgnore(c, "UPDATE "+t+" SET ie_indicador    = '1'              WHERE LENGTH(ie)>=1 AND tipo='J'", t);
         execIgnore(c, "UPDATE "+t+" SET filiacao_fonemae= '(  )     -    ' WHERE filiacao_fonemae IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET filiacao_fonepai= '(  )     -    ' WHERE filiacao_fonepai IS NULL", t);

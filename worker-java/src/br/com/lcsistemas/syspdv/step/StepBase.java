@@ -306,6 +306,26 @@ public abstract class StepBase implements MigracaoStep {
      * Extrai apenas os dígitos de uma string — espelha a function MySQL extrair_numeros().
      * Ex: "(0xx) 9-1234-5678" → "0912345678"
      */
+    /**
+     * O indicador de inscrição estadual do cliente: 1 = contribuinte com IE, 9 = não
+     * contribuinte, 2 = isento (que a origem informa e aqui não se mexe).
+     *
+     * <p><b>Vazio conta como ausente, não só NULL.</b> Há origem que copia o indicador como vem
+     * e grava a string vazia (o IND_IE do ACMIL é assim), e o LC Web recusa a venda com o campo
+     * em branco — era por isso que o suporte rodava
+     * {@code update cliente set ie_indicador = 9 where ie_indicador = ''} à mão depois da
+     * migração. Espaço em branco também conta como vazio.
+     *
+     * @param atual o que veio da origem (pode ser null)
+     * @param ie    a inscrição estadual já saneada
+     * @param tipo  "J" para pessoa jurídica
+     */
+    public static String indicadorIe(Object atual, String ie, String tipo) {
+        if (ie != null && !ie.trim().isEmpty() && "J".equals(tipo)) return "1";
+        String v = atual == null ? "" : atual.toString().trim();
+        return v.isEmpty() ? "9" : v;
+    }
+
     protected static String extrairNumeros(String texto) {
         if (texto == null) return "";
         return texto.replaceAll("[^0-9]", "");
