@@ -201,7 +201,10 @@ public class MigracaoEngine {
                 log("[2/5] Origem Excel — lendo planilha normalizada (JSON)...");
                 excelPl = br.com.lcsistemas.syspdv.excel.LeitorPlanilha.ler(config.getFbArquivo());
                 log("[3/5] Planilha lida: produtos=" + excelPl.produtos.size()
-                    + " clientes=" + excelPl.clientes.size() + " receber=" + excelPl.receber.size()
+                    + " clientes=" + excelPl.clientes.size()
+                    + " fornecedores=" + excelPl.fornecedores.size()
+                    + " receber=" + excelPl.receber.size()
+                    + " pagar=" + excelPl.pagar.size()
                     + ". Sem conexão de banco de origem.");
                 // origemConn permanece null — os steps Excel leem os registros do contexto.
             } else if (config.isOrigemSqlite()) {
@@ -314,7 +317,9 @@ public class MigracaoEngine {
             if (config.isOrigemExcel() && excelPl != null) {
                 ctx.put("excelRegistros", excelPl.produtos);
                 ctx.put("excelRegistrosCliente", excelPl.clientes);
+                ctx.put("excelRegistrosFornecedor", excelPl.fornecedores);
                 ctx.put("excelRegistrosReceber", excelPl.receber);
+                ctx.put("excelRegistrosPagar", excelPl.pagar);
             }
 
             // ── Atualizar CNPJ da empresa no destino ──────────────────────────

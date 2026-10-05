@@ -105,10 +105,14 @@ public class MigracaoExcel implements AdaptadorMigracao {
         // Produtos, clientes e/ou contas a receber podem vir na mesma geração (cada um opcional).
         List<?> produtos = ctx.get("excelRegistros");
         List<?> clientes = ctx.get("excelRegistrosCliente");
+        List<?> fornecedores = ctx.get("excelRegistrosFornecedor");
         List<?> receber  = ctx.get("excelRegistrosReceber");
+        List<?> pagar    = ctx.get("excelRegistrosPagar");
         boolean temProduto = produtos != null && !produtos.isEmpty();
         boolean temCliente = clientes != null && !clientes.isEmpty();
         boolean temReceber = receber  != null && !receber.isEmpty();
+        boolean temFornecedor = fornecedores != null && !fornecedores.isEmpty();
+        boolean temPagar      = pagar != null && !pagar.isEmpty();
 
         if (temProduto) {
             // Lookups (criam cadastros a partir dos valores distintos das linhas)
@@ -123,8 +127,14 @@ public class MigracaoExcel implements AdaptadorMigracao {
         if (temCliente) {
             steps.add(new ExcelClienteStep());
         }
+        if (temFornecedor) {
+            steps.add(new ExcelFornecedorStep());
+        }
         if (temReceber) {
             steps.add(new ExcelReceberStep());   // DEPOIS do cliente (liga por numero_cartao/nome)
+        }
+        if (temPagar) {
+            steps.add(new ExcelPagarStep());     // DEPOIS do fornecedor (liga por codigo/nome)
         }
         // Ajustes finais (cópias próprias do Excel — isoladas). GrupoTributacao só p/ produtos.
         steps.add(new ExcelAjustePosStep());

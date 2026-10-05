@@ -119,6 +119,7 @@ export const SISTEMAS: Sistema[] = [
   // ── Planilha (origem não é banco) ──
   { value: "excel",    grupo: "excel",     label: "Excel / Planilha",       arquivo: ".xlsx · .xls · .csv", sigla: "XL" },
   { value: "velosistemas", grupo: "excel", label: "VELO Sistemas",          arquivo: ".xlsx · .xls · .csv", sigla: "VS" },
+  { value: "meuerponline", grupo: "excel", label: "MEU ERP Online",         arquivo: ".xlsx · .xls · .csv", sigla: "ME" },
 ];
 
 export const SISTEMAS_GRUPOS = [
@@ -249,7 +250,7 @@ export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
  * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o
  * sistema não entrega banco — o que ele exporta são esses relatórios.
  */
-export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas"]);
+export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas", "meuerponline"]);
 
 /** Extensões por grupo — usado só para os sistemas catalogados (sem contrato). */
 const EXTENSOES_POR_GRUPO: Record<string, string> = {
@@ -432,12 +433,48 @@ export const CAMPOS_RECEBER: CampoExcel[] = [
   { key: "obs",            label: "Observação" },
 ];
 
-export type AbaExcel = "produto" | "cliente" | "receber";
+/**
+ * Fornecedor tem o mesmo relatório do cliente na maioria dos sistemas — no MEU ERP Online é
+ * literalmente o mesmo layout, só muda o filtro. Por isso os campos espelham os do cliente.
+ */
+export const CAMPOS_FORNECEDOR: CampoExcel[] = [
+  { key: "codigo",      label: "Código (fica na observação e liga o contas a pagar)" },
+  { key: "nome",        label: "Nome / Razão social", req: true },
+  { key: "apelido",     label: "Apelido / Nome fantasia" },
+  { key: "cpf_cnpj",    label: "CPF / CNPJ" },
+  { key: "ie",          label: "Inscrição estadual" },
+  { key: "logradouro",  label: "Logradouro" },
+  { key: "numero",      label: "Número" },
+  { key: "complemento", label: "Complemento" },
+  { key: "referencia",  label: "Referência" },
+  { key: "bairro",      label: "Bairro" },
+  { key: "cidade",      label: "Cidade" },
+  { key: "estado",      label: "Estado (UF)" },
+  { key: "cep",         label: "CEP" },
+  { key: "telefone",    label: "Telefone" },
+  { key: "celular",     label: "Celular" },
+  { key: "email",       label: "E-mail" },
+];
+
+export const CAMPOS_PAGAR: CampoExcel[] = [
+  { key: "fornecedor_codigo", label: "Código do fornecedor (liga pelo código da origem)" },
+  { key: "fornecedor_nome",   label: "Nome do fornecedor (liga por nome)" },
+  { key: "documento",         label: "Documento / nº doc" },
+  { key: "parcela",           label: "Parcela" },
+  { key: "emissao",           label: "Emissão / lançamento" },
+  { key: "vencimento",        label: "Vencimento" },
+  { key: "valor",             label: "Valor em aberto", req: true },
+  { key: "obs",               label: "Observação" },
+];
+
+export type AbaExcel = "produto" | "cliente" | "fornecedor" | "receber" | "pagar";
 
 export const ABAS_EXCEL: { key: AbaExcel; label: string; emoji: string; campos: CampoExcel[]; obrigatoria: boolean }[] = [
   { key: "produto", label: "Produtos",          emoji: "🧴", campos: CAMPOS_PRODUTO, obrigatoria: true  },
   { key: "cliente", label: "Clientes",          emoji: "👤", campos: CAMPOS_CLIENTE, obrigatoria: false },
+  { key: "fornecedor", label: "Fornecedores",   emoji: "🚚", campos: CAMPOS_FORNECEDOR, obrigatoria: false },
   { key: "receber", label: "Contas a receber",  emoji: "💰", campos: CAMPOS_RECEBER, obrigatoria: false },
+  { key: "pagar",   label: "Contas a pagar",    emoji: "🧾", campos: CAMPOS_PAGAR,   obrigatoria: false },
 ];
 
 /* Sinônimos de cabeçalho para o auto-mapeamento das colunas da planilha. */
@@ -455,20 +492,20 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     pis_aliquota: ["aliquota pis", "aliq pis"],
     cofins: ["cofins"],
     cofins_aliquota: ["aliquota cofins", "aliq cofins"],
-    preco_custo: ["preco custo", "custo"],
-    preco_venda: ["preco venda", "preco", "venda"],
+    preco_custo: ["preco custo", "preco de custo", "custo"],
+    preco_venda: ["preco venda", "preco de venda", "preco", "venda"],
     preco_venda2: ["preco venda 2", "atacado", "preco atacado"],
-    estoque: ["estoque", "quantidade", "qtde", "saldo"],
+    estoque: ["estoque", "quantidade em estoque", "quantidade", "qtde", "saldo"],
     balanca: ["balanca", "pesavel"],
     unidade: ["unidade", "unid", "un"],
-    categoria: ["categoria", "grupo", "setor"],
+    categoria: ["categoria", "grupo de mercadoria", "grupo", "setor"],
     fabricante: ["fabricante", "marca"],
   },
   cliente: {
     codigo: ["codigo", "cod", "cartao"],
     nome: ["nome", "razao social", "cliente", "razao"],
     apelido: ["apelido", "fantasia", "nome fantasia"],
-    cpf_cnpj: ["cpf", "cnpj", "cpf/cnpj", "documento"],
+    cpf_cnpj: ["cnpj cpf", "cpf cnpj", "cpf", "cnpj", "cpf/cnpj", "documento"],
     tipo: ["tipo", "pessoa", "f/j"],
     logradouro: ["logradouro", "endereco", "rua"],
     numero: ["numero", "num", "nro"],
@@ -482,15 +519,47 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     email: ["email", "e-mail"],
     ativo: ["ativo", "situacao"],
   },
+  fornecedor: {
+    codigo: ["codigo", "cod", "cod fornecedor", "codigo fornecedor"],
+    nome: ["nome", "razao social", "fornecedor", "razao"],
+    apelido: ["apelido", "fantasia", "nome fantasia"],
+    cpf_cnpj: ["cnpj cpf", "cpf cnpj", "cnpj", "cpf", "cpf/cnpj", "documento"],
+    ie: ["inscricao estadual", "ie", "insc estadual"],
+    logradouro: ["logradouro", "endereco", "rua"],
+    numero: ["numero", "num", "nro"],
+    complemento: ["complemento"],
+    referencia: ["referencia", "ponto de referencia"],
+    bairro: ["bairro"],
+    cidade: ["cidade", "municipio"],
+    estado: ["estado", "uf"],
+    cep: ["cep"],
+    telefone: ["telefone", "fone", "tel"],
+    celular: ["celular", "whatsapp"],
+    email: ["email", "e-mail"],
+  },
   receber: {
-    cliente_codigo: ["codigo cliente", "cod cliente", "cartao"],
+    // "Cliente/Fornecedor" vem como "7768 - FULANO": o portal separa código e nome.
+    cliente_codigo: ["cliente fornecedor", "codigo cliente", "cod cliente", "cartao"],
     cliente_nome: ["cliente", "nome cliente", "nome"],
-    documento: ["documento", "doc", "nf", "titulo"],
+    documento: ["codigo", "documento", "doc", "nf", "titulo"],
     parcela: ["parcela"],
-    emissao: ["emissao", "lancamento", "data emissao"],
+    emissao: ["emissao", "lanc", "lancamento", "data emissao"],
     vencimento: ["vencimento", "data vencimento", "venc"],
-    valor: ["valor", "vlr", "total"],
-    obs: ["obs", "observacao", "historico"],
+    // O que entra no LC é o SALDO ("Pend R$"), não a base nem o já pago.
+    valor: ["pend r", "pendente", "valor em aberto", "saldo", "valor", "vlr", "total"],
+    obs: ["descricao", "obs", "observacao", "historico"],
+  },
+  pagar: {
+    // "codigo" sozinho NAO entra aqui: no relatorio ele e' o numero do titulo ("18-6-1"),
+    // nao o do fornecedor — quem fica com ele e' o documento.
+    fornecedor_codigo: ["cliente fornecedor", "codigo fornecedor", "cod fornecedor"],
+    fornecedor_nome: ["fornecedor", "nome fornecedor", "nome", "favorecido", "credor"],
+    documento: ["codigo", "documento", "doc", "nf", "titulo"],
+    parcela: ["parcela"],
+    emissao: ["emissao", "lanc", "lancamento", "data emissao"],
+    vencimento: ["vencimento", "data vencimento", "venc"],
+    valor: ["pend r", "pendente", "valor em aberto", "saldo", "valor", "vlr", "total"],
+    obs: ["descricao", "obs", "observacao", "historico"],
   },
 };
 

@@ -41,17 +41,22 @@ public final class LeitorPlanilha {
     public static final class Planilha {
         public final List<Map<String, String>> produtos;
         public final List<Map<String, String>> clientes;
+        public final List<Map<String, String>> fornecedores;
         public final List<Map<String, String>> receber;
+        public final List<Map<String, String>> pagar;
         public Planilha(List<Map<String, String>> produtos, List<Map<String, String>> clientes,
-                        List<Map<String, String>> receber) {
-            this.produtos = produtos; this.clientes = clientes; this.receber = receber;
+                        List<Map<String, String>> fornecedores,
+                        List<Map<String, String>> receber, List<Map<String, String>> pagar) {
+            this.produtos = produtos; this.clientes = clientes; this.fornecedores = fornecedores;
+            this.receber = receber;   this.pagar = pagar;
         }
     }
 
     /**
      * Formatos aceitos:
      * <pre>
-     *   { "produtos": [ {...} ], "clientes": [ {...} ] }   (atual — os dois opcionais)
+     *   { "produtos": [...], "clientes": [...], "fornecedores": [...],
+     *     "receber": [...], "pagar": [...] }                (atual — todos opcionais)
      *   { "entidade": "cliente", "registros": [ {...} ] }  (legado — 1 entidade)
      *   [ {...}, {...} ]                                    (legado — array = produtos)
      * </pre>
@@ -63,24 +68,33 @@ public final class LeitorPlanilha {
 
         List<Map<String, String>> produtos = new ArrayList<>();
         List<Map<String, String>> clientes = new ArrayList<>();
+        List<Map<String, String>> fornecedores = new ArrayList<>();
         List<Map<String, String>> receber  = new ArrayList<>();
+        List<Map<String, String>> pagar    = new ArrayList<>();
 
         if (root.isArray()) {
             lerArray(root, produtos);                                  // legado: array = produtos
         } else {
             if (root.has("produtos")) lerArray(root.get("produtos"), produtos);
             if (root.has("clientes")) lerArray(root.get("clientes"), clientes);
+            if (root.has("fornecedores")) lerArray(root.get("fornecedores"), fornecedores);
             if (root.has("receber"))  lerArray(root.get("receber"),  receber);
+            if (root.has("pagar"))    lerArray(root.get("pagar"),    pagar);
             if (root.has("registros")) {                              // legado: {entidade, registros}
                 String ent = root.has("entidade") && !root.get("entidade").isNull()
                     ? root.get("entidade").asText().trim().toLowerCase() : "produto";
                 lerArray(root.get("registros"),
-                    "cliente".equals(ent) ? clientes : "receber".equals(ent) ? receber : produtos);
+                    "cliente".equals(ent) ? clientes
+                        : "fornecedor".equals(ent) ? fornecedores
+                        : "receber".equals(ent) ? receber
+                        : "pagar".equals(ent) ? pagar : produtos);
             }
         }
-        if (produtos.isEmpty() && clientes.isEmpty() && receber.isEmpty())
-            throw new Exception("JSON de planilha sem registros de produtos, clientes nem receber.");
-        return new Planilha(produtos, clientes, receber);
+        if (produtos.isEmpty() && clientes.isEmpty() && fornecedores.isEmpty()
+            && receber.isEmpty() && pagar.isEmpty())
+            throw new Exception("JSON de planilha sem registros de produtos, clientes, "
+                + "fornecedores, receber nem pagar.");
+        return new Planilha(produtos, clientes, fornecedores, receber, pagar);
     }
 
     private static void lerArray(JsonNode arr, List<Map<String, String>> out) {

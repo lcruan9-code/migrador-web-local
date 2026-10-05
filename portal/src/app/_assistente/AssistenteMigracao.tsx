@@ -36,6 +36,8 @@ import {
   type ResultadoExtracao, type LocalEstoque,
 } from "@/lib/migracaoApi";
 
+import { acharCabecalho, linhasDaPlanilha, valorCelula } from "@/lib/planilha";
+
 import SeletorCidade from "./SeletorCidade";
 
 /**
@@ -165,6 +167,7 @@ type Planilha = {
 
 const mb = (n: number) => (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0);
 
+
 export default function AssistenteMigracao() {
   /* ── Navegação ── */
   const [etapa, setEtapa] = useState(0);
@@ -226,7 +229,7 @@ export default function AssistenteMigracao() {
 
   /* ── Planilhas (fluxo Excel) ── */
   const [planilhas, setPlanilhas] = useState<Record<AbaExcel, Planilha | null>>({
-    produto: null, cliente: null, receber: null,
+    produto: null, cliente: null, fornecedor: null, receber: null, pagar: null,
   });
   const [abaMapa, setAbaMapa] = useState<AbaExcel>("produto");
 
@@ -408,7 +411,7 @@ export default function AssistenteMigracao() {
     if (SISTEMAS_PLANILHA.has(valor) !== eraExcel) {
       setMaxEtapa((m) => Math.min(m, 1));
       setArquivo(null); setArquivoLdf(null);
-      setPlanilhas({ produto: null, cliente: null, receber: null });
+      setPlanilhas({ produto: null, cliente: null, fornecedor: null, receber: null, pagar: null });
     }
   };
 
@@ -469,8 +472,9 @@ export default function AssistenteMigracao() {
       const ws = wb.Sheets[wb.SheetNames[0]];
       const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, defval: "" });
       if (aoa.length < 2) { setErro(`A planilha de ${aba} precisa de cabeçalho + ao menos 1 linha.`); return; }
-      const headers = (aoa[0] as unknown[]).map((h) => String(h ?? "").trim());
-      const rows = aoa.slice(1).map((r) => (r as unknown[]).map((c) => (c == null ? "" : String(c).trim())));
+      const iCab = acharCabecalho(aoa);
+      const headers = (aoa[iCab] as unknown[]).map((h) => String(h ?? "").trim());
+      const rows = aoa.slice(iCab + 1).map((r) => (r as unknown[]).map(valorCelula));
       setPlanilhas((p) => ({
         ...p,
         [aba]: { fileName: f.name, headers, rows, mapping: autoMapearColunas(headers, aba) },
@@ -495,25 +499,8 @@ export default function AssistenteMigracao() {
   };
 
   /** Aplica o mapeamento e devolve as linhas no formato que o worker espera. */
-  const construirLinhas = (aba: AbaExcel): LinhasPlanilha => {
-    const d = planilhas[aba];
-    if (!d) return [];
-    const campos = ABAS_EXCEL.find((a) => a.key === aba)!.campos;
-    const chave = aba === "receber" ? "valor" : "nome";
-    const out: LinhasPlanilha = [];
-    for (const row of d.rows) {
-      const reg: Record<string, string> = {};
-      for (const c of campos) {
-        const col = d.mapping[c.key];
-        if (!col) continue;
-        const idx = d.headers.indexOf(col);
-        if (idx < 0) continue;
-        reg[c.key] = row[idx] ?? "";
-      }
-      if ((reg[chave] ?? "").length > 0) out.push(reg);
-    }
-    return out;
-  };
+  const construirLinhas = (aba: AbaExcel): LinhasPlanilha =>
+    linhasDaPlanilha(planilhas[aba], aba);
 
   /* ── Grupos de tabelas (com dependências) ── */
   const indisponiveis = SISTEMA_GRUPOS_INDISPONIVEIS[sistema] ?? [];
@@ -643,16 +630,21 @@ export default function AssistenteMigracao() {
       if (isExcel) {
         const produtos = construirLinhas("produto");
         const clientes = construirLinhas("cliente");
+        const fornecedores = construirLinhas("fornecedor");
         const receber = construirLinhas("receber");
-        if (!produtos.length && !clientes.length && !receber.length) {
+        const pagar = construirLinhas("pagar");
+        if (!produtos.length && !clientes.length && !fornecedores.length && !receber.length && !pagar.length) {
           throw new Error("Nenhuma linha válida para importar — confira o mapeamento das colunas.");
         }
         if (planilhas.receber && !planilhas.receber.mapping["cliente_codigo"] && !planilhas.receber.mapping["cliente_nome"]) {
           throw new Error("Contas a receber: mapeie o Código OU o Nome do cliente (chave de ligação).");
         }
+        if (planilhas.pagar && !planilhas.pagar.mapping["fornecedor_codigo"] && !planilhas.pagar.mapping["fornecedor_nome"]) {
+          throw new Error("Contas a pagar: mapeie o Código OU o Nome do fornecedor (chave de ligação).");
+        }
         novoJob = await enviarPlanilhas({
           empresa: { sistema, uf, cidade, regime, cnpjDestino: cnpjDigitos, gerarLcWeb },
-          produtos, clientes, receber,
+          produtos, clientes, fornecedores, receber, pagar,
           onLog: (m) => setLogs((l) => [...l, m]),
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
           signal: controller.signal,
@@ -1200,7 +1192,7 @@ export default function AssistenteMigracao() {
                 {isExcel && (
                   <>
                     <div className="map-note">
-                      📄 Envie ao menos uma planilha. Cada arquivo deve ter <b>cabeçalho na 1ª linha</b>. Aceita .xlsx, .xls e .csv.
+                      📄 Envie ao menos uma planilha. O <b>cabeçalho é encontrado sozinho</b> — relatório com logo e linhas de título em cima funciona. Aceita .xlsx, .xls e .csv.
                     </div>
                     <div className="excel-slots">
                       {ABAS_EXCEL.map((a) => {

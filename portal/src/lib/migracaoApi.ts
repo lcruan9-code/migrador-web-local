@@ -446,7 +446,9 @@ export type EnvioPlanilha = {
   empresa: DadosEmpresa;            // sistema: "excel" (generico) ou o sistema de planilha (VELO)
   produtos: LinhasPlanilha;
   clientes: LinhasPlanilha;
+  fornecedores?: LinhasPlanilha;
   receber: LinhasPlanilha;
+  pagar?: LinhasPlanilha;
   onLog: (msg: string) => void;
   onProgresso?: ProgressoUpload;
   signal?: AbortSignal;
@@ -454,17 +456,20 @@ export type EnvioPlanilha = {
 
 /**
  * Serializa as linhas mapeadas em JSON, envia fatiado e inicia o job.
- * Mesmo formato do /excel atual: {produtos, clientes, receber} + filename fixo.
+ * Formato: {produtos, clientes, fornecedores, receber, pagar} + filename fixo. As listas vazias
+ * vao junto — o worker trata cada uma como opcional.
  */
 export async function enviarPlanilhas({
-  empresa, produtos, clientes, receber, onLog, onProgresso, signal,
+  empresa, produtos, clientes, fornecedores = [], receber, pagar = [], onLog, onProgresso, signal,
 }: EnvioPlanilha): Promise<string> {
-  const payload = JSON.stringify({ produtos, clientes, receber });
+  const payload = JSON.stringify({ produtos, clientes, fornecedores, receber, pagar });
   const blob = new Blob([payload], { type: "application/octet-stream" });
   const uuid = safeUuid();
   const partes = Math.max(1, Math.ceil(blob.size / CHUNK_PLANILHA));
 
-  onLog(`[Portal] Preparando ${produtos.length} produto(s), ${clientes.length} cliente(s) e ${receber.length} conta(s) a receber...`);
+  onLog(`[Portal] Preparando ${produtos.length} produto(s), ${clientes.length} cliente(s), `
+      + `${fornecedores.length} fornecedor(es), ${receber.length} conta(s) a receber e `
+      + `${pagar.length} a pagar...`);
 
   for (let i = 0; i < partes; i++) {
     const parte = blob.slice(i * CHUNK_PLANILHA, Math.min((i + 1) * CHUNK_PLANILHA, blob.size));
