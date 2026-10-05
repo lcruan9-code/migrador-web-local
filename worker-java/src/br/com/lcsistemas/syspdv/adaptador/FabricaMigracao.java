@@ -218,6 +218,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("planasistemasmorpheus".equalsIgnoreCase(sistema)
+            || "plana".equalsIgnoreCase(sistema)) {
+            // PLANA SISTEMAS (Morpheus) — origem Firebird. PRODUTO/CLIENTE/FORNECEDOR +
+            // RECEBER + PAGAR + lookups (CATEGORIA/UNIDADE/NCM/CEST). Tributacao pela tabela
+            // TRIBUTACAO da origem, ramificando pelo regime. Isolado em
+            // br.com.lcsistemas.syspdv.plana.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.plana.MigracaoPlana(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("nex".equalsIgnoreCase(sistema)) {
             // NEX — origem NexusDB: a pasta "Dados" com um .nx1 por tabela, lida direto pelo
             // worker (nao existe driver JDBC livre). PRODUTO/CLIENTE/FORNECEDOR (a mesma tabela

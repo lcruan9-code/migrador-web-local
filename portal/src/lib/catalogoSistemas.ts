@@ -116,6 +116,7 @@ export const SISTEMAS: Sistema[] = [
   // ── SQLite (o banco é um arquivo só, sem servidor) ──
   { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
   { value: "gestorpdv", grupo: "sqlite",  label: "Gestor PDV",             arquivo: ".db",            sigla: "GP" },
+  { value: "planasistemasmorpheus", grupo: "firebird", label: "Plana Sistemas - Morpheus", arquivo: ".GDB / .FDB / .FBK", sigla: "PS" },
   // ── NexusDB (a origem e' uma pasta com um arquivo por tabela) ──
   { value: "nex",      grupo: "nexusdb",   label: "NEX",                    arquivo: ".zip · .rar (pasta Dados)", sigla: "NX" },
   // ── Planilha (origem não é banco) ──
@@ -263,7 +264,7 @@ export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas", "meuerponline
 
 /** Extensões por grupo — usado só para os sistemas catalogados (sem contrato). */
 const EXTENSOES_POR_GRUPO: Record<string, string> = {
-  firebird:  ".fdb,.fbk,.gbk,.zip,.rar",
+  firebird:  ".fdb,.fbk,.gbk,.gdb,.zip,.rar",
   postgres:  ".backup,.dump,.sql,.zip,.rar",
   sqlserver: ".bak,.mdf,.ldf,.zip,.rar",
   mysql:     ".sql,.zip,.rar",
@@ -291,7 +292,7 @@ export function accitaExtensoes(sistema: string): string {
   // Catalogado: o grupo do catálogo diz o tipo de arquivo esperado.
   const cat = SISTEMA_POR_VALUE[sistema];
   if (cat && cat.status !== "ok") return EXTENSOES_POR_GRUPO[cat.grupo] ?? "";
-  return ".fdb,.fbk,.zip,.rar";
+  return ".fdb,.fbk,.gbk,.gdb,.zip,.rar";
 }
 
 /** SQL Server aceita par .MDF + .LDF (upload de 2 arquivos). */
