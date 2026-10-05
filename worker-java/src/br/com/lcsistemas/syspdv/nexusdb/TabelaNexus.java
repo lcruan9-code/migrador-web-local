@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 import java.util.logging.Logger;
 
 /**
@@ -55,6 +56,9 @@ public final class TabelaNexus implements AutoCloseable {
     private static final int BYTES_DICIONARIO = 1_200_000;
     /** Um ID acima disso não é registro: é lixo lido de uma área que não é de dados. */
     private static final int ID_MAXIMO = 10_000_000;
+    /** Dia 1 do calendário do NexusDB. */
+    private static final LocalDate BASE_NEXUS = LocalDate.of(1, 1, 1);
+    private static final double MS_POR_DIA = 86_400_000.0;
 
     private final String caminho;
     private final RandomAccessFile arquivo;
@@ -96,9 +100,12 @@ public final class TabelaNexus implements AutoCloseable {
             List<Integer> blocos = blocosDeDados(f);
             int[] geo = descobrirGeometria(f, blocos, campos);
             if (geo == null) {
-                LOG.warning("[TabelaNexus] " + caminho + ": nao identifiquei o layout dos registros.");
-                f.close();
-                return null;
+                // Tabela sem nenhum registro reconhecivel: no banco do cliente sao as de apoio
+                // que vieram vazias (CFOP, bancos, cst_csosn_ent...). A tabela existe, so' nao
+                // tem o que ler — devolver null aqui faria o chamador achar que o arquivo e'
+                // invalido.
+                LOG.info("[TabelaNexus] " + caminho + ": sem registros (tabela vazia).");
+                return new TabelaNexus(caminho, f, campos, blocos, new int[]{ 0, 0, 0 });
             }
             LOG.info("[TabelaNexus] " + caminho + ": " + campos.size() + " campo(s), "
                 + blocos.size() + " bloco(s) de dados, slot=" + geo[0] + " x" + geo[1]
@@ -217,8 +224,13 @@ public final class TabelaNexus implements AutoCloseable {
      */
     private static boolean pareceRegistro(byte[] b, int p, List<Campo> campos) {
         if (p < 0 || p + 4 > b.length) return false;
-        int id = lerInt(b, p);
-        if (id <= 0 || id > ID_MAXIMO) return false;
+        // A maioria das tabelas abre com um contador, e ele e' o filtro mais barato — mas nao
+        // todas (ha' tabela que comeca por texto ou GUID). Quando o primeiro campo nao for
+        // contador, quem decide e' so' o texto.
+        if (temContadorNoInicio(campos)) {
+            int id = lerInt(b, p);
+            if (id <= 0 || id > ID_MAXIMO) return false;
+        }
         int olhados = 0;
         for (Campo c : campos) {
             if (!ehTexto(c.tipo) || c.bytes < 12 || c.offset > 2500) continue;
@@ -227,6 +239,15 @@ public final class TabelaNexus implements AutoCloseable {
                 ? wide(b, p + c.offset, c.bytes) : curto(b, p + c.offset, c.bytes);
             if (legivel(s)) return true;
             if (++olhados >= 6) break;
+        }
+        return false;
+    }
+
+    private static boolean temContadorNoInicio(List<Campo> campos) {
+        for (Campo c : campos) {
+            if (c.offset != 0) continue;
+            return "nxtAutoInc".equals(c.tipo) || "nxtWord32".equals(c.tipo)
+                || "nxtInt32".equals(c.tipo);
         }
         return false;
     }
@@ -327,7 +348,47 @@ public final class TabelaNexus implements AutoCloseable {
         if ("nxtSingle".equals(t))
             return Double.valueOf(ByteBuffer.wrap(b, p, 4).order(ByteOrder.LITTLE_ENDIAN).getFloat());
         if ("nxtInt64".equals(t) || "nxtWord64".equals(t)) return Long.valueOf(lerLong(b, p));
+        if ("nxtDate".equals(t)) return data(lerInt(b, p));
+        if ("nxtDateTime".equals(t) || "nxtTimeStamp".equals(t)) {
+            double ms = ByteBuffer.wrap(b, p, 8).order(ByteOrder.LITTLE_ENDIAN).getDouble();
+            return data((int) Math.floor(ms / MS_POR_DIA));
+        }
+        if ("nxtGuid".equals(t)) return guid(b, p);
         return null;
+    }
+
+    /**
+     * Data do NexusDB &rarr; {@code yyyy-MM-dd}.
+     *
+     * <p><b>Não é o TDateTime do Delphi</b> (dias desde 30/12/1899), que seria o palpite óbvio
+     * num banco feito em Delphi: {@code nxtDate} conta os dias desde <b>01/01/0001</b> e
+     * {@code nxtDateTime} guarda <b>milissegundos</b> da mesma origem, em ponto flutuante. Foi
+     * medido no contas a pagar do cliente: o vencimento 738.626 é 16/04/2023 — pela conta do
+     * Delphi daria o ano 3921.
+     *
+     * <p>Fora de 1900-2100 vira null: campo zerado e lixo de bloco caem aí.
+     */
+    static String data(int dias) {
+        if (dias <= 0) return null;
+        LocalDate d = BASE_NEXUS.plusDays(dias - 1L);
+        if (d.getYear() < 1900 || d.getYear() > 2100) return null;
+        return d.toString();
+    }
+
+    /** GUID do NexusDB no formato canônico — é a chave que liga produto a categoria/marca. */
+    static String guid(byte[] b, int p) {
+        long d1 = lerInt(b, p) & 0xFFFFFFFFL;
+        int d2 = (b[p + 4] & 0xFF) | ((b[p + 5] & 0xFF) << 8);
+        int d3 = (b[p + 6] & 0xFF) | ((b[p + 7] & 0xFF) << 8);
+        StringBuilder sb = new StringBuilder(36);
+        sb.append(String.format("%08x-%04x-%04x-", Long.valueOf(d1), Integer.valueOf(d2),
+                                Integer.valueOf(d3)));
+        for (int i = 8; i < 16; i++) {
+            sb.append(String.format("%02x", Integer.valueOf(b[p + i] & 0xFF)));
+            if (i == 9) sb.append('-');
+        }
+        String g = sb.toString();
+        return "00000000-0000-0000-0000-000000000000".equals(g) ? null : g;
     }
 
     /** UTF-16LE terminado em zero. */

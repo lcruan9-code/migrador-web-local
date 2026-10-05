@@ -69,9 +69,50 @@ class TabelaNexusTest {
 
     @Test
     void tipo_que_o_leitor_ainda_nao_converte_fica_de_fora() {
-        // GUID e blob não entram no mapa — o que a migração usa está coberto pelos outros tipos.
+        // Blob (foto do produto, memo de observação) não entra no mapa: o ponteiro do heap
+        // sozinho não é dado, e a migração não leva imagem.
         byte[] b = new byte[16];
-        assertEquals(null, TabelaNexus.valor(b, 0, campo("UID", "nxtGuid", 0, 16)));
+        assertEquals(null, TabelaNexus.valor(b, 0, campo("Obs", "nxtBlobWideMemo", 0, 8)));
+        assertEquals(null, TabelaNexus.valor(b, 0, campo("Foto", "nxtBlobGraphic", 0, 8)));
+    }
+
+    // ── datas ────────────────────────────────────────────────────────────────
+
+    @Test
+    void data_conta_os_dias_desde_o_ano_1_nao_desde_1899() {
+        // 738.626 é o vencimento de um título do contas a pagar do cliente: 16/04/2023.
+        // Pela conta do Delphi (base 30/12/1899), que seria o palpite num banco feito em
+        // Delphi, daria o ano 3921 — e o LC receberia um vencimento absurdo.
+        assertEquals("2023-04-16", TabelaNexus.data(738626));
+    }
+
+    @Test
+    void data_zerada_ou_fora_de_faixa_nao_vira_data() {
+        assertEquals(null, TabelaNexus.data(0));
+        assertEquals(null, TabelaNexus.data(-5));
+        assertEquals(null, TabelaNexus.data(100));          // ano 1
+        assertEquals(null, TabelaNexus.data(900000));       // ano 2465
+    }
+
+    @Test
+    void datahora_e_em_milissegundos_da_mesma_origem() {
+        byte[] b = new byte[8];
+        ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).putDouble(63817431845341.0);
+        assertEquals("2023-04-17", TabelaNexus.valor(b, 0, campo("Scan", "nxtDateTime", 0, 8)));
+    }
+
+    // ── GUID ─────────────────────────────────────────────────────────────────
+
+    @Test
+    void guid_sai_no_formato_canonico() {
+        byte[] b = { (byte) 0x93, (byte) 0xaf, (byte) 0x9a, 0x68, 0x75, (byte) 0x8b,
+                     (byte) 0x94, 0x40, (byte) 0xbc, (byte) 0xe7, 1, 2, 3, 4, 5, 6 };
+        assertEquals("689aaf93-8b75-4094-bce7-010203040506", TabelaNexus.guid(b, 0));
+    }
+
+    @Test
+    void guid_zerado_e_ausencia_de_ligacao() {
+        assertEquals(null, TabelaNexus.guid(new byte[16], 0));
     }
 
     // ── o que conta como registro vivo ───────────────────────────────────────
