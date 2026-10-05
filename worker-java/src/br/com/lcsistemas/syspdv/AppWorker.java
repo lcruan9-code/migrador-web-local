@@ -977,26 +977,53 @@ public class AppWorker {
         }
 
         // 2. Procura na pasta FIREBIRD/ bundled (ambiente Windows local)
-        // Ordem: versões mais novas primeiro (gbak retro-compat. com bancos antigos)
-        String[] versoes = {
-            "Firebird-5.0.4.manual",
-            "Firebird-4.0.6.manual",
-            "Firebird-4.0.manual",
-            "Firebird-3.0.manual",
-            "Firebird-2.5.9.manual",
-            "Firebird-2.5.manual"
-        };
-        for (String versao : versoes) {
-            java.nio.file.Path p = java.nio.file.Paths.get(baseDir, "FIREBIRD", versao, "bin", binName);
-            if (Files.exists(p)) {
-                String fbHome = p.getParent().getParent().toAbsolutePath().toString();
-                return new String[]{ p.toAbsolutePath().toString(), fbHome };
-            }
-        }
+        // Ordem: versões mais novas primeiro, e isso IMPORTA. O gbak do 2.5 so' fala com um
+        // servidor: o pacote traz apenas a fbclient.dll, e sem fbserver no ar ele morre com
+        // "unavailable database / failed to create database" (exit 1) — foi o que derrubou a
+        // restauracao de um .fbk do ACMIL. Do 3 em diante o mesmo binario abre o banco
+        // embedded e restaura sozinho.
+        String[] achado = acharGbakBundled(baseDir, binName);
+        if (achado != null) return achado;
 
         throw new Exception(
             "gbak não encontrado. No Docker: instale firebird3.0-server. " +
             "No Windows: coloque a pasta FIREBIRD/ em " + baseDir);
+    }
+
+    /** As versões empacotadas, da mais nova para a mais antiga. */
+    static final String[] VERSOES_FIREBIRD = {
+        "Firebird-5.0.4.manual",
+        "Firebird-4.0.6.manual",
+        "Firebird-4.0.manual",
+        "Firebird-3.0.14.manual",
+        "Firebird-3.0.manual",
+        "Firebird-2.5.9.manual",
+        "Firebird-2.5.manual"
+    };
+
+    /**
+     * Acha o gbak empacotado em {@code FIREBIRD/<versao>/[bin/]<binario>}.
+     *
+     * <p>Devolve {@code [caminho, FIREBIRD home]}, ou null quando não há nenhum.
+     *
+     * <p><b>O layout mudou entre as versões</b>: no 2.5 o executável fica em {@code bin/}, do 3
+     * em diante na raiz da pasta. Procurar só em {@code bin/} fazia o worker achar apenas o
+     * 2.5 — e o gbak do 2.5 não restaura sozinho: o pacote traz só a {@code fbclient.dll}, então
+     * sem um fbserver no ar ele morre com "unavailable database" e código 1. Do 3 em diante o
+     * mesmo binário abre o banco embedded e restaura o .fbk sem servidor nenhum.
+     */
+    static String[] acharGbakBundled(String baseDir, String binName) {
+        for (String versao : VERSOES_FIREBIRD) {
+            for (String sub : new String[]{ "bin", "" }) {
+                java.nio.file.Path p = sub.isEmpty()
+                    ? java.nio.file.Paths.get(baseDir, "FIREBIRD", versao, binName)
+                    : java.nio.file.Paths.get(baseDir, "FIREBIRD", versao, sub, binName);
+                if (!Files.exists(p)) continue;
+                java.nio.file.Path home = sub.isEmpty() ? p.getParent() : p.getParent().getParent();
+                return new String[]{ p.toAbsolutePath().toString(), home.toAbsolutePath().toString() };
+            }
+        }
+        return null;
     }
 
     private static java.nio.file.Path resolverWorkDir() {
