@@ -175,6 +175,11 @@ public class MigracaoConfig {
     public boolean isOrigemExcel()            { return "excel".equalsIgnoreCase(tipoOrigem); }
     /** Origem = arquivo SQLite lido direto do disco, sem servidor (ex: NAVI Vendas / PDV+). */
     public boolean isOrigemSqlite()           { return "sqlite".equalsIgnoreCase(tipoOrigem); }
+    /**
+     * Origem = pasta {@code Dados} do NexusDB, com um {@code .nx1} por tabela (sistema NEX).
+     * Não há servidor nem driver: o worker lê os arquivos direto.
+     */
+    public boolean isOrigemNexusdb()          { return "nexusdb".equalsIgnoreCase(tipoOrigem); }
 
     // ── Origem MySQL (DIGISAT) ────────────────────────────────────────────────
     public String getMysqlBackupPath()           { return mysqlBackupPath; }

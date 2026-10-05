@@ -169,6 +169,12 @@ public final class RegistroSistemas {
         // esses cadastros. Isolado em br...syspdv.gestorpdv.
         MAP.put("gestorpdv", new Origem("sqlite", "", ""));
 
+        // ── Sistemas NexusDB (pasta de arquivos .nx1) ──────────────────────────
+        // NEX: a origem nao e' um arquivo, e' a pasta "Dados" com um .nx1 por tabela. O
+        // operador envia a pasta compactada e o worker le' os arquivos direto — nao existe
+        // driver JDBC livre para NexusDB. Isolado em br.com.lcsistemas.syspdv.nex.
+        MAP.put("nex", new Origem("nexusdb", "", ""));
+
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────
         // Origem não é banco: o portal envia as linhas já normalizadas (JSON) como
         // "arquivo"; o MigracaoEngine lê o JSON e injeta os registros no contexto.

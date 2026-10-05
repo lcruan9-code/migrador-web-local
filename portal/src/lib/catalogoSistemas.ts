@@ -116,6 +116,8 @@ export const SISTEMAS: Sistema[] = [
   // ── SQLite (o banco é um arquivo só, sem servidor) ──
   { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
   { value: "gestorpdv", grupo: "sqlite",  label: "Gestor PDV",             arquivo: ".db",            sigla: "GP" },
+  // ── NexusDB (a origem e' uma pasta com um arquivo por tabela) ──
+  { value: "nex",      grupo: "nexusdb",   label: "NEX",                    arquivo: ".zip · .rar (pasta Dados)", sigla: "NX" },
   // ── Planilha (origem não é banco) ──
   { value: "excel",    grupo: "excel",     label: "Excel / Planilha",       arquivo: ".xlsx · .xls · .csv", sigla: "XL" },
   { value: "velosistemas", grupo: "excel", label: "VELO Sistemas",          arquivo: ".xlsx · .xls · .csv", sigla: "VS" },
@@ -128,6 +130,7 @@ export const SISTEMAS_GRUPOS = [
   { key: "sqlserver",  titulo: "SQL Server", emoji: "🟥", cor: "#e0574c" },
   { key: "mysql",      titulo: "MySQL",      emoji: "🐬", cor: "#12a5b8" },
   { key: "sqlite",     titulo: "SQLite",     emoji: "🪶", cor: "#7a63c7" },
+  { key: "nexusdb",    titulo: "NexusDB (pasta de arquivos)", emoji: "🗂️", cor: "#c2893f" },
   { key: "excel",      titulo: "Planilha (sem banco de origem)", emoji: "📄", cor: "#1fa971" },
   // grupos que só existem no catálogo de sistemas ainda não mapeados
   { key: "access",     titulo: "Access",     emoji: "🗄️", cor: "#b05ec2" },
@@ -245,6 +248,12 @@ export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
+
+/**
+ * Origem é uma PASTA de arquivos, não um arquivo: o NexusDB guarda uma tabela por .nx1 e o
+ * worker lê todos. O operador envia a pasta `Dados` compactada.
+ */
+export const SISTEMAS_NEXUSDB = new Set(["nex"]);
 /**
  * Origem é PLANILHA, não banco: o operador envia um arquivo por entidade (produtos,
  * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o
@@ -259,6 +268,7 @@ const EXTENSOES_POR_GRUPO: Record<string, string> = {
   sqlserver: ".bak,.mdf,.ldf,.zip,.rar",
   mysql:     ".sql,.zip,.rar",
   excel:     ".xlsx,.xls,.csv,.zip,.rar",
+  nexusdb:   ".zip,.rar",
   access:    ".mdb,.accdb,.zip,.rar",
   dbf:       ".dbf,.zip,.rar",
 };
@@ -269,6 +279,8 @@ export function accitaExtensoes(sistema: string): string {
   if (SISTEMAS_PLANILHA.has(sistema)) return ".xlsx,.xls,.csv";
   // NAVI Vendas / PDV+: o banco e' um arquivo SQLite unico (navi_db.db).
   if (SISTEMAS_SQLITE.has(sistema)) return ".db,.sqlite,.sqlite3,.zip,.rar";
+  // NEX: a origem e' a pasta "Dados" inteira — so' compactada da' para enviar.
+  if (SISTEMAS_NEXUSDB.has(sistema)) return ".zip,.rar";
   // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.
   if (sistema === "ecocentauro") return ".eco,.fdb,.fbk,.zip,.rar";
   // Sistemas implementados: comportamento idêntico ao de sempre (contrato).
@@ -319,6 +331,9 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // SYSON PDV: a contapagar existe no schema mas chegou vazia no banco de referencia, e o
   // script do setor tambem so' cobre o receber (venda a prazo com saldo).
   sysonpdv: ["pagar"],
+  // NEX: o fiado fica em Debito/Recebiveis, e as duas tabelas vieram vazias no banco de
+  // referencia (Credito e' credito de fidelidade, nao titulo). So' o contas a pagar existe.
+  nex: ["receber"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────

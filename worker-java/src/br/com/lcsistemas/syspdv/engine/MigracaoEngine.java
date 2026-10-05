@@ -106,6 +106,7 @@ public class MigracaoEngine {
 
         // Excel: registros normalizados lidos do JSON (não há conexão de origem).
         br.com.lcsistemas.syspdv.excel.LeitorPlanilha.Planilha excelPl = null;
+        br.com.lcsistemas.syspdv.nex.BancoNex nexBanco = null;
 
         SqlFileWriter  sqlWriter = null;
         String         h2DbDir  = null;  // para limpeza no finally
@@ -207,6 +208,14 @@ public class MigracaoEngine {
                     + " pagar=" + excelPl.pagar.size()
                     + ". Sem conexão de banco de origem.");
                 // origemConn permanece null — os steps Excel leem os registros do contexto.
+            } else if (config.isOrigemNexusdb()) {
+                // ── Origem NexusDB (NEX): a pasta com os .nx1 e' o banco ───────
+                // Nao ha' servidor nem driver; o worker le' os arquivos direto. O caminho que
+                // chega aqui e' um dos .nx1 extraidos do compactado — a pasta e' o que vale.
+                log("[2/5] Origem NexusDB (NEX) — a pasta dos .nx1 e' o proprio banco.");
+                nexBanco = br.com.lcsistemas.syspdv.nex.BancoNex.abrir(config.getFbArquivo());
+                log("[3/5] Pasta aberta: " + nexBanco.tabelas().size() + " tabela(s) .nx1. "
+                    + "Sem conexao de banco de origem.");
             } else if (config.isOrigemSqlite()) {
                 // ── Origem SQLite: o proprio arquivo enviado e' o banco ────────
                 // Nao ha servidor, container nem restore — o driver abre o .db no disco.
@@ -312,6 +321,9 @@ public class MigracaoEngine {
             MigracaoContext ctx = new MigracaoContext(config);
             ctx.setOrigemConn(config.isModoSyspdv() ? destinoConn : origemConn);
             ctx.setDestinoConn(destinoConn);
+
+            // NEX: os steps leem as tabelas .nx1 por aqui.
+            if (config.isOrigemNexusdb() && nexBanco != null) ctx.put("bancoNex", nexBanco);
 
             // Excel: disponibiliza os registros de produto e/ou cliente aos steps.
             if (config.isOrigemExcel() && excelPl != null) {

@@ -218,6 +218,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("nex".equalsIgnoreCase(sistema)) {
+            // NEX — origem NexusDB: a pasta "Dados" com um .nx1 por tabela, lida direto pelo
+            // worker (nao existe driver JDBC livre). PRODUTO/CLIENTE/FORNECEDOR (a mesma tabela
+            // da origem, separada pelo booleano Fornecedor) + PAGAR + lookups por GUID
+            // (CATEGORIA/MARCA/UNIDADE/NCM). Sem contas a receber. Isolado em
+            // br.com.lcsistemas.syspdv.nex.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.nex.MigracaoNex(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sysonpdv".equalsIgnoreCase(sistema)) {
             // SYSON PDV — origem MySQL via dump .sql (schema "banco") restaurado em container 5.7.
             // PRODUTO/FORNECEDOR/CLIENTE + RECEBER (venda a prazo com saldo em aprazo) + lookups

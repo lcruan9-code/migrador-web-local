@@ -57,6 +57,7 @@ public final class Descompactador {
             ".mdb", ".accdb",                            // Access
             ".dbf",                                      // dBase
             ".db", ".sqlite", ".sqlite3",                // SQLite (NAVI Vendas / PDV+)
+            ".nx1",                                      // NexusDB (NEX) — a pasta inteira
             ".xlsx", ".xls", ".csv"));                   // planilha
 
     private Descompactador() {
