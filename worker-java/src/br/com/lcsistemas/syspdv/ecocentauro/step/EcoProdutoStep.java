@@ -23,6 +23,9 @@ import java.util.Map;
  * <p>Depois do insert o script liga {@code pode_desconto}, {@code pode_fracionado} e
  * {@code pode_balanca} para todo mundo — é o padrão desse cliente.
  *
+ * <p><b>Estoque.</b> O que vai para o LC é o estoque <b>físico</b> — disponível mais
+ * reservado. Ver {@link #estoqueFisico(double, double)}.
+ *
  * <p><b>Tributação.</b> O CST sai do {@code TESTGRUPOICMS.CSF} pela cascata do script
  * (000→102, 010→202, 020→101, 030→300, 040/050→400, 060→500, 070→202, 090→900) e depois passa
  * pela escada normal do Simples. No regime NORMAL o próprio CSF já é o CST. CFOP de ST para
@@ -69,7 +72,8 @@ public class EcoProdutoStep extends StepBase {
                 + "p.CODIGOSITPIS, p.ALIQPIS, p.CODIGOSITCOFINS, p.ALIQCOFINS, p.EMBALAGEM, "
                 + "p.FABRICANTE, p.GRUPOICMS, "
                 + "pr.CUSTOFABRICA, pr.CUSTOMEDIO, pr.ESTOQUEMINIMO, pr.ESTOQUEMAXIMO, pr.ATIVO, "
-                + "pr.PRPRATICADO, pr.ESTDISPONIVEL, pr.PRATACADO, pr.GRUPO, pr.SUBGRUPO "
+                + "pr.PRPRATICADO, pr.ESTDISPONIVEL, pr.ESTRESERVADO, pr.PRATACADO, "
+                + "pr.GRUPO, pr.SUBGRUPO "
                 + "FROM TESTPRODUTOGERAL p "
                 + "LEFT JOIN TESTPRODUTO pr ON p.CODIGO = pr.PRODUTO "
                 + "WHERE pr.EMPRESA = " + EcoUtil.EMPRESA_ORIGEM);
@@ -125,7 +129,8 @@ public class EcoProdutoStep extends StepBase {
                     pst.setDouble(17, numBR(rs, "ESTOQUEMAXIMO"));
                     pst.setString(18, inativo ? "0" : "1");
                     pst.setDouble(19, numBR(rs, "PRPRATICADO"));
-                    pst.setDouble(20, numBR(rs, "ESTDISPONIVEL"));
+                    pst.setDouble(20, estoqueFisico(numBR(rs, "ESTDISPONIVEL"),
+                                                    numBR(rs, "ESTRESERVADO")));
                     pst.setDouble(21, numBR(rs, "PRATACADO"));
                     setIntOrNull(pst, 22, idFab);
                     setIntOrNull(pst, 23, idNcm);
@@ -169,6 +174,29 @@ public class EcoProdutoStep extends StepBase {
             LOG.warning("[EcoProdutoStep] TESTGRUPOICMS: " + e.getMessage());
         } finally { close(rs); close(st); }
         return mapa;
+    }
+
+    /**
+     * O estoque que vai para o LC: o que está <b>fisicamente na loja</b>.
+     *
+     * <p>O ECO reparte a mesma mercadoria em colunas por situação. {@code ESTDISPONIVEL} é só o
+     * que está livre para vender; o que já foi separado para um pedido sai dali e vai para o
+     * {@code ESTRESERVADO}, <b>sem sair do depósito</b> — o extrato
+     * ({@code TESTEXTRATOESTOQUE}) mostra o par: cancelar o pedido devolve a quantidade ao
+     * disponível e o total não se mexe; só quando o pedido é faturado o total cai. É por isso
+     * que a tela do ECO mostra a soma, e foi daí que saiu a diferença que o cliente viu
+     * (13 na tela, 11 no LC).
+     *
+     * <p>Somar é obrigatório porque <b>pedido não migra</b>: não há no LC nada que devolva essas
+     * unidades ao disponível depois, então elas simplesmente não entrariam. No banco de
+     * referência eram 31 produtos de 4.625 e 60 unidades — dois deles chegariam zerados ao LC
+     * existindo na loja.
+     *
+     * <p>{@code ESTPEDIDO} fica de fora de propósito: aquilo é pedido de compra ao fornecedor,
+     * mercadoria que ainda não chegou.
+     */
+    static double estoqueFisico(double disponivel, double reservado) {
+        return disponivel + reservado;
     }
 
     private Map<String, Integer> carregarCst(Connection my, String tabela) throws MigracaoException {
