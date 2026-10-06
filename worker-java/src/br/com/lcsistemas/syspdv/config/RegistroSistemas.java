@@ -225,6 +225,14 @@ public final class RegistroSistemas {
         // Restaurado no container com este nome; o schema do SYSPDV em SQL Server é o dbo.
         syspdv.put("sqlserver", new Origem("sqlserver", "dbo", "syspdv"));
         VARIANTES.put("syspdv", syspdv);
+
+        // DIGISAT entrega de duas formas: o banco inteiro (dump, restaurado em MySQL) e a
+        // exportacao so' de produtos — dois relatorios .xlsx que o portal junta e manda como
+        // planilha.json. Quem decide e' o arquivo; os dois caminhos convivem no mesmo sistema
+        // porque, para o operador, e' o mesmo Digisat.
+        Map<String, Origem> digisat = new HashMap<>();
+        digisat.put("excel", new Origem("excel", "", ""));
+        VARIANTES.put("digisat", digisat);
     }
 
     /**
@@ -266,6 +274,11 @@ public final class RegistroSistemas {
         if (n.endsWith(".backup") || n.endsWith(".dump"))
             return "postgres";
         if (n.endsWith(".xlsx") || n.endsWith(".xls") || n.endsWith(".csv"))
+            return "excel";
+        // planilha.json: o que o portal envia quando a origem e' relatorio, nao banco. Ele ja'
+        // leu o .xlsx no navegador e manda as linhas normalizadas — o arquivo que chega aqui e'
+        // o JSON, nunca a planilha.
+        if (n.endsWith(".json"))
             return "excel";
         return null;
     }

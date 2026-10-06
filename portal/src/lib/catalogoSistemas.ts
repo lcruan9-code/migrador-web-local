@@ -106,7 +106,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "cmmsistemas", grupo: "sqlserver", label: "CMM Sistemas",       arquivo: ".BAK / .MDF",    sigla: "CS" },
   { value: "jcsistemas", grupo: "sqlserver", label: "JC Sistemas",         arquivo: ".BAK / .MDF",    sigla: "JS" },
   // ── MySQL ──
-  { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip",           sigla: "DG" },
+  { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip · .xlsx",   sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
   { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
   { value: "sysloja",  grupo: "mysql",     label: "SYS LOJA / Tk2000",      arquivo: ".sql",           sigla: "SL" },
@@ -261,6 +261,16 @@ export const SISTEMAS_NEXUSDB = new Set(["nex"]);
  * sistema não entrega banco — o que ele exporta são esses relatórios.
  */
 export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas", "meuerponline"]);
+
+/**
+ * Sistemas que migram das DUAS formas — banco ou planilha —, e quem escolhe é o operador.
+ *
+ * O DIGISAT entrega o banco inteiro para quem tem o sistema, mas quem só quer o cadastro
+ * recebe os relatórios que ele exporta ("Lista de produtos" e "Lista de produtos com
+ * tributos"). É o mesmo Digisat para o operador, então é a mesma entrada da lista: o modo
+ * aparece depois de escolher o sistema.
+ */
+export const SISTEMAS_PLANILHA_OPCIONAL = new Set(["digisat"]);
 
 /** Extensões por grupo — usado só para os sistemas catalogados (sem contrato). */
 const EXTENSOES_POR_GRUPO: Record<string, string> = {
@@ -508,20 +518,25 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     descricao: ["descricao complementar", "complemento"],
     ncm: ["ncm", "nbm"],
     cest: ["cest"],
-    cst: ["cst", "csosn", "situacao tributaria"],
+    // "cst icms" vem antes de propósito: relatório que detalha os quatro impostos (o DIGISAT
+    // exporta CST IPI, CST PIS, CST COFINS e CST ICMS) casava o PRIMEIRO "cst" do cabeçalho, e
+    // o produto nascia com a situação tributária do IPI no lugar da do ICMS.
+    cst: ["cst icms", "csosn", "cst", "situacao tributaria"],
     cfop: ["cfop", "cfop saida", "natureza operacao"],
-    pis: ["pis"],
-    pis_aliquota: ["aliquota pis", "aliq pis"],
-    cofins: ["cofins"],
-    cofins_aliquota: ["aliquota cofins", "aliq cofins"],
+    // O normalizador tira o "%", então "% PIS" vira "pis" e disputava o campo com "CST PIS".
+    // O CST vem primeiro no cabeçalho e é o que o campo guarda; a alíquota fica com o "%".
+    pis: ["cst pis", "pis"],
+    pis_aliquota: ["aliquota pis", "aliq pis", "pis"],
+    cofins: ["cst cofins", "cofins"],
+    cofins_aliquota: ["aliquota cofins", "aliq cofins", "cofins"],
     preco_custo: ["preco custo", "preco de custo", "custo"],
     preco_venda: ["preco venda", "preco de venda", "preco 1", "preco", "venda"],
     preco_venda2: ["preco venda 2", "preco 2", "atacado", "preco atacado"],
     estoque: ["estoque", "quantidade em estoque", "quantidade", "qtde", "saldo"],
     // Os dois precisam de sinonimo EXATO: o auto-mapeamento casa o exato antes do "contem",
     // e sem isso "Estoque Minimo" era reivindicado por `estoque` e o minimo virava saldo.
-    estoque_minimo: ["estoque minimo", "est minimo", "estoque min", "minimo"],
-    estoque_max: ["estoque maximo", "est maximo", "estoque max", "maximo"],
+    estoque_minimo: ["estoque minimo", "est minimo", "estoque min", "minimo", "minima"],
+    estoque_max: ["estoque maximo", "est maximo", "estoque max", "maximo", "maxima"],
     balanca: ["balanca", "pesavel"],
     unidade: ["unidade", "unid", "un"],
     categoria: ["categoria", "grupo de mercadoria", "grupo", "setor"],

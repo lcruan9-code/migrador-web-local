@@ -65,11 +65,11 @@ public class ExcelProdutoStep extends StepBase {
                 "INSERT INTO lc_sistemas.produto(" +
                 "pode_lerpeso, pode_balanca, pode_fracionado, codigo, codigo_barras, referencia, " +
                 "nome, estoque, trib_icmsaliqsaida, preco_custo, preco_venda, descricao, " +
-                "estoque_minimo, id_ncm, id_subcategoria, id_categoria, id_unidade, id_fabricante, " +
+                "estoque_minimo, estoque_max, id_ncm, id_subcategoria, id_categoria, id_unidade, id_fabricante, " +
                 "id_fornecedor, id_cest, id_cst, id_cfop, id_empresa, ativo, " +
                 "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
                 "preco_venda2, preco_venda3, qtd_minimapv2, qtd_minimapv3, observacoes) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?)");
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?)");
 
             for (Map<String, String> r : regs) {
                 String nome = ExcelValores.campo(r, "nome");
@@ -99,6 +99,7 @@ public class ExcelProdutoStep extends StepBase {
                 Double precoVenda2 = precoVenda2Raw.isEmpty() ? null : clamp(ExcelValores.parseNumero(precoVenda2Raw));
                 double estoque    = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque")));
                 double estoqueMin = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque_minimo")));
+                double estoqueMax = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque_max")));
 
                 String codNcm  = ExcelValores.ncm(ExcelValores.campo(r, "ncm"));
                 String codCest = ExcelValores.cest(ExcelValores.campo(r, "cest"));
@@ -153,25 +154,26 @@ public class ExcelProdutoStep extends StepBase {
                     pst.setDouble(11, precoVenda);
                     pst.setString(12, fit(descricao, 250));
                     pst.setDouble(13, estoqueMin);                // estoque_minimo
-                    setIntOrNull(pst, 14, idNcm);
-                    setIntOrNull(pst, 15, idSub);                 // id_subcategoria
-                    setIntOrNull(pst, 16, idCat);
-                    setIntOrNull(pst, 17, idUnid);
-                    setIntOrNull(pst, 18, idFab);
-                    setIntOrNull(pst, 19, idForn);                // id_fornecedor
-                    setIntOrNull(pst, 20, idCest);
-                    setIntOrNull(pst, 21, idCst);
-                    setIntOrNull(pst, 22, idCfop);
-                    pst.setString(23, "1");                       // ativo
-                    pst.setString(24, fit(pisCst, 2));           // trib_pissaida (CST PIS)
-                    pst.setDouble(25, pisAliq);                   // trib_pisaliqsaida
-                    pst.setString(26, fit(cofCst, 2));           // trib_cofinssaida (CST COFINS)
-                    pst.setDouble(27, cofAliq);                   // trib_cofinsaliqsaida
-                    setDoubleOrNull(pst, 28, precoVenda2);       // preco_venda2 (coluna mapeada do Excel)
-                    setDoubleOrNull(pst, 29, null);              // preco_venda3
-                    setDoubleOrNull(pst, 30, null);              // qtd_minimapv2
-                    setDoubleOrNull(pst, 31, null);              // qtd_minimapv3
-                    pst.setString(32, obsBarras);                // observacoes (barras original, se tratado)
+                    pst.setDouble(14, estoqueMax);                // estoque_max
+                    setIntOrNull(pst, 15, idNcm);
+                    setIntOrNull(pst, 16, idSub);                 // id_subcategoria
+                    setIntOrNull(pst, 17, idCat);
+                    setIntOrNull(pst, 18, idUnid);
+                    setIntOrNull(pst, 19, idFab);
+                    setIntOrNull(pst, 20, idForn);                // id_fornecedor
+                    setIntOrNull(pst, 21, idCest);
+                    setIntOrNull(pst, 22, idCst);
+                    setIntOrNull(pst, 23, idCfop);
+                    pst.setString(24, "1");                       // ativo
+                    pst.setString(25, fit(pisCst, 2));           // trib_pissaida (CST PIS)
+                    pst.setDouble(26, pisAliq);                   // trib_pisaliqsaida
+                    pst.setString(27, fit(cofCst, 2));           // trib_cofinssaida (CST COFINS)
+                    pst.setDouble(28, cofAliq);                   // trib_cofinsaliqsaida
+                    setDoubleOrNull(pst, 29, precoVenda2);       // preco_venda2 (coluna mapeada do Excel)
+                    setDoubleOrNull(pst, 30, null);              // preco_venda3
+                    setDoubleOrNull(pst, 31, null);              // qtd_minimapv2
+                    setDoubleOrNull(pst, 32, null);              // qtd_minimapv3
+                    pst.setString(33, obsBarras);                // observacoes (barras original, se tratado)
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {

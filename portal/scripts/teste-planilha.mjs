@@ -44,7 +44,7 @@ for (const f of readdirSync(saida).filter((n) => n.endsWith(".js"))) {
   writeFileSync(p, js);
 }
 
-const { acharCabecalho, valorCelula, linhasDaPlanilha } =
+const { acharCabecalho, valorCelula, linhasDaPlanilha, juntarPlanilhas } =
   await import(pathToFileURL(join(saida, "planilha.js")).href);
 const { autoMapearColunas } =
   await import(pathToFileURL(join(saida, "catalogoSistemas.js")).href);
@@ -114,6 +114,75 @@ const planilhaCliente = {
   mapping: mapCliente,
 };
 eq(linhasDaPlanilha(planilhaCliente, "cliente").length, 2, "as duas linhas de cliente entram");
+
+
+/* ── DIGISAT: o cadastro vem repartido em dois relatórios ──────────────────
+   "Lista de produtos" traz barras, unidade, estoque, custo e venda; "Lista de produtos com
+   tributos" traz NCM, CEST e os quatro CSTs. Mesmos produtos, mesmo código, metade da
+   informação em cada arquivo — e as duas últimas linhas são o rodapé do relatório.
+   Cabeçalhos e valores abaixo são os do cliente real (1.186 produtos, PA, Simples). */
+console.log("\n== DIGISAT: dois relatórios, um cadastro ==");
+
+const digisatProdutos = {
+  fileName: "Lista de produtos.xlsx",
+  headers: ["Código", "Barras", "Descrição", "", "Un", "Qtde", "Mínima", "Máxima", "Custo",
+            "Total Custo", "", "", " Venda", "", "Total Venda"],
+  rows: [
+    ["1", "7896004812168", "Expec Xpe 120ml", "", "VD", "1,000", "0,000", "0,000", "5,99", "5,99", "", "", "38,00", "", "38,00"],
+    ["2", "7898495603843", "Apetiviton Bc Xpe 240 Ml", "", "VD", "15,000", "2,000", "0,000", "5,99", "89,85", "", "", "20,00", "", "300,00"],
+    ["Gerado em 6 de outubro de 2026", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["", "", "", "Desenvolvido por Digisat Tecnologia LTDA", "", "", "", "", "", "", " Página 1 de 1", "", "", "", ""],
+  ],
+};
+const digisatTributos = {
+  fileName: "Lista de produtos com tributos.xlsx",
+  headers: ["Código", "Descrição", "", "NCM", "CEST", "CST IPI", "% IPI", "CST PIS", "% PIS",
+            "CST COFINS", "", "% COFINS", "CST ICMS", "% BC ICMS", "% ICMS"],
+  rows: [
+    ["1", "Expec Xpe 120ml", "", "30049079", "1300301", "53", "0,00%", "04", "0,00%", "04", "", "0,00%", "500", "0,00%", "0,00%"],
+    ["2", "Apetiviton Bc Xpe 240 Ml", "", "30045020", "1300301", "53", "0,00%", "04", "0,00%", "04", "", "0,00%", "500", "0,00%", "0,00%"],
+    ["Gerado em 6 de outubro de 2026", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["", "", "", "Desenvolvido por Digisat Tecnologia LTDA", "", "", "", "", "", "", " Página 1 de 1", "", "", "", ""],
+  ],
+};
+
+const digisat = juntarPlanilhas([digisatProdutos, digisatTributos]);
+eq(digisat.rows.length, 4, "a junção conserva as linhas do primeiro relatório");
+ok(!digisat.headers.includes(""), "coluna sem título não entra (viriam várias com o mesmo nome)");
+eq(digisat.headers.filter((h) => h === "Descrição").length, 1, "Descrição está nos dois e entra uma vez");
+ok(digisat.headers.includes("Barras") && digisat.headers.includes("CST ICMS"),
+   "o cadastro junto tem as colunas dos dois relatórios");
+
+const mapDigisat = autoMapearColunas(digisat.headers, "produto");
+eq(mapDigisat.cst, "CST ICMS", "o CST do produto é o do ICMS, não o do IPI (que vem antes)");
+eq(mapDigisat.pis, "CST PIS", "CST PIS → PIS; o normalizador tira o % e os dois viram 'pis'");
+eq(mapDigisat.pis_aliquota, "% PIS", "a alíquota fica com a coluna do %");
+eq(mapDigisat.cofins, "CST COFINS", "idem COFINS");
+eq(mapDigisat.estoque, "Qtde", "Qtde → estoque");
+eq(mapDigisat.estoque_minimo, "Mínima", "Mínima → estoque mínimo (não o saldo)");
+eq(mapDigisat.estoque_max, "Máxima", "Máxima → estoque máximo");
+eq(mapDigisat.preco_custo, "Custo", "Custo → custo, e não o Total Custo");
+eq(mapDigisat.preco_venda, " Venda", "Venda → venda, e não o Total Venda");
+eq(mapDigisat.codigo_barras, "Barras", "Barras → EAN");
+eq(mapDigisat.unidade, "Un", "Un → unidade");
+eq(mapDigisat.ncm, "NCM", "NCM → NCM");
+eq(mapDigisat.cest, "CEST", "CEST → CEST");
+
+const linhasDigisat = linhasDaPlanilha({ ...digisat, mapping: mapDigisat }, "produto");
+eq(linhasDigisat.length, 2, "as duas linhas de rodapé do relatório não viram produto");
+eq(linhasDigisat[0].cst, "500", "o produto chega com o CSOSN 500 (ST retida)");
+eq(linhasDigisat[1].codigo_barras, "7898495603843", "o EAN do segundo produto veio do outro relatório");
+eq(linhasDigisat[1].ncm, "30045020", "e o NCM veio do relatório de tributos");
+
+let erroJuncao = "";
+try {
+  juntarPlanilhas([digisatProdutos, {
+    fileName: "CADASTROS DE CLIENTES.xlsx", headers: hdrCliente,
+    rows: clientesAoA.slice(3).map((r) => r.map(valorCelula)),
+  }]);
+} catch (e) { erroJuncao = String(e.message); }
+ok(erroJuncao.includes("código em comum") || erroJuncao.includes("casou com"),
+   "juntar relatórios de cadastros diferentes falha na cara, em vez de misturar em silêncio");
 
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);

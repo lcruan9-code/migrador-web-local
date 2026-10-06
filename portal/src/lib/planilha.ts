@@ -1,4 +1,4 @@
-import { ABAS_EXCEL, type AbaExcel } from "@/lib/catalogoSistemas";
+import { ABAS_EXCEL, normalizarTexto, type AbaExcel } from "@/lib/catalogoSistemas";
 
 /** O que o portal guarda de cada planilha carregada. */
 export type PlanilhaCarregada = {
@@ -112,4 +112,99 @@ export function linhasDaPlanilha(
     if ((reg["nome"] ?? "").length > 0) out.push(reg);
   }
   return out;
+}
+
+/** Uma das planilhas que o operador selecionou de uma vez — antes de virarem uma só. */
+export type ParteDePlanilha = { fileName: string; headers: string[]; rows: string[][] };
+
+/** Quanto de um relatório precisa casar com o outro para a junção ser aceita. */
+const CASAMENTO_MINIMO = 0.5;
+
+/** Coluna sem título não entra na junção: duas delas viriam com o mesmo nome. */
+const limpar = (p: ParteDePlanilha) => {
+  const uteis = p.headers.map((h, i) => [h, i] as const).filter(([h]) => h.trim() !== "");
+  return {
+    fileName: p.fileName,
+    headers: uteis.map(([h]) => h),
+    rows: p.rows.map((r) => uteis.map(([, i]) => r[i] ?? "")),
+  };
+};
+
+/** Primeira coluna que existe em todos os relatórios e identifica a linha no primeiro deles. */
+function acharChave(partes: ReturnType<typeof limpar>[]): number {
+  const base = partes[0];
+  const outras = partes.slice(1).map((p) => p.headers.map(normalizarTexto));
+  for (let i = 0; i < base.headers.length; i++) {
+    const nome = normalizarTexto(base.headers[i]);
+    if (!nome || !outras.every((h) => h.includes(nome))) continue;
+    const vistos = new Set(base.rows.map((r) => (r[i] ?? "").trim()).filter((v) => v !== ""));
+    if (vistos.size === base.rows.filter((r) => (r[i] ?? "").trim() !== "").length && vistos.size > 0)
+      return i;
+  }
+  return -1;
+}
+
+/**
+ * Junta vários relatórios da MESMA entidade numa planilha só, casando as linhas pelo código.
+ *
+ * <p>Sistema que não entrega banco costuma entregar o cadastro repartido: o DIGISAT exporta
+ * "Lista de produtos" (barras, unidade, estoque, custo e venda) e "Lista de produtos com
+ * tributos" (NCM, CEST e os CSTs) — mesmos produtos, mesmo código, metade das informações em
+ * cada arquivo. Importar um de cada vez perderia a outra metade; importar os dois como listas
+ * separadas criaria o produto duas vezes.
+ *
+ * <p>A chave é a primeira coluna que aparece nos dois e identifica a linha sem repetir (no
+ * DIGISAT, "Código"). O relatório que sobra entra só com as colunas novas — coluna de mesmo
+ * nome ("Descrição" nos dois) fica com o valor do primeiro.
+ *
+ * @throws Error quando não há chave comum ou quando os arquivos mal se encontram — dois
+ *         relatórios de entidades diferentes selecionados juntos, por exemplo.
+ */
+export function juntarPlanilhas(partes: ParteDePlanilha[]): ParteDePlanilha {
+  const lim = partes.map(limpar).filter((p) => p.headers.length > 0);
+  if (lim.length === 0) throw new Error("Nenhuma das planilhas tem cabeçalho.");
+  if (lim.length === 1) return lim[0];
+
+  const iChave = acharChave(lim);
+  if (iChave < 0) {
+    throw new Error(
+      "As planilhas não têm uma coluna de código em comum para juntá-las. "
+      + "Envie uma de cada vez, ou confira se são relatórios do mesmo cadastro.");
+  }
+  const base = lim[0];
+  const nomeChave = base.headers[iChave];
+
+  const headers = [...base.headers];
+  const normalizados = new Set(headers.map(normalizarTexto));
+  const rows = base.rows.map((r) => [...r]);
+
+  for (const outra of lim.slice(1)) {
+    const jChave = outra.headers.findIndex(
+      (h) => normalizarTexto(h) === normalizarTexto(nomeChave));
+    const novas = outra.headers
+      .map((h, i) => ({ h, i }))
+      .filter(({ h }) => !normalizados.has(normalizarTexto(h)));
+
+    const porChave = new Map<string, string[]>();
+    for (const r of outra.rows) {
+      const k = (r[jChave] ?? "").trim();
+      if (k !== "" && !porChave.has(k)) porChave.set(k, r);
+    }
+
+    let casadas = 0;
+    for (let l = 0; l < rows.length; l++) {
+      const achada = porChave.get((base.rows[l][iChave] ?? "").trim());
+      if (achada) casadas++;
+      for (const { i } of novas) rows[l].push(achada ? (achada[i] ?? "") : "");
+    }
+    if (casadas < rows.length * CASAMENTO_MINIMO) {
+      throw new Error(
+        `"${outra.fileName}" casou com ${casadas} das ${rows.length} linhas de `
+        + `"${base.fileName}" pela coluna "${nomeChave}". `
+        + "Confira se os dois relatórios são do mesmo cadastro.");
+    }
+    for (const { h } of novas) { headers.push(h); normalizados.add(normalizarTexto(h)); }
+  }
+
+  return { fileName: lim.map((p) => p.fileName).join(" + "), headers, rows };
 }

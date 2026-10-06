@@ -19,7 +19,8 @@ import "./assistente.css";
 
 import {
   SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
-  SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, SISTEMAS_PLANILHA, aceitaMultiplos, accitaExtensoes,
+  SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, SISTEMAS_PLANILHA, SISTEMAS_PLANILHA_OPCIONAL,
+  aceitaMultiplos, accitaExtensoes,
   autoMapearColunas, tabelasDosGrupos, ESTADOS_DEFAULT,
   SISTEMAS_POR_PAGINA, sistemasDoGrupo, paginasDoGrupo, nomesResumidos,
   SISTEMAS_UI, buscarSistemas, sistemaUI,
@@ -36,7 +37,8 @@ import {
   type ResultadoExtracao, type LocalEstoque,
 } from "@/lib/migracaoApi";
 
-import { acharCabecalho, linhasDaPlanilha, valorCelula } from "@/lib/planilha";
+import { acharCabecalho, juntarPlanilhas, linhasDaPlanilha, valorCelula,
+  type ParteDePlanilha } from "@/lib/planilha";
 
 import SeletorCidade from "./SeletorCidade";
 
@@ -268,7 +270,12 @@ export default function AssistenteMigracao() {
   // Planilha nao e' um sistema so': o importador generico e o VELO usam o mesmo fluxo de
   // tres arquivos (produtos, clientes, receber). Amarrar isto ao literal "excel" fazia o
   // VELO cair no fluxo de banco, que aceita UM arquivo — e a migracao dele sao tres.
-  const isExcel = SISTEMAS_PLANILHA.has(sistema);
+  // Sistema que existe nas duas formas (hoje so' o DIGISAT) comeca no banco — e' o que o
+  // cliente manda quando tem o sistema inteiro — e o operador troca para planilha quando o
+  // que chegou foram os relatorios exportados.
+  const [modoOrigem, setModoOrigem] = useState<"banco" | "planilha">("banco");
+  const temDuasOrigens = SISTEMAS_PLANILHA_OPCIONAL.has(sistema);
+  const isExcel = SISTEMAS_PLANILHA.has(sistema) || (temDuasOrigens && modoOrigem === "planilha");
   // LC Sistemas nao tem "migracao simples": trazer um banco LC para outro LC e'
   // sempre uma das duas operacoes abaixo. Unificar e' o padrao por ser a mais usada.
   const [modoLc, setModoLc] = useState<"unificar" | "unificarMigracao" | "extrair">("unificar");
@@ -407,12 +414,22 @@ export default function AssistenteMigracao() {
     const eraExcel = isExcel;
     setSistema(valor);
     setErro(null);
+    setModoOrigem("banco");
     // Trocar entre planilha e banco muda o significado das etapas seguintes.
     if (SISTEMAS_PLANILHA.has(valor) !== eraExcel) {
       setMaxEtapa((m) => Math.min(m, 1));
       setArquivo(null); setArquivoLdf(null);
       setPlanilhas({ produto: null, cliente: null, fornecedor: null, receber: null, pagar: null });
     }
+  };
+
+  /** Banco <-> planilha muda o que as etapas seguintes significam; o que ja' entrou sai. */
+  const trocarModoOrigem = (m: "banco" | "planilha") => {
+    setModoOrigem(m);
+    setErro(null);
+    setMaxEtapa((x) => Math.min(x, 1));
+    setArquivo(null); setArquivoLdf(null);
+    setPlanilhas({ produto: null, cliente: null, fornecedor: null, receber: null, pagar: null });
   };
 
   /* ── Cartão de sistema + tarja de situação ──
@@ -463,21 +480,30 @@ export default function AssistenteMigracao() {
 
   /* ── Planilha (Excel) ── */
   const onPlanilha = async (aba: AbaExcel, e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
+    const arquivos = Array.from(e.target.files ?? []);
     e.target.value = ""; // permite reenviar o mesmo arquivo
-    if (!f) return;
+    if (arquivos.length === 0) return;
     try {
-      const buf = await f.arrayBuffer();
-      const wb = XLSX.read(buf, { type: "array", cellDates: true });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, defval: "" });
-      if (aoa.length < 2) { setErro(`A planilha de ${aba} precisa de cabeçalho + ao menos 1 linha.`); return; }
-      const iCab = acharCabecalho(aoa);
-      const headers = (aoa[iCab] as unknown[]).map((h) => String(h ?? "").trim());
-      const rows = aoa.slice(iCab + 1).map((r) => (r as unknown[]).map(valorCelula));
+      // Mais de um arquivo = o cadastro veio repartido em relatorios (o DIGISAT manda
+      // produtos num e os tributos noutro). Eles viram UMA planilha, casada pelo codigo.
+      const partes: ParteDePlanilha[] = [];
+      for (const f of arquivos) {
+        const buf = await f.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array", cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, defval: "" });
+        if (aoa.length < 2) { setErro(`"${f.name}" precisa de cabeçalho + ao menos 1 linha.`); return; }
+        const iCab = acharCabecalho(aoa);
+        partes.push({
+          fileName: f.name,
+          headers: (aoa[iCab] as unknown[]).map((h) => String(h ?? "").trim()),
+          rows: aoa.slice(iCab + 1).map((r) => (r as unknown[]).map(valorCelula)),
+        });
+      }
+      const { fileName, headers, rows } = juntarPlanilhas(partes);
       setPlanilhas((p) => ({
         ...p,
-        [aba]: { fileName: f.name, headers, rows, mapping: autoMapearColunas(headers, aba) },
+        [aba]: { fileName, headers, rows, mapping: autoMapearColunas(headers, aba) },
       }));
       setAbaMapa(aba);
       setErro(null);
@@ -1004,6 +1030,28 @@ export default function AssistenteMigracao() {
                   </div>
                 )}
 
+                {temDuasOrigens && (
+                  <div className="lcw-modos">
+                    <h3>O que o cliente mandou?</h3>
+                    <label className={modoOrigem === "banco" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
+                      <input type="radio" name="modoOrigem" value="banco"
+                             checked={modoOrigem === "banco"}
+                             onChange={() => trocarModoOrigem("banco")} />
+                      <span><b>O banco do sistema</b> — a migração completa: produtos,
+                            clientes, fornecedores e tributação, direto da base.</span>
+                    </label>
+                    <label className={modoOrigem === "planilha" ? "lcw-modo lcw-modo-on" : "lcw-modo"}>
+                      <input type="radio" name="modoOrigem" value="planilha"
+                             checked={modoOrigem === "planilha"}
+                             onChange={() => trocarModoOrigem("planilha")} />
+                      <span><b>Os relatórios exportados</b> — só o cadastro de produtos.
+                            O Digisat exporta <i>Lista de produtos</i> (barras, unidade, estoque,
+                            custo e venda) e <i>Lista de produtos com tributos</i> (NCM, CEST e
+                            CST): envie <b>os dois juntos</b> e eles são casados pelo código.</span>
+                    </label>
+                  </div>
+                )}
+
                 {sistema === "lcsistemas" && (
                   <div className="lcw-modos">
                     <h3>O que você quer fazer com este banco?</h3>
@@ -1193,13 +1241,14 @@ export default function AssistenteMigracao() {
                   <>
                     <div className="map-note">
                       📄 Envie ao menos uma planilha. O <b>cabeçalho é encontrado sozinho</b> — relatório com logo e linhas de título em cima funciona. Aceita .xlsx, .xls e .csv.
+                      {" "}Quando o mesmo cadastro vem repartido em dois relatórios, <b>selecione os dois de uma vez</b>: eles são casados pela coluna de código.
                     </div>
                     <div className="excel-slots">
                       {ABAS_EXCEL.map((a) => {
                         const p = planilhas[a.key];
                         return (
                           <label key={a.key} className={`eslot ${p ? "loaded" : ""}`}>
-                            <input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }}
+                            <input type="file" accept=".xlsx,.xls,.csv" multiple style={{ display: "none" }}
                               onChange={(e) => onPlanilha(a.key, e)} />
                             <span className="eic">{p ? "✓" : a.emoji}</span>
                             <span className="etx">

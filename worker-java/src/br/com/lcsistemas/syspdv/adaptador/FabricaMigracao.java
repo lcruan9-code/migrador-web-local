@@ -208,6 +208,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("digisat".equalsIgnoreCase(sistema) && ctx.getConfig().isOrigemExcel()) {
+            // DIGISAT so' de produtos: o cliente nao manda o banco, manda os dois relatorios
+            // que o sistema exporta ("Lista de produtos" e "Lista de produtos com tributos").
+            // O portal junta os dois pelo codigo e envia como planilha — dai' em diante e' o
+            // mesmo importador de Excel dos demais sistemas que migram por relatorio.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.excel.MigracaoExcel(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("digisat".equalsIgnoreCase(sistema)) {
             // DIGISAT MySQL (banco digisat, ex-dump MongoDB) — PRODUTO/CLIENTE/FORNECEDOR
             // + tributos (NCM/CEST/CSOSN/CFOP/PIS/COFINS/IPI). UF=PA, Simples Nacional (CSOSN).
