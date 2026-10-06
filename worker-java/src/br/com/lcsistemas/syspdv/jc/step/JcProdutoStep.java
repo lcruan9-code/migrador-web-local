@@ -12,6 +12,7 @@ import java.sql.Statement;
 import java.sql.Types;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * JC Sistemas ({@code PRODUTOS}) &rarr; {@code lc_sistemas.produto}.
@@ -23,10 +24,16 @@ import java.util.Map;
  * e vai para {@code referencia}; igual ao código do produto não é código de barras nenhum e
  * some; o resto vai para {@code codigo_barras}. Na base de referência são 89 e 345 casos.
  *
- * <p><b>Tributação.</b> O CST/CSOSN da origem é o {@code DARF} (um float: chega "102.0"). No
- * SIMPLES vale a escada do script — vazio vira 102, 60 vira 500 e o que não existir na tabela
- * de CST cai em 102; no NORMAL o caminho é o inverso (102 vira 00, 500 vira 60). CFOP de ST
- * para 60/500.
+ * <p><b>Tributação.</b> O CST/CSOSN da origem é um float (chega "102.0") e mora em coluna
+ * diferente conforme a versão do JC: {@code DARF} na antiga, {@code CSOSN}/{@code CST} na nova
+ * — ver {@link #codigoTributario(ResultSet)}. No SIMPLES vale a escada do script — vazio vira
+ * 102, 60 vira 500 e o que não existir na tabela de CST cai em 102; no NORMAL o caminho é o
+ * inverso (102 vira 00, 500 vira 60). CFOP de ST para 60/500.
+ *
+ * <p><b>Schema que varia.</b> Além da tributação, mudam de nome o NCM, o CEST, o fabricante e a
+ * data de cadastro; e {@code PROMOCAO} nem existe na versão nova. Todas entram pela projeção
+ * adaptativa de {@link JcUtil#proj}, com alias fixo — pedir uma coluna que não existe derrubava
+ * a migração inteira com "Invalid column name".
  */
 public class JcProdutoStep extends StepBase {
 
@@ -63,14 +70,24 @@ public class JcProdutoStep extends StepBase {
 
         LOG.info("[JcProdutoStep] regime=" + (simples ? "SIMPLES" : "NORMAL"));
 
+        Set<String> cols = probeColumns(ms, "dbo.Produtos");
+
         int ins = 0, ign = 0, err = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = ms.createStatement();
             rs = st.executeQuery(
-                "SELECT CODPRO, DESCPRO, UNIPRO, CODGRU, CODFOR, CODLAB, CUSTOCOM, CUSTO, "
-                + "PREVENDA, PROMOCAO, ESTOQATU, ESTOQMIN, CODBAR, PROPRZCON, FREQCOMP, DARF, "
-                + "DTREACOM FROM dbo.Produtos");
+                "SELECT CODPRO, DESCPRO, UNIPRO, CODGRU, CODFOR, CUSTOCOM, CUSTO, "
+                + "PREVENDA, ESTOQATU, ESTOQMIN, CODBAR, "
+                + JcUtil.proj(cols, "FAB_COD",   JcUtil.COL_FAB)  + ", "
+                + JcUtil.proj(cols, "NCM_ORIG",  JcUtil.COL_NCM)  + ", "
+                + JcUtil.proj(cols, "CEST_ORIG", JcUtil.COL_CEST) + ", "
+                + JcUtil.proj(cols, "DT_CAD",    JcUtil.COL_DATA) + ", "
+                + JcUtil.proj(cols, "PROMOCAO",  "PROMOCAO")      + ", "
+                + JcUtil.proj(cols, "TRIB_DARF",  "DARF")         + ", "
+                + JcUtil.proj(cols, "TRIB_CSOSN", "CSOSN")        + ", "
+                + JcUtil.proj(cols, "TRIB_CST",   "CST")
+                + " FROM dbo.Produtos");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.produto(datahora_cadastro, codigo, nome, preco_compra, "
@@ -87,22 +104,22 @@ public class JcProdutoStep extends StepBase {
                 String codigo = JcUtil.txt(rs.getString("CODPRO"));
                 String[] codRef = resolverBarras(rs.getString("CODBAR"), codigo);
 
-                String ncm  = JcUtil.ncm(rs.getString("PROPRZCON"));
-                String cest = JcUtil.cest(rs.getString("FREQCOMP"));
+                String ncm  = JcUtil.ncm(rs.getString("NCM_ORIG"));
+                String cest = JcUtil.cest(rs.getString("CEST_ORIG"));
 
                 Integer idNcm  = ncm.isEmpty()  ? null : mapaNcm.get(ncm);
                 Integer idCest = cest.isEmpty() ? null : mapaCest.get(cest);
                 Integer idUnid = mapaUnid.get(JcUtil.unidade(rs.getString("UNIPRO")));
                 Integer idCat  = mapaCat.get(JcUtil.txt(rs.getString("CODGRU")));
-                Integer idFab  = mapaFab.get(JcUtil.txt(rs.getString("CODLAB")));
+                Integer idFab  = mapaFab.get(JcUtil.txt(rs.getString("FAB_COD")));
                 Integer idForn = mapaForn.get(JcUtil.txt(rs.getString("CODFOR")));
 
-                String darf = JcUtil.darf(rs.getString("DARF"));
+                String darf = codigoTributario(rs);
                 int[] cstCfop = simples ? resolverSimples(darf, mapaCst)
                                         : resolverNormal(darf, mapaCst);
 
                 try {
-                    pst.setString(1,  JcUtil.dataHora(rs, "DTREACOM"));
+                    pst.setString(1,  JcUtil.dataHora(rs, "DT_CAD"));
                     pst.setString(2,  fit(codigo, 50));
                     pst.setString(3,  fit(nome, 250));
                     pst.setDouble(4,  numBR(rs, "CUSTOCOM"));
@@ -138,6 +155,32 @@ public class JcProdutoStep extends StepBase {
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);
+    }
+
+    /**
+     * O código tributário do produto, venha da coluna que vier.
+     *
+     * <p>Na versão antiga do JC o CST/CSOSN mora no {@code DARF}; na nova há {@code CSOSN} e
+     * {@code CST} separados, os dois <b>float</b> e os dois preenchidos — mas um deles com zero,
+     * que ali quer dizer "não é esta a tabela". Zero some em {@link JcUtil#darf(String)} (que
+     * corta a parte decimal e os zeros à esquerda), então basta pegar o primeiro que sobrar.
+     *
+     * <p>O resultado alimenta a mesma escada de sempre ({@link #resolverSimples} /
+     * {@link #resolverNormal}), que já converte entre as duas tabelas conforme o regime.
+     */
+    static String codigoTributario(ResultSet rs) throws SQLException {
+        return codigoTributario(rs.getString("TRIB_DARF"),
+                                rs.getString("TRIB_CSOSN"),
+                                rs.getString("TRIB_CST"));
+    }
+
+    /** A escolha em si, sem banco: o primeiro dos tres que sobrar depois da limpeza. */
+    static String codigoTributario(String darf, String csosn, String cst) {
+        String v = JcUtil.darf(darf);
+        if (!v.isEmpty()) return v;
+        v = JcUtil.darf(csosn);
+        if (!v.isEmpty()) return v;
+        return JcUtil.darf(cst);
     }
 
     /** Devolve {@code {codigo_barras, referencia}} pela regra do script. */

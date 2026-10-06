@@ -12,7 +12,36 @@ final class JcUtil {
 
     private JcUtil() { }
 
-    static String txt(String v) { return v == null ? "" : v.trim(); }
+    static String txt(String v) { return v == null ? "" : latin1(v.trim()); }
+
+    /**
+     * Tira o que o destino nao consegue guardar.
+     *
+     * <p>As colunas de texto do LC sao <b>latin1</b>. O banco do JC e' nvarchar e chega a
+     * guardar o <b>caractere de substituicao</b> (U+FFFD) — o losango com interrogacao que
+     * aparece quando um acento ja' se perdeu la' dentro: "MARIA DAS GRA?AS", "S?O FRANCISCO".
+     * Ele nao existe em latin1, e o MySQL responde "Incorrect string value" e <b>recusa a linha
+     * inteira</b>: no banco de referencia eram 29 clientes perdidos por causa de um caractere
+     * no nome, no endereco ou no bairro.
+     *
+     * <p>O acento original nao da' para recuperar (ele ja' nao esta' na origem), entao o
+     * caractere simplesmente sai — o cadastro entra com "MARIA DAS GRAAS", que o operador acha
+     * e corrige, em vez de nao entrar. Mesma regra do saneamento de tamanho: ajusta o valor,
+     * nunca rejeita o registro.
+     */
+    static String latin1(String v) {
+        StringBuilder sb = null;
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            // latin1 e' exatamente U+0000..U+00FF: acento portugues passa, o resto nao cabe.
+            if (c <= LATIN1_ULTIMO) { if (sb != null) sb.append(c); continue; }
+            if (sb == null) sb = new StringBuilder(v.length()).append(v, 0, i);
+        }
+        return sb == null ? v : sb.toString();
+    }
+
+    /** Ultimo ponto de codigo que o latin1 representa. */
+    private static final char LATIN1_ULTIMO = 0x00FF;
 
     static String hoje()      { return new SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date()); }
     static String agora()     { return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date()); }
@@ -86,4 +115,40 @@ final class JcUtil {
         while (i < v.length() && v.charAt(i) == '0') i++;
         return v.substring(i);
     }
+
+    /* ── O schema do JC muda de cliente para cliente ──────────────────────────
+     *
+     * A versao antiga guarda informacao fiscal em colunas de nome enganoso do produto —
+     * NCM em PROPRZCON, CEST em FREQCOMP, CST/CSOSN em DARF —, e a nova tem as colunas com o
+     * nome certo (NCM, CEST, CSOSN, CST) mais o fabricante em MARCA no lugar de CODLAB.
+     * Nenhum cliente tem as duas: pedir a coluna errada derruba a migracao inteira com
+     * "Invalid column name", no meio do caminho.
+     *
+     * Por isso o SELECT se monta a partir do que a tabela realmente tem, e o nome antigo vem
+     * primeiro — e' o que o script do setor mapeou e o que ja' migrou cliente. */
+
+    /** O que falta vira NULL com tipo: sem o CAST o driver nao sabe o tipo da coluna. */
+    private static final String NULO = "CAST(NULL AS VARCHAR(50))";
+
+    /**
+     * Projecao adaptativa: {@code "<primeira coluna que existe> AS <alias>"}.
+     *
+     * @param cols      colunas da tabela, em MAIUSCULAS (de {@code StepBase.probeColumns})
+     * @param alias     nome pelo qual o step le o valor, igual em todas as versoes
+     * @param candidatas nomes possiveis, do mais antigo (ja' validado) para o mais novo
+     */
+    static String proj(Set<String> cols, String alias, String... candidatas) {
+        for (String c : candidatas)
+            if (cols != null && cols.contains(c.toUpperCase())) return c + " AS " + alias;
+        return NULO + " AS " + alias;
+    }
+
+    /** Colunas onde cada versao do JC guarda o NCM do produto. */
+    static final String[] COL_NCM  = { "PROPRZCON", "NCM" };
+    /** Colunas onde cada versao do JC guarda o CEST do produto. */
+    static final String[] COL_CEST = { "FREQCOMP", "CEST" };
+    /** Colunas onde cada versao do JC guarda o codigo do fabricante (tabela Marca). */
+    static final String[] COL_FAB  = { "CODLAB", "MARCA" };
+    /** Colunas de data de cadastro do produto. */
+    static final String[] COL_DATA = { "DTREACOM", "DATAENTRADA", "DATAALTERACAO" };
 }

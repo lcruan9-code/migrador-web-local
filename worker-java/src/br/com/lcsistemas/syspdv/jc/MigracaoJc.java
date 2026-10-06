@@ -56,7 +56,7 @@ public class MigracaoJc implements AdaptadorMigracao {
     public void executar(Connection conn) throws Exception {
         List<MigracaoStep> steps = buildSteps();
         int total = steps.size();
-        log("[JC SISTEMAS] Iniciando " + total + " steps (ECO CENTAURO Firebird → lc_sistemas)...");
+        log("[JC SISTEMAS] Iniciando " + total + " steps (JC Sistemas SQL Server → lc_sistemas)...");
 
         for (int i = 0; i < total; i++) {
             if (isCancelado()) throw new MigracaoException(NOME, "Cancelado no step " + (i + 1) + "/" + total);

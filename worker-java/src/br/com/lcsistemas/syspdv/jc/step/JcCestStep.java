@@ -15,7 +15,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * JC Sistemas ({@code PRODUTOS.FREQCOMP}) &rarr; {@code lc_sistemas.cest}.
+ * JC Sistemas (CEST do {@code PRODUTOS}) &rarr; {@code lc_sistemas.cest}.
+ *
+ * <p>Como o NCM, o CEST muda de coluna conforme a versão do JC — {@code FREQCOMP} na
+ * antiga, {@code CEST} na nova ({@link JcUtil#COL_CEST}).
  *
  * <p>SCRIPT: outra coluna de nome enganoso; limpeza em {@link JcUtil#cest(String)}, e o CEST
  * entra sem NCM amarrado.
@@ -38,14 +41,16 @@ public class JcCestStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = ms.createStatement();
-            rs = st.executeQuery("SELECT DISTINCT FREQCOMP FROM dbo.Produtos");
+            rs = st.executeQuery("SELECT DISTINCT "
+                + JcUtil.proj(probeColumns(ms, "dbo.Produtos"), "CEST_ORIG", JcUtil.COL_CEST)
+                + " FROM dbo.Produtos");
 
             pst = prepararInsert(my, "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) "
                 + "VALUES (?, '" + NCM_VAZIO + "', '')");
 
             Set<String> vistos = new HashSet<String>();
             while (rs.next()) {
-                String cest = JcUtil.cest(rs.getString(1));
+                String cest = JcUtil.cest(rs.getString("CEST_ORIG"));
                 if (cest.isEmpty() || !vistos.add(cest)) continue;
                 try {
                     pst.setString(1, cest);
@@ -58,7 +63,7 @@ public class JcCestStep extends StepBase {
             }
             my.commit();
         } catch (SQLException e) {
-            throw new MigracaoException(getNome(), "Erro lendo Produtos.FREQCOMP: " + e.getMessage(), e);
+            throw new MigracaoException(getNome(), "Erro lendo o CEST de Produtos: " + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
         ctx.setMapaCest(carregarMapa(my));

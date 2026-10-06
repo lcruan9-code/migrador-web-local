@@ -15,10 +15,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * JC Sistemas ({@code PRODUTOS.PROPRZCON}) &rarr; {@code lc_sistemas.ncm}.
+ * JC Sistemas (NCM do {@code PRODUTOS}) &rarr; {@code lc_sistemas.ncm}.
  *
- * <p>SCRIPT: o NCM mora numa coluna de nome enganoso do produto, vem com vírgula e às vezes
- * sem o zero à esquerda — a limpeza está em {@link JcUtil#ncm(String)}.
+ * <p>SCRIPT: na versão antiga do JC o NCM mora numa coluna de nome enganoso ({@code PROPRZCON});
+ * na nova, numa chamada {@code NCM}. Qual existe se descobre em execução ({@link JcUtil#COL_NCM}).
+ * Vem com vírgula e às vezes sem o zero à esquerda — a limpeza está em {@link JcUtil#ncm(String)}.
  */
 public class JcNcmStep extends StepBase {
 
@@ -36,7 +37,9 @@ public class JcNcmStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = ms.createStatement();
-            rs = st.executeQuery("SELECT DISTINCT PROPRZCON FROM dbo.Produtos");
+            rs = st.executeQuery("SELECT DISTINCT "
+                + JcUtil.proj(probeColumns(ms, "dbo.Produtos"), "NCM_ORIG", JcUtil.COL_NCM)
+                + " FROM dbo.Produtos");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, "
@@ -46,7 +49,7 @@ public class JcNcmStep extends StepBase {
 
             Set<String> vistos = new HashSet<String>();
             while (rs.next()) {
-                String ncm = JcUtil.ncm(rs.getString(1));
+                String ncm = JcUtil.ncm(rs.getString("NCM_ORIG"));
                 if (ncm.isEmpty() || !vistos.add(ncm)) continue;
                 try {
                     pst.setString(1, ncm);
@@ -59,7 +62,7 @@ public class JcNcmStep extends StepBase {
             }
             my.commit();
         } catch (SQLException e) {
-            throw new MigracaoException(getNome(), "Erro lendo Produtos.PROPRZCON: " + e.getMessage(), e);
+            throw new MigracaoException(getNome(), "Erro lendo o NCM de Produtos: " + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
         ctx.setMapaNcm(carregarMapa(my));

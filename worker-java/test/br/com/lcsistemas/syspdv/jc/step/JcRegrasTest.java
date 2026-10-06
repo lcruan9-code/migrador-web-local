@@ -139,4 +139,74 @@ class JcRegrasTest {
         assertArrayEquals(new int[]{1, 289}, JcProdutoStep.resolverNormal("", cstA()));
         assertArrayEquals(new int[]{5, 289}, JcProdutoStep.resolverNormal("40", cstA()));
     }
+
+    /* ── O schema do JC muda de cliente para cliente ────────────────────────── */
+
+    private static java.util.Set<String> cols(String... nomes) {
+        return new java.util.LinkedHashSet<String>(java.util.Arrays.asList(nomes));
+    }
+
+    @Test
+    void a_versao_antiga_le_as_colunas_de_nome_enganoso() {
+        // Base que já migrou: NCM em PROPRZCON, CEST em FREQCOMP, CST/CSOSN em DARF.
+        java.util.Set<String> antiga = cols("CODPRO", "DESCPRO", "PROPRZCON", "FREQCOMP",
+                                            "DARF", "CODLAB", "PROMOCAO", "DTREACOM");
+        assertEquals("PROPRZCON AS NCM_ORIG", JcUtil.proj(antiga, "NCM_ORIG", JcUtil.COL_NCM));
+        assertEquals("FREQCOMP AS CEST_ORIG", JcUtil.proj(antiga, "CEST_ORIG", JcUtil.COL_CEST));
+        assertEquals("CODLAB AS FAB_COD",     JcUtil.proj(antiga, "FAB_COD",   JcUtil.COL_FAB));
+        assertEquals("DTREACOM AS DT_CAD",    JcUtil.proj(antiga, "DT_CAD",    JcUtil.COL_DATA));
+    }
+
+    @Test
+    void a_versao_nova_tem_as_colunas_com_o_nome_certo() {
+        // Base do cliente do MA: 21.719 produtos, NCM/CEST/CSOSN/CST nomeados, sem DARF.
+        java.util.Set<String> nova = cols("CODPRO", "DESCPRO", "NCM", "CEST", "CSOSN", "CST",
+                                          "CFOP", "MARCA", "DATAENTRADA");
+        assertEquals("NCM AS NCM_ORIG",       JcUtil.proj(nova, "NCM_ORIG",  JcUtil.COL_NCM));
+        assertEquals("CEST AS CEST_ORIG",     JcUtil.proj(nova, "CEST_ORIG", JcUtil.COL_CEST));
+        assertEquals("MARCA AS FAB_COD",      JcUtil.proj(nova, "FAB_COD",   JcUtil.COL_FAB));
+        assertEquals("DATAENTRADA AS DT_CAD", JcUtil.proj(nova, "DT_CAD",    JcUtil.COL_DATA));
+    }
+
+    @Test
+    void coluna_que_nao_existe_vira_nulo_com_tipo_em_vez_de_derrubar_a_migracao() {
+        // Pedir PROPRZCON numa base que não a tem custou a migração inteira: "Invalid column
+        // name 'PROPRZCON'" no 4º step, com produto, cliente e contas ainda por migrar.
+        java.util.Set<String> nova = cols("CODPRO", "DESCPRO", "NCM");
+        assertEquals("CAST(NULL AS VARCHAR(50)) AS PROMOCAO",
+                     JcUtil.proj(nova, "PROMOCAO", "PROMOCAO"));
+        assertEquals("CAST(NULL AS VARCHAR(50)) AS TRIB_DARF",
+                     JcUtil.proj(nova, "TRIB_DARF", "DARF"));
+    }
+
+    @Test
+    void o_codigo_tributario_vem_da_coluna_que_a_base_tiver() {
+        // Antiga: só DARF.
+        assertEquals("102", JcProdutoStep.codigoTributario("102.0", null, null));
+        // Nova: CSOSN e CST convivem, e o que está zerado quer dizer "não é esta tabela".
+        assertEquals("102", JcProdutoStep.codigoTributario(null, "102.0", "0.0"));
+        assertEquals("500", JcProdutoStep.codigoTributario(null, "500.0", "0.0"));
+        assertEquals("60",  JcProdutoStep.codigoTributario(null, "0.0", "60.0"));
+        // Nenhuma das três diz nada: a escada do regime decide (102 no SIMPLES).
+        assertEquals("",    JcProdutoStep.codigoTributario(null, "0.0", "0.0"));
+        assertArrayEquals(new int[]{15, 289},
+            JcProdutoStep.resolverSimples(JcProdutoStep.codigoTributario(null, "0.0", "0.0"), cstB()));
+        // CST 60 (ST) chega à tabela B como CSOSN 500, com o CFOP de ST.
+        assertArrayEquals(new int[]{19, 355},
+            JcProdutoStep.resolverSimples(JcProdutoStep.codigoTributario(null, "0.0", "60.0"), cstB()));
+    }
+
+    /* ── Caractere que o destino não guarda ─────────────────────────────────── */
+
+    @Test
+    void o_caractere_de_substituicao_sai_em_vez_de_custar_o_cadastro() {
+        // O banco do cliente guarda U+FFFD onde o acento já se perdeu lá dentro. A coluna do
+        // LC é latin1 e o MySQL recusava a LINHA INTEIRA: eram 29 clientes a menos.
+        assertEquals("MARIA DAS GRAAS", JcUtil.txt("MARIA DAS GRA\uFFFDAS"));
+        assertEquals("SO FRANCISCO", JcUtil.txt(" S\uFFFDO FRANCISCO "));
+        // Acento de verdade cabe em latin1 e continua passando.
+        assertEquals("JOÃO MUNIZ", JcUtil.txt("  JOÃO MUNIZ  "));
+        assertEquals("AÇÚCAR CRISTAL", JcUtil.txt("AÇÚCAR CRISTAL"));
+        assertEquals("", JcUtil.txt(null));
+    }
 }
