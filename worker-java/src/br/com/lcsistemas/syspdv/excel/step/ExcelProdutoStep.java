@@ -25,7 +25,8 @@ import java.util.Map;
  *       padrão do regime (SIMPLES→'102' tabela B; NORMAL→'00' tabela A);</li>
  *   <li>CFOP = id_cst do DESTINO 9|22 → 355, senão 289.</li>
  * </ul>
- * Não há fornecedor nem subcategoria (fora do escopo v1) → NULL.
+ * <p>Subcategoria, fornecedor e CFOP vêm das colunas de mesmo nome quando a planilha as traz
+ * (ExcelSubcategoriaStep / ExcelFornecedorNomeStep / tabela cfop do LC).
  */
 @SuppressWarnings("unchecked")
 public class ExcelProdutoStep extends StepBase {
@@ -49,6 +50,9 @@ public class ExcelProdutoStep extends StepBase {
         Map<String, Integer> mNcm  = mapaStr(ctx, "mapaNcmExcel");
         Map<String, Integer> mCest = mapaStr(ctx, "mapaCestExcel");
         Map<String, Integer> mCat  = mapaStr(ctx, "mapaCategoriaExcel");
+        Map<String, Integer> mSub  = mapaStr(ctx, "mapaSubcategoriaExcel");
+        Map<String, Integer> mForn = mapaStr(ctx, ExcelFornecedorNomeStep.CHAVE_MAPA);
+        Map<String, Integer> mCfop = mapaStr(ctx, "mapaCfopExcel");
         Map<String, Integer> mUnid = mapaStr(ctx, "mapaUnidadeExcel");
         Map<String, Integer> mFab  = mapaStr(ctx, "mapaFabricanteExcel");
         Map<String, Integer> mCstA = mapaStr(ctx, "mapaCstA");
@@ -94,6 +98,7 @@ public class ExcelProdutoStep extends StepBase {
                 String precoVenda2Raw = ExcelValores.campo(r, "preco_venda2");
                 Double precoVenda2 = precoVenda2Raw.isEmpty() ? null : clamp(ExcelValores.parseNumero(precoVenda2Raw));
                 double estoque    = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque")));
+                double estoqueMin = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque_minimo")));
 
                 String codNcm  = ExcelValores.ncm(ExcelValores.campo(r, "ncm"));
                 String codCest = ExcelValores.cest(ExcelValores.campo(r, "cest"));
@@ -103,7 +108,10 @@ public class ExcelProdutoStep extends StepBase {
                 String cofCst  = ExcelValores.campo(r, "cofins");
                 double cofAliq = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "cofins_aliquota")));
                 String catTxt  = ExcelValores.campo(r, "categoria").toUpperCase();
+                String subTxt  = ExcelValores.campo(r, "subcategoria").toUpperCase();
                 String fabTxt  = ExcelValores.campo(r, "fabricante").toUpperCase();
+                String fornTxt = ExcelValores.campo(r, "fornecedor").toUpperCase();
+                String cfopTxt = ExcelCfopCst.norm(ExcelValores.campo(r, "cfop"));
                 String uniTxt  = ExcelValores.campo(r, "unidade").toUpperCase();
                 if (uniTxt.isEmpty()) uniTxt = "UN";
                 String balancaSN = parseSN(ExcelValores.campo(r, "balanca"));  // pode_balanca + pode_fracionado
@@ -111,12 +119,25 @@ public class ExcelProdutoStep extends StepBase {
                 Integer idNcm  = codNcm.length() == 8 ? mNcm.get(codNcm) : null;
                 Integer idCest = codCest.length() == 7 ? mCest.get(codCest) : null;
                 Integer idCat  = catTxt.isEmpty() ? null : mCat.get(catTxt);
+                Integer idSub  = subTxt.isEmpty() ? null : mSub.get(subTxt);
                 Integer idFab  = fabTxt.isEmpty() ? null : mFab.get(fabTxt);
+                Integer idForn = fornTxt.isEmpty() ? null : mForn.get(fornTxt);
                 Integer idUnid = mUnid.get(uniTxt);
                 if (idUnid == null) idUnid = mUnid.get("UN");
 
-                Integer idCst  = resolverCst(sitCst, simples, mCstA, mCstB);
-                Integer idCfop = (idCst != null) ? ((idCst == 9 || idCst == 22) ? CFOP_ST : CFOP_VENDA) : null;
+                // CST: o que a planilha informou manda. Sem CST mas com CFOP, o CFOP decide
+                // (ver ExcelCfopCst) — e' o caso do relatorio que so' traz CFOP.
+                String cstEfetivo = sitCst;
+                if (cstEfetivo.isEmpty() && !cfopTxt.isEmpty()) {
+                    cstEfetivo = ExcelCfopCst.codigoTributario(cfopTxt, simples);
+                    if (cstEfetivo == null) cstEfetivo = "";
+                }
+                Integer idCst  = resolverCst(cstEfetivo, simples, mCstA, mCstB);
+                // CFOP: o da planilha, quando o LC conhece o codigo; senao o padrao pelo CST.
+                Integer idCfop = cfopTxt.isEmpty() ? null : mCfop.get(cfopTxt);
+                if (idCfop == null) {
+                    idCfop = (idCst != null) ? ((idCst == 9 || idCst == 22) ? CFOP_ST : CFOP_VENDA) : null;
+                }
 
                 try {
                     pst.setString(1,  "N");                       // pode_lerpeso
@@ -131,13 +152,13 @@ public class ExcelProdutoStep extends StepBase {
                     pst.setDouble(10, precoCusto);
                     pst.setDouble(11, precoVenda);
                     pst.setString(12, fit(descricao, 250));
-                    pst.setDouble(13, 0);                         // estoque_minimo
+                    pst.setDouble(13, estoqueMin);                // estoque_minimo
                     setIntOrNull(pst, 14, idNcm);
-                    setIntOrNull(pst, 15, null);                  // id_subcategoria
+                    setIntOrNull(pst, 15, idSub);                 // id_subcategoria
                     setIntOrNull(pst, 16, idCat);
                     setIntOrNull(pst, 17, idUnid);
                     setIntOrNull(pst, 18, idFab);
-                    setIntOrNull(pst, 19, null);                  // id_fornecedor
+                    setIntOrNull(pst, 19, idForn);                // id_fornecedor
                     setIntOrNull(pst, 20, idCest);
                     setIntOrNull(pst, 21, idCst);
                     setIntOrNull(pst, 22, idCfop);

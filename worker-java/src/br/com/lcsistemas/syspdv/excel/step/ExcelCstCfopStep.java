@@ -16,6 +16,8 @@ import java.util.Map;
  * <ul>
  *   <li>mapaCstA: codigotributario → id  (tabela='A', Regime Normal)</li>
  *   <li>mapaCstB: codigotributario → id  (tabela='B', Simples Nacional)</li>
+ *   <li>mapaCfopExcel: codigocfop → id — para quando a planilha traz o CFOP e o produto
+ *       precisa apontar para o CFOP certo do LC, e não para o padrão 289/355.</li>
  * </ul>
  * Espelha o LinkProCstCfopStep.
  */
@@ -46,9 +48,26 @@ public class ExcelCstCfopStep extends StepBase {
             throw new MigracaoException(getNome(), "Erro lendo lc_sistemas.cst: " + e.getMessage(), e);
         } finally { close(rs); close(st); }
 
+        Map<String, Integer> mapaCfop = new HashMap<>();
+        st = null; rs = null;
+        try {
+            st = my.createStatement();
+            rs = st.executeQuery("SELECT id, codigocfop FROM lc_sistemas.cfop");
+            while (rs.next()) {
+                String cod = rs.getString(2);
+                if (cod == null) continue;
+                cod = cod.trim().replaceAll("[^0-9]", "");
+                if (!cod.isEmpty()) mapaCfop.putIfAbsent(cod, Integer.valueOf(rs.getInt(1)));
+            }
+        } catch (SQLException e) {
+            LOG.warning("[ExcelCstCfopStep] lendo lc_sistemas.cfop: " + e.getMessage());
+        } finally { close(rs); close(st); }
+
         ctx.put("mapaCstA", mapaCstA);
         ctx.put("mapaCstB", mapaCstB);
-        LOG.info("[ExcelCstCfopStep] CST-A=" + mapaCstA.size() + " CST-B=" + mapaCstB.size());
+        ctx.put("mapaCfopExcel", mapaCfop);
+        LOG.info("[ExcelCstCfopStep] CST-A=" + mapaCstA.size() + " CST-B=" + mapaCstB.size()
+            + " CFOP=" + mapaCfop.size());
         contarInseridos(ctx, 0);
     }
 }

@@ -114,21 +114,26 @@ public class MigracaoExcel implements AdaptadorMigracao {
         boolean temFornecedor = fornecedores != null && !fornecedores.isEmpty();
         boolean temPagar      = pagar != null && !pagar.isEmpty();
 
+        // O fornecedor vem primeiro: ele apaga e recria o cadastro, e tanto o produto quanto o
+        // ExcelFornecedorNomeStep (que completa com os nomes soltos da planilha de produtos)
+        // dependem do que ficou ali.
+        if (temFornecedor) {
+            steps.add(new ExcelFornecedorStep());
+        }
         if (temProduto) {
             // Lookups (criam cadastros a partir dos valores distintos das linhas)
             steps.add(new ExcelNcmStep());
             steps.add(new ExcelCestStep());
             steps.add(new ExcelCategoriaStep());
+            steps.add(new ExcelSubcategoriaStep());
             steps.add(new ExcelUnidadeStep());
             steps.add(new ExcelFabricanteStep());
             steps.add(new ExcelCstCfopStep());
+            steps.add(new ExcelFornecedorNomeStep());
             steps.add(new ExcelProdutoStep());
         }
         if (temCliente) {
             steps.add(new ExcelClienteStep());
-        }
-        if (temFornecedor) {
-            steps.add(new ExcelFornecedorStep());
         }
         if (temReceber) {
             steps.add(new ExcelReceberStep());   // DEPOIS do cliente (liga por numero_cartao/nome)
