@@ -279,6 +279,45 @@ export default function AssistenteMigracao() {
   // LC Sistemas nao tem "migracao simples": trazer um banco LC para outro LC e'
   // sempre uma das duas operacoes abaixo. Unificar e' o padrao por ser a mais usada.
   const [modoLc, setModoLc] = useState<"unificar" | "unificarMigracao" | "extrair">("unificar");
+
+  // --- Buscar Solicitação (integração Portal LC — sem IA, só HTTP) ---
+  type SolicitacaoPortal = {
+    id: number;
+    nomeCliente: string;
+    cnpjCliente: string;
+    cidadeCliente: string;
+    estadoCliente: string;
+    regimeEmpresa: string;
+    nomeSistemaAntigo: string;
+    tipoBaseAntiga: string;
+    tabelasMigrar: string;
+    status: string;
+    isAnexo: boolean;
+    linkRecebimentoBase: string;
+  };
+  const [solModalAberto, setSolModalAberto] = useState(false);
+  const [solId, setSolId] = useState("");
+  const [solCarregando, setSolCarregando] = useState(false);
+  const [solErro, setSolErro] = useState("");
+  const [solDados, setSolDados] = useState<SolicitacaoPortal | null>(null);
+
+  async function verificarSolicitacao() {
+    const alvo = solId.trim();
+    if (!alvo) return;
+    setSolCarregando(true);
+    setSolErro("");
+    setSolDados(null);
+    try {
+      const resp = await fetch(`/api/solicitacao/${encodeURIComponent(alvo)}`);
+      const json = await resp.json();
+      if (!resp.ok) throw new Error(json.error || `Erro ${resp.status}`);
+      setSolDados(json as SolicitacaoPortal);
+    } catch (e: unknown) {
+      setSolErro(e instanceof Error ? e.message : "Falha ao buscar a solicitação");
+    } finally {
+      setSolCarregando(false);
+    }
+  }
   /* "Unificar migração" usa o MESMO fluxo do unificador: o que muda é a entrada — em vez de
      bancos LC inteiros, são as saídas de migração (TabelasParaImportacao.sql), que não trazem
      empresa nem localestoque (essas duas nascem com o LC, na instalação). */
@@ -912,6 +951,10 @@ export default function AssistenteMigracao() {
                 <div className="card-head">
                   <div className="num">1</div>
                   <div><h2>Sistema de origem</h2><p>De qual sistema os dados serão migrados?</p></div>
+                  <button type="button" className="btn btn-ghost" style={{ marginLeft: "auto" }}
+                    onClick={() => setSolModalAberto(true)} title="Puxar dados de uma solicitação do Portal LC">
+                    🔎 Buscar Solicitação
+                  </button>
                 </div>
 
                 {/* Busca — com o catálogo completo (centenas de sistemas) é o caminho mais curto */}
@@ -1786,6 +1829,88 @@ export default function AssistenteMigracao() {
           </div>
         </div>
       </div>
+
+      {/* Modal — Buscar Solicitação (Portal LC) */}
+      {solModalAberto && (
+        <div
+          onClick={() => setSolModalAberto(false)}
+          style={{ position: "fixed", inset: 0, background: "rgba(20,24,34,.45)", display: "grid", placeItems: "center", zIndex: 100, padding: 16 }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "min(640px, 100%)", maxHeight: "90vh", overflow: "auto", background: "var(--surface)", borderRadius: "var(--radius)", padding: 22, boxShadow: "0 20px 60px rgba(20,24,34,.25)" }}
+          >
+            <div className="card-head">
+              <div className="num">🔎</div>
+              <div><h2>Buscar solicitação</h2><p>Informe o ID da solicitação do Portal LC.</p></div>
+              <button type="button" className="blimpar" style={{ marginLeft: "auto" }} title="Fechar" onClick={() => setSolModalAberto(false)}>✕</button>
+            </div>
+
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                className="control"
+                inputMode="numeric"
+                value={solId}
+                placeholder="ID da solicitação (ex: 5228)"
+                onChange={(e) => setSolId(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && verificarSolicitacao()}
+              />
+              <button type="button" className="btn btn-primary" style={{ flex: "none" }} onClick={verificarSolicitacao} disabled={solCarregando || !solId.trim()}>
+                {solCarregando ? <><span className="spin" /> Verificando…</> : "Verificar"}
+              </button>
+            </div>
+
+            {solErro && (
+              <p style={{ marginTop: 12, background: "#fdecec", color: "#b4232a", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}>{solErro}</p>
+            )}
+
+            {solDados && (
+              <div style={{ marginTop: 16 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px 18px" }}>
+                  {([
+                    ["Cliente", solDados.nomeCliente],
+                    ["CNPJ", solDados.cnpjCliente],
+                    ["Cidade", solDados.cidadeCliente],
+                    ["UF", solDados.estadoCliente],
+                    ["Regime", solDados.regimeEmpresa],
+                    ["Sistema de origem", solDados.nomeSistemaAntigo],
+                    ["Banco de origem", solDados.tipoBaseAntiga],
+                    ["Status", solDados.status],
+                  ] as [string, string][]).map(([k, v]) => (
+                    <div key={k}>
+                      <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--muted)" }}>{k}</div>
+                      <div style={{ fontSize: 13.5, color: "var(--text)" }}>{v || "—"}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ marginTop: 12 }}>
+                  <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--muted)" }}>Tabelas a migrar</div>
+                  <div style={{ fontSize: 13, color: "var(--text)" }}>{solDados.tabelasMigrar || "—"}</div>
+                </div>
+
+                <div style={{ marginTop: 18, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                  {solDados.isAnexo ? (
+                    <a className="btn btn-ghost" href={`/api/solicitacao/${solDados.id}/base`}>⬇ Baixar base anexada</a>
+                  ) : (
+                    <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                      Base por LINK —{" "}
+                      {solDados.linkRecebimentoBase ? (
+                        <a href={solDados.linkRecebimentoBase} target="_blank" rel="noopener noreferrer" style={{ color: "var(--lc-purple)" }}>abrir link</a>
+                      ) : (
+                        "sem link"
+                      )}{" "}
+                      (download automático só p/ anexos)
+                    </span>
+                  )}
+                  <div style={{ marginLeft: "auto" }} />
+                  <button type="button" className="btn btn-primary" onClick={() => setSolModalAberto(false)}>Continuar nas etapas →</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
