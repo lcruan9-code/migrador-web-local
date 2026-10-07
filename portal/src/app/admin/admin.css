@@ -92,6 +92,9 @@
 /* ─── Filtros ─── */
 .lcw .card.filtros { padding: 16px 20px; margin-bottom: 16px; }
 .lcw .chips { display: flex; gap: 7px; margin-bottom: 12px; flex-wrap: wrap; }
+/* Versão compacta, dentro do cabeçalho de um bloco (ex.: séries de "Migrações por dia"). */
+.lcw .chips.chips-sm { margin-bottom: 0; gap: 5px; }
+.lcw .chips.chips-sm .chip { height: 26px; padding: 0 11px; font-size: 12px; }
 .lcw .chip {
   height: 30px; padding: 0 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
   background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
@@ -284,6 +287,9 @@
 
 /* ─── Bloco de entregues (aba Relatórios) ─── */
 .lcw .entregues-vazio { padding: 14px; font-size: 13px; color: var(--muted); }
+/* A lista de entregas cresce com o tempo (um mês e um sistema por linha). Sem teto ela
+   esticava a linha do grid e o gráfico "Migrações por dia", ao lado, ficava gigante. */
+.lcw .entregues-rolagem { max-height: 320px; overflow-y: auto; padding-right: 6px; }
 .lcw .entregues-barra { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12.5px; }
 .lcw .entregues-barra .rotulo { min-width: 92px; color: var(--muted); }
 .lcw .entregues-barra .trilho { flex: 1; height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }

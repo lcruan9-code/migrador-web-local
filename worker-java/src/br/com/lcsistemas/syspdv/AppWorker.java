@@ -2246,6 +2246,17 @@ public class AppWorker {
                 ArrayNode arr = r.putArray("entregues");
                 for (String a : br.com.lcsistemas.syspdv.relatorio.Entregas.arquivosEntregues()) arr.add(a);
 
+                // Cada entrega com sistema e data da migracao: o painel aplica os mesmos filtros
+                // de periodo e sistema dos outros relatorios em cima disto, sem outra rota.
+                ArrayNode itensEnt = r.putArray("itens");
+                for (br.com.lcsistemas.syspdv.relatorio.Entregas.Entrega e
+                         : br.com.lcsistemas.syspdv.relatorio.Entregas.listar()) {
+                    ObjectNode it = itensEnt.addObject();
+                    it.put("arquivo", e.arquivo);
+                    it.put("sistema", e.sistema == null ? "" : e.sistema);
+                    it.put("quando", e.quando);
+                }
+
                 ObjectNode mes = r.putObject("porMes");
                 for (java.util.Map.Entry<String, Integer> e
                          : br.com.lcsistemas.syspdv.relatorio.Entregas.porMes().entrySet()) {

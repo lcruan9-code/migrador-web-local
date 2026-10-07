@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Barras, Colunas, Horas } from "./Graficos";
 import {
   ListaMigracoes, Migracao, NOME_GRUPO, Resumo,
@@ -21,7 +21,63 @@ type Entregas = {
   total: number;
   porMes: Record<string, number>;
   porSistema: Record<string, number>;
+  /** Cada entrega com sistema e data da MIGRACAO (epoch ms) — base dos filtros da tela. */
+  itens?: { arquivo: string; sistema: string; quando: number }[];
 };
+
+/** Quais series o grafico "Migracoes por dia" mostra. */
+type SeriePorDia = "todas" | "concluidas" | "erro";
+
+const SERIES_POR_DIA: [SeriePorDia, string][] = [
+  ["todas", "Todas"], ["concluidas", "Concluídas"], ["erro", "Com erro"],
+];
+
+const DIA_MS = 86_400_000;
+
+/** Intervalo [de, ate) em epoch ms que os filtros da tela descrevem; null = sem limite. */
+function intervalo(f: Filtros): [number | null, number | null] {
+  if (f.de || f.ate) {
+    const de = f.de ? new Date(`${f.de}T00:00:00`).getTime() : null;
+    const ate = f.ate ? new Date(`${f.ate}T00:00:00`).getTime() + DIA_MS : null;   // inclui o dia todo
+    return [de, ate];
+  }
+  if (f.dias) return [Date.now() - Number(f.dias) * DIA_MS, null];
+  return [null, null];
+}
+
+/** Contagem por chave, na ordem que o comparador mandar. */
+function contar<T>(itens: T[], chave: (i: T) => string,
+                   ordem: (a: [string, number], b: [string, number]) => number): Record<string, number> {
+  const m = new Map<string, number>();
+  for (const i of itens) { const k = chave(i); m.set(k, (m.get(k) ?? 0) + 1); }
+  return Object.fromEntries([...m.entries()].sort(ordem));
+}
+
+const mesDe = (quando: number) => {
+  const d = new Date(quando);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+/**
+ * As entregas dentro dos MESMOS filtros dos outros relatorios (periodo, sistema e situacao).
+ * A situacao vem do log quando ele ainda existe; entrega cujo log ja' foi apagado pela retencao
+ * conta como concluida — so' se marca como entregue o que deu certo.
+ */
+function filtrarEntregas(entregas: Entregas, f: Filtros, lista: ListaMigracoes | null): Entregas {
+  if (!entregas.itens) return entregas;   // worker antigo: so' as agregacoes, sem como filtrar
+  const [de, ate] = intervalo(f);
+  const statusPorLog = new Map((lista?.itens ?? []).map((m) => [m.arquivoLog, m.status]));
+  const itens = entregas.itens.filter((e) =>
+    (de == null || e.quando >= de) && (ate == null || e.quando < ate)
+    && (!f.sistema || e.sistema === f.sistema)
+    && (!f.status || (statusPorLog.get(e.arquivo) ?? "CONCLUIDO") === f.status));
+  return {
+    total: itens.length,
+    itens,
+    porMes: contar(itens, (e) => mesDe(e.quando), (a, b) => a[0].localeCompare(b[0])),
+    porSistema: contar(itens, (e) => e.sistema || "?", (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+  };
+}
 
 const FILTRO_INICIAL: Filtros = { dias: "30", sistema: "", status: "", de: "", ate: "" };
 
@@ -62,6 +118,11 @@ export default function Relatorios({ senha }: { senha: string }) {
   const [erro, setErro] = useState("");
   const [baixando, setBaixando] = useState("");
   const [detalhe, setDetalhe] = useState<Migracao | null>(null);
+  const [seriePorDia, setSeriePorDia] = useState<SeriePorDia>("todas");
+
+  const entreguesFiltradas = useMemo(
+    () => (entregas ? filtrarEntregas(entregas, f, lista) : null),
+    [entregas, f, lista]);
 
   const carregar = useCallback(async (filtros: Filtros) => {
     setCarregando(true);
@@ -72,9 +133,8 @@ export default function Relatorios({ senha }: { senha: string }) {
       const [r1, r2, r3] = await Promise.all([
         fetch(`/api/relatorio/resumo?${q}`, { headers: cab }),
         fetch(`/api/relatorio/migracoes?${montarQuery(filtros, { limite: "300" })}`, { headers: cab }),
-        // Entregues NAO passam pelo filtro de periodo: o registro sobrevive ao log
-        // apagado, e filtrar por data de migracao aqui esconderia justamente as
-        // entregas antigas, que sao as que o operador mais precisa conferir.
+        // Vem tudo; os filtros da tela sao aplicados aqui (filtrarEntregas), sobre o
+        // sistema e a data de migracao que o registro guarda mesmo depois do log apagado.
         fetch("/api/admin/entregas", { headers: cab }),
       ]);
       if (!r1.ok) { setErro(r1.status === 401 ? "Sessão expirada — entre novamente." : "Não foi possível carregar os indicadores."); return; }
@@ -191,14 +251,19 @@ export default function Relatorios({ senha }: { senha: string }) {
         <div className="card bloco">
           <div className="bloco-head">
             <h3>Migrações por dia</h3>
-            <span className="legenda"><i style={{ background: COR_OK }} />concluídas <i style={{ background: COR_ERRO }} />com erro</span>
+            <div className="chips chips-sm">
+              {SERIES_POR_DIA.map(([id, rotulo]) => (
+                <button key={id} className={`chip ${seriePorDia === id ? "on" : ""}`}
+                  onClick={() => setSeriePorDia(id)}>{rotulo}</button>
+              ))}
+            </div>
           </div>
           <Colunas
             dados={(resumo?.porDia ?? []).slice(-30).map((d) => ({
               rotulo: fmtDiaIso(d.dia),
               fatias: [
-                { valor: d.concluidas, cor: COR_OK, titulo: "concluídas" },
-                { valor: d.comErro, cor: COR_ERRO, titulo: "com erro" },
+                ...(seriePorDia !== "erro" ? [{ valor: d.concluidas, cor: COR_OK, titulo: "concluídas" }] : []),
+                ...(seriePorDia !== "concluidas" ? [{ valor: d.comErro, cor: COR_ERRO, titulo: "com erro" }] : []),
               ],
             }))}
           />
@@ -207,25 +272,27 @@ export default function Relatorios({ senha }: { senha: string }) {
         {/* ─── Entregues de fato ───
             Separa entrega real de teste. A fonte e' a marcacao do operador no
             Historico, guardada fora dos .log — a retencao apaga os logs, e uma
-            marca dentro deles levaria o controle junto. Por isso este bloco NAO
-            respeita o filtro de periodo: entrega antiga continua contando mesmo
-            depois que o log dela sumiu. */}
+            marca dentro deles levaria o controle junto. O registro guarda sistema
+            e data da migracao, entao os filtros da tela valem aqui tambem mesmo
+            depois que o log sumiu — para ver todas, use o periodo "Tudo". */}
         <div className="card bloco">
           <div className="bloco-head">
             <h3>Migrações entregues</h3>
-            <span className="legenda">{entregas?.total ?? 0} no total · marcadas no Histórico</span>
+            <span className="legenda">{entreguesFiltradas?.total ?? 0} no filtro · {entregas?.total ?? 0} no total</span>
           </div>
           {!entregas || entregas.total === 0 ? (
             <div className="entregues-vazio">
               Nenhuma migração marcada como entregue ainda. Marque na aba <b>Histórico</b> —
               serve para separar o que foi entregue ao cliente do que foi teste.
             </div>
+          ) : !entreguesFiltradas || entreguesFiltradas.total === 0 ? (
+            <div className="entregues-vazio">Nenhuma entrega dentro dos filtros selecionados.</div>
           ) : (
-            <>
+            <div className="entregues-rolagem">
               <div style={{ marginBottom: 14 }}>
                 <div className="bloco-head" style={{ marginBottom: 6 }}><h3>Por mês</h3></div>
-                {Object.entries(entregas.porMes).map(([mes, n]) => {
-                  const maior = Math.max(...Object.values(entregas.porMes), 1);
+                {Object.entries(entreguesFiltradas.porMes).map(([mes, n]) => {
+                  const maior = Math.max(...Object.values(entreguesFiltradas.porMes), 1);
                   return (
                     <div key={mes} className="entregues-barra">
                       <span className="rotulo">{mes}</span>
@@ -237,8 +304,8 @@ export default function Relatorios({ senha }: { senha: string }) {
               </div>
               <div>
                 <div className="bloco-head" style={{ marginBottom: 6 }}><h3>Por sistema</h3></div>
-                {Object.entries(entregas.porSistema).map(([sis, n]) => {
-                  const maior = Math.max(...Object.values(entregas.porSistema), 1);
+                {Object.entries(entreguesFiltradas.porSistema).map(([sis, n]) => {
+                  const maior = Math.max(...Object.values(entreguesFiltradas.porSistema), 1);
                   return (
                     <div key={sis} className="entregues-barra">
                       <span className="rotulo">{sis}</span>
@@ -248,7 +315,7 @@ export default function Relatorios({ senha }: { senha: string }) {
                   );
                 })}
               </div>
-            </>
+            </div>
           )}
         </div>
 
