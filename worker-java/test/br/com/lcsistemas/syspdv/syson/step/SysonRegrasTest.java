@@ -132,4 +132,33 @@ class SysonRegrasTest {
         assertArrayEquals(new int[]{15, 289}, SysonProdutoStep.resolverSimples("777", cstB()));
         assertArrayEquals(new int[]{1, 289}, SysonProdutoStep.resolverNormal("777", cstA()));
     }
+
+    /* ── Vazio não é nulo (out/2026) ────────────────────────────────────────── */
+
+    @Test
+    void o_filtro_do_fiado_nao_usa_is_null_nas_colunas_que_vem_vazias() {
+        // O script do setor escreve "TipoCartao IS NULL" e "vencimento IS NULL". O SYSON grava
+        // essas duas ora como NULL, ora como string vazia, conforme a versão que gravou a venda.
+        // Num segundo cliente o TipoCartao veio '' em 1.373 das 1.385 linhas do aprazo: o IS NULL
+        // puro derrubava 326 dos 331 títulos em aberto (R$ 11.403,84) sem erro nenhum, e a
+        // migração voltava "concluída" com 5 títulos.
+        String sql = SysonReceberStep.SQL_FIADO_EM_ABERTO;
+        assertFalse(sql.contains("a.TipoCartao IS NULL"),
+            "TipoCartao vem vazio em cliente real: IS NULL puro perde o fiado todo");
+        assertFalse(sql.contains("v.vencimento IS NULL"),
+            "vencimento tem a mesma armadilha");
+        assertTrue(sql.contains("TRIM(IFNULL(a.TipoCartao,'')) = ''"));
+        assertTrue(sql.contains("TRIM(IFNULL(v.vencimento,'')) = ''"));
+    }
+
+    @Test
+    void o_filtro_continua_pegando_so_fiado_em_aberto() {
+        // O resto da regra não mudou: cartão e PIX ficam de fora por TipoPagamento, e venda
+        // quitada fica de fora por status e por restante.
+        String sql = SysonReceberStep.SQL_FIADO_EM_ABERTO;
+        assertTrue(sql.contains("v.FormaPagamento = 'A PRAZO'"));
+        assertTrue(sql.contains("v.status IN ('ABERTA','VENCIDA')"));
+        assertTrue(sql.contains("a.restante > 0"));
+        assertTrue(sql.contains("a.TipoPagamento = 'APRAZO'"));
+    }
 }

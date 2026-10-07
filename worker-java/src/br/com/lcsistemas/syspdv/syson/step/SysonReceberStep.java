@@ -17,9 +17,19 @@ import java.util.Map;
  *
  * <p>Não existe tabela de títulos: o fiado do SYSON é a <b>venda a prazo que ainda tem saldo</b>.
  * O filtro é o do script — {@code FormaPagamento = 'A PRAZO'}, {@code status} ABERTA ou VENCIDA,
- * {@code vencimento IS NULL}, e do lado do {@code aprazo} {@code restante > 0},
- * {@code TipoCartao IS NULL} (cartão não é fiado) e {@code TipoPagamento = 'APRAZO'}. Na base de
- * referência isso dá <b>646 títulos, R$ 83.972,51, de 327 clientes</b>.
+ * venda sem vencimento preenchido, e do lado do {@code aprazo} {@code restante > 0}, sem cartão
+ * (cartão não é fiado) e {@code TipoPagamento = 'APRAZO'}. Na primeira base de referência isso
+ * deu <b>646 títulos, R$ 83.972,51, de 327 clientes</b>.
+ *
+ * <p><b>Vazio não é nulo.</b> O script escreve {@code TipoCartao IS NULL} e {@code vencimento
+ * IS NULL}, mas o SYSON grava essas colunas ora como {@code NULL}, ora como <b>string vazia</b>,
+ * conforme a versão que gravou a venda. Num segundo cliente (out/2026) o {@code TipoCartao} veio
+ * {@code ''} em 1.373 das 1.385 linhas do {@code aprazo}: o {@code IS NULL} puro derrubava
+ * <b>326 dos 331</b> títulos em aberto — R$ 11.403,84 sumiam sem erro nenhum, e a migração
+ * voltava "concluída" com 5 títulos. Por isso as duas comparações passam por
+ * {@code TRIM(IFNULL(x,'')) = ''}. Cartão de verdade não é afetado: os valores reais
+ * ({@code CREDITO}, {@code DEBITO}, {@code OUTROS}) só aparecem com {@code TipoPagamento}
+ * {@code CARTÃO} ou {@code PIX}, nunca {@code APRAZO}.
  *
  * <p>O {@code ForaDeUso} é conferido em Java, não no SQL: o valor gravado é {@code 'NÃO'} e o
  * dump chega ora em latin1 ora em utf8 — comparar o acento dentro do banco já deixou registro
@@ -36,6 +46,20 @@ import java.util.Map;
  * <p>{@code documento = '00'}: o campo guarda o id da venda no LC, e venda não é migrada.
  */
 public class SysonReceberStep extends StepBase {
+
+    /** Venda ainda sem vencimento fechado — vazio e nulo querem dizer a mesma coisa aqui. */
+    private static final String VAZIO_OU_NULO_VENCIMENTO = "TRIM(IFNULL(v.vencimento,'')) = ''";
+    /** Sem cartão: cartão não é fiado. Idem — a coluna vem vazia num cliente e nula noutro. */
+    private static final String VAZIO_OU_NULO_CARTAO     = "TRIM(IFNULL(a.TipoCartao,'')) = ''";
+
+    /** O fiado em aberto da origem. Fora do método para o teste poder conferir o filtro. */
+    static final String SQL_FIADO_EM_ABERTO =
+          "SELECT v.id, v.idcliente, v.data_venda, v.FormaPagamento, v.status, "
+        + "a.restante, a.PrazoDias, a.Nparcela, a.dataVenda, a.ForaDeUso "
+        + "FROM venda v INNER JOIN aprazo a ON a.id_venda = v.id "
+        + "WHERE v.FormaPagamento = 'A PRAZO' AND v.status IN ('ABERTA','VENCIDA') "
+        + "AND " + VAZIO_OU_NULO_VENCIMENTO + " AND a.restante > 0 "
+        + "AND " + VAZIO_OU_NULO_CARTAO + " AND a.TipoPagamento = 'APRAZO'";
 
     /** SCRIPT: plano de contas 28 (não a constante 29 do LC). */
     private static final int ID_PLANOCONTAS_SYSON = 28;
@@ -64,13 +88,7 @@ public class SysonReceberStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = origem.createStatement();
-            rs = st.executeQuery(
-                "SELECT v.id, v.idcliente, v.data_venda, v.FormaPagamento, v.status, "
-                + "a.restante, a.PrazoDias, a.Nparcela, a.dataVenda, a.ForaDeUso "
-                + "FROM venda v INNER JOIN aprazo a ON a.id_venda = v.id "
-                + "WHERE v.FormaPagamento = 'A PRAZO' AND v.status IN ('ABERTA','VENCIDA') "
-                + "AND v.vencimento IS NULL AND a.restante > 0 AND a.TipoCartao IS NULL "
-                + "AND a.TipoPagamento = 'APRAZO'");
+            rs = st.executeQuery(SQL_FIADO_EM_ABERTO);
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.receber(id_empresa, id_cliente, id_usuario, id_cobrador, "
