@@ -318,6 +318,51 @@ export default function AssistenteMigracao() {
       setSolCarregando(false);
     }
   }
+
+  const [solUsando, setSolUsando] = useState(false);
+
+  // Sugere o sistema do catálogo a partir do nome livre da solicitação ("SYSON PDV" → syson).
+  function acharSistemaSugerido(nome: string): SistemaUI | null {
+    const termos = [nome, ...nome.split(/[\s/\-]+/)].map((t) => t.trim()).filter((t) => t.length >= 2);
+    for (const termo of termos) {
+      const achados = buscarSistemas(termo, 1);
+      if (achados.length > 0) return achados[0];
+    }
+    return null;
+  }
+
+  // Aproveita a solicitação verificada: seleciona o sistema, preenche a empresa e carrega a base anexa.
+  async function usarNaMigracao() {
+    if (!solDados) return;
+    setSolUsando(true);
+    setSolErro("");
+    try {
+      const sugestao = acharSistemaSugerido(solDados.nomeSistemaAntigo);
+      if (sugestao) selecionarSistema(sugestao.value);
+
+      setRegime(solDados.regimeEmpresa.toUpperCase().includes("SIMPLES") ? "SIMPLES" : "NORMAL");
+      if (solDados.estadoCliente) setUf(solDados.estadoCliente);
+      if (solDados.cidadeCliente) setCidade(solDados.cidadeCliente);
+
+      // Base anexa → carrega no campo de arquivo da etapa 3 (só para sistema de banco).
+      if (solDados.isAnexo && sugestao && !SISTEMAS_PLANILHA.has(sugestao.value)) {
+        const resp = await fetch(`/api/solicitacao/${solDados.id}/base`);
+        if (!resp.ok) throw new Error(`Falha ao baixar a base (HTTP ${resp.status})`);
+        const blob = await resp.blob();
+        const cd = resp.headers.get("content-disposition") || "";
+        const m = /filename\*?=(?:UTF-8''|")?([^";]+)"?/i.exec(cd);
+        const nome = m ? decodeURIComponent(m[1].trim()) : `base-${solDados.id}`;
+        setArquivo(new File([blob], nome, { type: blob.type || "application/octet-stream" }));
+      }
+
+      setSolModalAberto(false);
+      setEtapa(0); // volta à etapa 1 para o operador CONFIRMAR o sistema e seguir a rota
+    } catch (e: unknown) {
+      setSolErro(e instanceof Error ? e.message : "Falha ao preparar a migração");
+    } finally {
+      setSolUsando(false);
+    }
+  }
   /* "Unificar migração" usa o MESMO fluxo do unificador: o que muda é a entrada — em vez de
      bancos LC inteiros, são as saídas de migração (TabelasParaImportacao.sql), que não trazem
      empresa nem localestoque (essas duas nascem com o LC, na instalação). */
@@ -1889,7 +1934,21 @@ export default function AssistenteMigracao() {
                   <div style={{ fontSize: 13, color: "var(--text)" }}>{solDados.tabelasMigrar || "—"}</div>
                 </div>
 
-                <div style={{ marginTop: 18, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                {(() => {
+                  const sug = acharSistemaSugerido(solDados.nomeSistemaAntigo);
+                  return (
+                    <div style={{ marginTop: 14, padding: "10px 12px", background: "var(--lc-purple-100)", borderRadius: 8, fontSize: 12.5, color: "var(--text)" }}>
+                      {sug ? (
+                        <>Sistema sugerido: <b>{sug.label}</b> <span className={`tarja tarja-${sug.status}`}>{TARJA[sug.status]}</span>{" "}
+                          — confirme na etapa 1 ao continuar.</>
+                      ) : (
+                        <>Nenhum sistema do catálogo casou com <b>{solDados.nomeSistemaAntigo}</b> — escolha manualmente na etapa 1.</>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div style={{ marginTop: 14, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                   {solDados.isAnexo ? (
                     <a className="btn btn-ghost" href={`/api/solicitacao/${solDados.id}/base`}>⬇ Baixar base anexada</a>
                   ) : (
@@ -1900,11 +1959,13 @@ export default function AssistenteMigracao() {
                       ) : (
                         "sem link"
                       )}{" "}
-                      (download automático só p/ anexos)
+                      (carga automática da base só p/ anexos)
                     </span>
                   )}
                   <div style={{ marginLeft: "auto" }} />
-                  <button type="button" className="btn btn-primary" onClick={() => setSolModalAberto(false)}>Continuar nas etapas →</button>
+                  <button type="button" className="btn btn-primary" onClick={usarNaMigracao} disabled={solUsando}>
+                    {solUsando ? <><span className="spin" /> Preparando…</> : "Usar na migração →"}
+                  </button>
                 </div>
               </div>
             )}
