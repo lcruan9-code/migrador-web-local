@@ -60,6 +60,10 @@ public final class RegistroSistemas {
         // venda) e o do PDV (so' a tabela pdvproduto). Qual chegou e' descoberto em execucao
         // (SgEsquema). Isolado em br...syspdv.sigecomplus.
         MAP.put("sigecomplus", new Origem("postgres", "public", "postgres"));
+        // GESTAO LOJA / GC SISTEMAS: backup .backup do pg_dump custom (PostgreSQL 9.6 no banco
+        // de referencia), schema public, 217 tabelas. Toda coluna tem sufixo da tabela
+        // (_cli, _prod, _car). Isolado em br.com.lcsistemas.syspdv.gestaoloja.
+        MAP.put("gestaoloja", new Origem("postgres", "public", "postgres"));
         // (novos sistemas Postgres entram aqui)
 
         // ── Sistemas MySQL ─────────────────────────────────────────────────────

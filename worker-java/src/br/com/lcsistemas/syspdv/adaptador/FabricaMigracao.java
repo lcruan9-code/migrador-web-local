@@ -228,6 +228,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("gestaoloja".equalsIgnoreCase(sistema)) {
+            // GESTAO LOJA / GC SISTEMAS — origem PostgreSQL (.backup). PRODUTO (estoque do
+            // local 1, tributacao pela regrafiscal) / CLIENTE / FORNECEDOR + RECEBER + lookups
+            // (UNIDADE/CATEGORIA/SUBCATEGORIA/FABRICANTE/NCM/CEST). Contas a pagar fica para
+            // depois: a ctaspag existe, falta o relatorio do cliente para conferir.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.gestaoloja.MigracaoGestaoLoja(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("herasistemas".equalsIgnoreCase(sistema)) {
             // HERA SISTEMAS / GESTAO FACIL — origem dump MySQL (schema "hera"). PRODUTO (com
             // tributacao pela tabela aliquotas) / CLIENTE / FORNECEDOR + RECEBER + PAGAR +

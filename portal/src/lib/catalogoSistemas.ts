@@ -94,6 +94,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "yzidro",   grupo: "postgres",  label: "Yzidro",                 arquivo: ".backup",        sigla: "YZ" },
   { value: "linkpro",  grupo: "postgres",  label: "Link Pro",               arquivo: ".backup",        sigla: "LP" },
   { value: "sigecomplus", grupo: "postgres", label: "Sigecom Plus",          arquivo: ".backup",        sigla: "SG" },
+  { value: "gestaoloja", grupo: "postgres", label: "Gestão Loja / GC Sistemas", arquivo: ".backup",      sigla: "GC" },
   // ── SQL Server ──
   { value: "vrsystem", grupo: "sqlserver", label: "E-Trade / VR System",    arquivo: ".MDF+.LDF ou .BAK", sigla: "VR" },
   { value: "sicnet",   grupo: "sqlserver", label: "Sicnet",                 arquivo: ".BAK",           sigla: "SC" },
@@ -244,7 +245,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 }
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
-export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus"]);
+export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja"]);
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas"]);
@@ -338,6 +339,9 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // GESTOR PDV: o app nao tem cadastro de fornecedor nem contas a pagar. O receber existe —
   // e' a venda fiado que o cliente ainda nao quitou.
   gestorpdv: ["fornecedores", "pagar"],
+  // GESTAO LOJA / GC: a ctaspag existe e tem titulos em aberto, mas ainda nao foi conferida
+  // contra relatorio do cliente — migrar dinheiro sem gabarito nao.
+  gestaoloja: ["pagar"],
   // QUICKSYS: o script do setor nao cobre o financeiro — so' cadastro e estoque.
   quicksys: ["receber", "pagar"],
   // SYSON PDV: a contapagar existe no schema mas chegou vazia no banco de referencia, e o
