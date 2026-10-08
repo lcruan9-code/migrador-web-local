@@ -345,18 +345,27 @@ export default function AssistenteMigracao() {
       if (solDados.cidadeCliente) setCidade(solDados.cidadeCliente);
 
       // Base anexa → carrega no campo de arquivo da etapa 3 (só para sistema de banco).
+      // Isolado: se a base falhar (ex.: arquivo grande acima do teto de 4,5 MB da Vercel),
+      // NÃO trava o avanço — só avisa para anexar manualmente na etapa de Arquivo.
       if (solDados.isAnexo && sugestao && !SISTEMAS_PLANILHA.has(sugestao.value)) {
-        const resp = await fetch(`/api/solicitacao/${solDados.id}/base`);
-        if (!resp.ok) throw new Error(`Falha ao baixar a base (HTTP ${resp.status})`);
-        const blob = await resp.blob();
-        const cd = resp.headers.get("content-disposition") || "";
-        const m = /filename\*?=(?:UTF-8''|")?([^";]+)"?/i.exec(cd);
-        const nome = m ? decodeURIComponent(m[1].trim()) : `base-${solDados.id}`;
-        setArquivo(new File([blob], nome, { type: blob.type || "application/octet-stream" }));
+        try {
+          const resp = await fetch(`/api/solicitacao/${solDados.id}/base`);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          const cd = resp.headers.get("content-disposition") || "";
+          const m = /filename\*?=(?:UTF-8''|")?([^";]+)"?/i.exec(cd);
+          const nome = m ? decodeURIComponent(m[1].trim()) : `base-${solDados.id}`;
+          setArquivo(new File([blob], nome, { type: blob.type || "application/octet-stream" }));
+        } catch {
+          setErro("Dados da solicitação preenchidos, mas a base não baixou automaticamente — anexe o arquivo na etapa Arquivo.");
+        }
       }
 
+      // Segue a rota: fecha o modal e avança para a etapa Empresa (já preenchida).
+      // A etapa 1 (Sistema) fica selecionada e visitada — clique nela para conferir/trocar.
       setSolModalAberto(false);
-      setEtapa(0); // volta à etapa 1 para o operador CONFIRMAR o sistema e seguir a rota
+      setMaxEtapa((m) => Math.max(m, 1));
+      setEtapa(1);
     } catch (e: unknown) {
       setSolErro(e instanceof Error ? e.message : "Falha ao preparar a migração");
     } finally {
