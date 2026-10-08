@@ -228,6 +228,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("herasistemas".equalsIgnoreCase(sistema)) {
+            // HERA SISTEMAS / GESTAO FACIL — origem dump MySQL (schema "hera"). PRODUTO (com
+            // tributacao pela tabela aliquotas) / CLIENTE / FORNECEDOR + RECEBER + PAGAR +
+            // lookups (CEST/NCM/CATEGORIA/SUBCATEGORIA/UNIDADE). Isolado em
+            // br.com.lcsistemas.syspdv.hera.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.hera.MigracaoHera(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("planasistemasmorpheus".equalsIgnoreCase(sistema)
             || "plana".equalsIgnoreCase(sistema)) {
             // PLANA SISTEMAS (Morpheus) — origem Firebird. PRODUTO/CLIENTE/FORNECEDOR +

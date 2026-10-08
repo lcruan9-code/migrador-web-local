@@ -114,6 +114,10 @@ public final class RegistroSistemas {
         // CLIENTE (safcli)/FORNECEDOR (saffrn) + lookups (safgpr, safcve, unidade/marca/NCM/
         // CEST dentro do produto). Sem receber/pagar. Isolado em br...syspdv.quicksys.
         MAP.put("quicksys", new Origem("mysqldump", "", "quicksys"));
+        // HERA SISTEMAS / GESTAO FACIL: dump do MySQL-Front, SEM CREATE DATABASE e SEM USE —
+        // quem cria e nomeia o schema e' o GerenciadorMysqlDump. Tabela de produto e'
+        // "produotos" (o nome tem o "o" trocado de lugar na origem mesmo).
+        MAP.put("herasistemas", new Origem("mysqldump", "", "hera"));
 
         // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
         // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".
