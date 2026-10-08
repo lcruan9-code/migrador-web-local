@@ -598,7 +598,11 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     emissao: ["emissao", "lanc", "lancamento", "data emissao"],
     vencimento: ["vencimento", "data vencimento", "venc"],
     // O que entra no LC é o SALDO ("Pend R$"), não a base nem o já pago.
-    valor: ["pend r", "pendente", "valor em aberto", "saldo", "valor", "vlr", "total"],
+    // "valor parcela" vem como sinônimo EXATO e na frente: sem ele o campo `parcela`
+    // reivindicava a coluna VALOR_PARCELA por "contém", e o `valor` ficava com a coluna
+    // seguinte — VALOR_DESCONTO, que é zero. Os títulos entrariam no LC valendo nada.
+    valor: ["valor parcela", "valor do titulo", "pend r", "pendente", "valor em aberto",
+            "saldo", "valor", "vlr", "total"],
     obs: ["descricao", "obs", "observacao", "historico"],
   },
   pagar: {
@@ -610,7 +614,8 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     parcela: ["parcela"],
     emissao: ["emissao", "lanc", "lancamento", "data emissao"],
     vencimento: ["vencimento", "data vencimento", "venc"],
-    valor: ["pend r", "pendente", "valor em aberto", "saldo", "valor", "vlr", "total"],
+    valor: ["valor parcela", "valor do titulo", "pend r", "pendente", "valor em aberto",
+            "saldo", "valor", "vlr", "total"],
     obs: ["descricao", "obs", "observacao", "historico"],
   },
 };

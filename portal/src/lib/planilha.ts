@@ -42,13 +42,28 @@ export function acharCabecalho(aoa: unknown[][]): number {
   return 0;
 }
 
-/** Celula -> texto. Data vira ISO: `String(new Date())` viraria "Mon Dec 05 2026 ...". */
+/**
+ * Celula -> texto. Data vira ISO: `String(new Date())` viraria "Mon Dec 05 2026 ...".
+ *
+ * <p>**A data da planilha nao tem fuso, mas o `Date` tem.** O SheetJS ancora a celula de data
+ * ora na meia-noite UTC (planilhas .xls), ora na meia-noite local (.xlsx). Lendo sempre pelos
+ * getters locais, a primeira forma volta **um dia antes** em qualquer fuso a oeste de
+ * Greenwich: `2026-08-30T00:00:00Z` vira 29/08 no Brasil. Foi o que aconteceu com o
+ * Contas_a_Receber.xls de um cliente (out/2026) — os 52 titulos chegaram ao LC vencendo um dia
+ * antes do que a planilha mostra.
+ *
+ * <p>Quem diz qual das duas ancoras foi usada e' a propria hora: se em UTC a celula esta
+ * exatamente na meia-noite, o dia certo e' o dia UTC; senao, e' o local. Celula com hora de
+ * verdade (um lancamento as 14:31) cai no caminho local e nao muda — o dia e' o mesmo nos dois.
+ */
 export function valorCelula(c: unknown): string {
   if (c == null) return "";
   if (c instanceof Date) {
-    const y = c.getFullYear();
-    const m = String(c.getMonth() + 1).padStart(2, "0");
-    const d = String(c.getDate()).padStart(2, "0");
+    const ancoradaEmUtc = c.getUTCHours() === 0 && c.getUTCMinutes() === 0
+      && c.getUTCSeconds() === 0 && c.getUTCMilliseconds() === 0;
+    const y = ancoradaEmUtc ? c.getUTCFullYear() : c.getFullYear();
+    const m = String((ancoradaEmUtc ? c.getUTCMonth() : c.getMonth()) + 1).padStart(2, "0");
+    const d = String(ancoradaEmUtc ? c.getUTCDate() : c.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   }
   return String(c).trim();

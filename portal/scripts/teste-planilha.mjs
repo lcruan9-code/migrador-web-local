@@ -184,6 +184,61 @@ try {
 ok(erroJuncao.includes("código em comum") || erroJuncao.includes("casou com"),
    "juntar relatórios de cadastros diferentes falha na cara, em vez de misturar em silêncio");
 
+
+/* ── Data de planilha não tem fuso, mas o Date tem (out/2026) ──────────────
+   O SheetJS ancora a célula de data ora na meia-noite UTC (.xls), ora na meia-noite local
+   (.xlsx). Lendo sempre pelos getters locais, a primeira forma volta um dia antes a oeste de
+   Greenwich — foi o que levou 52 títulos de um cliente ao LC vencendo em 29/08 quando a
+   planilha dizia 30/08. */
+console.log("\n== datas: a planilha manda no dia, não o fuso ==");
+
+eq(valorCelula(new Date("2026-08-30T00:00:00.000Z")), "2026-08-30",
+   "data ancorada na meia-noite UTC (.xls) mantém o dia");
+eq(valorCelula(new Date("2026-07-31T00:00:00.000Z")), "2026-07-31",
+   "virada de mês: 31/07 não pode virar 30/07");
+eq(valorCelula(new Date("2026-01-01T00:00:00.000Z")), "2026-01-01",
+   "virada de ano: 01/01 não pode virar 31/12 do ano anterior");
+eq(valorCelula(new Date(2026, 11, 5)), "2026-12-05",
+   "data ancorada na meia-noite local (.xlsx) continua como era");
+eq(valorCelula(new Date("2026-08-07T14:31:39.000Z")), "2026-08-07",
+   "lançamento com hora de verdade: o dia é o mesmo nos dois caminhos");
+
+/* ── O valor do título é a parcela, não o desconto ─────────────────────────
+   Cabeçalho real do relatório de um cliente. O campo `parcela` casava VALOR_PARCELA por
+   "contém" e o `valor` ficava com a coluna seguinte, VALOR_DESCONTO, que é zero: os títulos
+   entrariam no LC valendo nada — e as linhas sem desconto preenchido sumiriam. */
+console.log("\n== valor x desconto x parcela ==");
+
+const hdrKm42 = ["COD_CONTA", "COD_CLIENTE", "CLI_NOME_FANT", "DATA_EMISSAO", "DATA_LANCAMENTO",
+  "DATA_VENCIMENTO", "DATA_PAGAMENTO", "DATA DE RECEBIMENTO", "VALOR_PARCELA", "VALOR_DESCONTO",
+  "VALOR_JUROS", "NUMERO_DOCUMENTO", "OBSERVACAO", "COD_FORMA_PAGAMENTO", "FORMA_PAGAMENTO"];
+
+const mapKm42 = autoMapearColunas(hdrKm42, "receber");
+eq(mapKm42.valor, "VALOR_PARCELA", "o saldo do título é a parcela");
+ok(mapKm42.valor !== "VALOR_DESCONTO", "o desconto (zero) não pode ser o valor do título");
+eq(mapKm42.documento, "NUMERO_DOCUMENTO", "o documento é o número do título");
+eq(mapKm42.cliente_codigo, "COD_CLIENTE", "e o cliente vem pelo código");
+eq(mapKm42.emissao, "DATA_EMISSAO", "emissão é a emissão, não o lançamento");
+eq(mapKm42.vencimento, "DATA_VENCIMENTO", "vencimento → vencimento");
+
+const hdrKm42Pagar = ["COD_CONTA", "COD_FORNECEDOR", "FOR_NOME_FANT", "DATA_EMISSAO",
+  "DATA_VENCIMENTO", "DATA_COMPETENCIA", "VALOR_PARCELA", "VALOR_DESCONTO", "NUMERO_DOCUMENTO"];
+const mapKm42Pagar = autoMapearColunas(hdrKm42Pagar, "pagar");
+eq(mapKm42Pagar.valor, "VALOR_PARCELA", "mesma regra do lado do pagar");
+eq(mapKm42Pagar.fornecedor_codigo, "COD_FORNECEDOR", "fornecedor pelo código");
+
+const linhasKm42 = linhasDaPlanilha({
+  fileName: "Contas_a_Receber.xls", headers: hdrKm42, mapping: mapKm42,
+  rows: [
+    ["21320", "100", "CG7", valorCelula(new Date("2026-07-31T00:00:00.000Z")),
+     valorCelula(new Date("2026-07-31T14:31:39.000Z")),
+     valorCelula(new Date("2026-08-30T00:00:00.000Z")), "", "", "403.11", "", "", "21371", "", "6", "VENDA A PRAZO"],
+  ],
+}, "receber");
+eq(linhasKm42.length, 1, "o título entra");
+eq(linhasKm42[0].valor, "403.11", "com o valor da parcela");
+eq(linhasKm42[0].vencimento, "2026-08-30", "e com o vencimento que está na planilha");
+
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);
 process.exit(falhas === 0 ? 0 : 1);
