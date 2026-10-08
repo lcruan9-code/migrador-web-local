@@ -228,6 +228,15 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("datacaixatopmaster".equalsIgnoreCase(sistema)) {
+            // DATACAIXA TOP MASTER — origem Firebird 2.5 (ODS 11.2). PRODUTO / CLIENTE /
+            // FORNECEDOR + RECEBER (saldo da conta corrente, tabela CREDITOS) + lookups
+            // (CATEGORIA/UNIDADE/NCM/CEST). Isolado em br.com.lcsistemas.syspdv.datacaixa.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.datacaixa.MigracaoDatacaixa(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("gestaoloja".equalsIgnoreCase(sistema)) {
             // GESTAO LOJA / GC SISTEMAS — origem PostgreSQL (.backup). PRODUTO (estoque do
             // local 1, tributacao pela regrafiscal) / CLIENTE / FORNECEDOR + RECEBER + lookups

@@ -119,6 +119,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
   { value: "gestorpdv", grupo: "sqlite",  label: "Gestor PDV",             arquivo: ".db",            sigla: "GP" },
   { value: "planasistemasmorpheus", grupo: "firebird", label: "Plana Sistemas - Morpheus", arquivo: ".GDB / .FDB / .FBK", sigla: "PS" },
+  { value: "datacaixatopmaster", grupo: "firebird", label: "Datacaixa TOP Master", arquivo: ".FDB / .FBK", sigla: "DT" },
   // ── NexusDB (a origem e' uma pasta com um arquivo por tabela) ──
   { value: "nex",      grupo: "nexusdb",   label: "NEX",                    arquivo: ".zip · .rar (pasta Dados)", sigla: "NX" },
   // ── Planilha (origem não é banco) ──
@@ -342,6 +343,9 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // GESTAO LOJA / GC: a ctaspag existe e tem titulos em aberto, mas ainda nao foi conferida
   // contra relatorio do cliente — migrar dinheiro sem gabarito nao.
   gestaoloja: ["pagar"],
+  // DATACAIXA: a CONTAS (receber/pagar do caixa) chegou com tudo baixado no banco de
+  // referencia, e o fiado vive na conta corrente. Pagar nao tem o que migrar.
+  datacaixatopmaster: ["pagar"],
   // QUICKSYS: o script do setor nao cobre o financeiro — so' cadastro e estoque.
   quicksys: ["receber", "pagar"],
   // SYSON PDV: a contapagar existe no schema mas chegou vazia no banco de referencia, e o
