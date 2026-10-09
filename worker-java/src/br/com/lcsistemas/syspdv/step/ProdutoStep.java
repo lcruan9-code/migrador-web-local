@@ -228,7 +228,23 @@ public class ProdutoStep extends StepBase {
                 String descricaoReduzida = (prodesrdz != null && !prodesrdz.trim().isEmpty())
                                            ? prodesrdz.trim() : prodes.trim();
 
+                // ── Estoque: só na linha principal ────────────────────────────────
+                //
+                // Cada código auxiliar vira uma linha (decisão de 10/09/2026, para todo código
+                // bipar no caixa), mas o saldo é UM só. Repetindo o estoque em cada linha, o
+                // LC mostra mais mercadoria do que existe: medido no SYSPDV em 09/10/2026,
+                // 3.785 produtos com 2+ códigos punham 619.578 unidades fantasma (1.796.269
+                // reais viravam 2.415.848 no destino). Decisão do Ruan em 09/10/2026: o saldo
+                // fica na linha principal e as demais entram zeradas.
+                //
+                // Principal é a linha cujo código de barras é o próprio código do produto;
+                // não havendo, é a primeira da lista.
+                int linhaComEstoque = codigos.indexOf(codigo);
+                if (linhaComEstoque < 0) linhaComEstoque = 0;
+
+                int posicaoLinha = -1;
                 for (String barras : codigos) {
+                    posicaoLinha++;
                     // O .txt separa por tamanho: até 14 é código de barras, acima disso é
                     // referência (a coluna codigo_barras do destino é varchar(15)).
                     String codigoBarras = barras.length() <= 14 ? barras : "";
@@ -253,7 +269,8 @@ public class ProdutoStep extends StepBase {
                         if (idCateg != null) pst.setInt(20, idCateg); else pst.setNull(20, Types.INTEGER);
                         if (idSub   != null) pst.setInt(21, idSub);   else pst.setNull(21, Types.INTEGER);
                         if (idUnid  != null) pst.setInt(22, idUnid);  else pst.setNull(22, Types.INTEGER);
-                        pst.setDouble(23, estoque);   pst.setInt(24, idCfop);
+                        pst.setDouble(23, posicaoLinha == linhaComEstoque ? estoque : 0.0);
+                        pst.setInt(24, idCfop);
                         if (idCst   != null) pst.setInt(25, idCst);   else pst.setNull(25, Types.INTEGER);
                         pst.setDouble(26, aliqIcms);
                         if (idForn  != null) pst.setInt(27, idForn);  else pst.setNull(27, Types.INTEGER);
