@@ -139,6 +139,22 @@ public class GrupoTributacaoStep extends StepBase {
             "  PRIMARY KEY (ID)" +
             ")");
 
+        // Índices da temporária — fora do CREATE de propósito, em execIgnore: o destino tanto
+        // pode ser MySQL/MariaDB quanto o H2 do modo SQL Output, e o que um aceita na
+        // declaração da tabela o outro às vezes não. Se o banco recusar, a migração segue
+        // exatamente como era antes.
+        //
+        // Sem eles, o UPDATE do passo 5 varre a temporária inteira UMA VEZ POR PRODUTO. Com
+        // 99.786 produtos (SYSPDV de 85 mil itens, cada código de barras virando uma linha)
+        // são ~10 bilhões de comparações: medido em 09/10/2026, passou de 25 minutos sem
+        // terminar. Com os índices, o step inteiro leva 2min16s.
+        execIgnore(ctx.getDestinoConn(),
+            "CREATE INDEX idx_trib_produto ON TRIBUTACAO (id_produto)",
+            "indice id_produto na temporaria TRIBUTACAO");
+        execIgnore(ctx.getDestinoConn(),
+            "CREATE INDEX idx_trib_nome ON TRIBUTACAO (nome)",
+            "indice nome na temporaria TRIBUTACAO");
+
         // ── 4. INSERT em TRIBUTACAO (mesmo padrão de nome) ────────────────────
         String nomeConcatTrib =
             "CONCAT('NCM ', ncm.codigo," +
@@ -161,6 +177,13 @@ public class GrupoTributacaoStep extends StepBase {
             "  ORDER BY p.id");
 
         // ── 5. UPDATE produto.id_grupotributacao via LEFT JOIN ────────────────
+        // O nome do grupo e' a chave do lado do destino; sem indice nele, o LEFT JOIN dentro
+        // do subselect varre a grupotributacao inteira a cada produto. O indice e' temporario:
+        // sai logo depois, para nao mexer no schema que o cliente recebe.
+        execIgnore(ctx.getDestinoConn(),
+            "CREATE INDEX idx_gt_nome_migracao ON lc_sistemas.grupotributacao (nome)",
+            "indice temporario em grupotributacao.nome");
+
         execUpdate(ctx.getDestinoConn(),
             "UPDATE lc_sistemas.produto p" +
             "  SET p.id_grupotributacao = (" +
@@ -172,10 +195,18 @@ public class GrupoTributacaoStep extends StepBase {
             "    SELECT 1 FROM TRIBUTACAO t WHERE t.id_produto = p.id" +
             "  )");
 
-        // ── 6. Drop temporária ────────────────────────────────────────────────
+        // ── 6. Drop temporária e índice de apoio ──────────────────────────────
         execIgnore(ctx.getDestinoConn(),
             "DROP TEMPORARY TABLE TRIBUTACAO",
             "drop temp TRIBUTACAO apos vinculacao");
+        // Duas formas porque a sintaxe do DROP INDEX muda entre MySQL e H2; a que nao valer
+        // no banco da vez e' ignorada.
+        execIgnore(ctx.getDestinoConn(),
+            "DROP INDEX idx_gt_nome_migracao ON lc_sistemas.grupotributacao",
+            "drop indice temporario de grupotributacao.nome (MySQL)");
+        execIgnore(ctx.getDestinoConn(),
+            "DROP INDEX lc_sistemas.idx_gt_nome_migracao",
+            "drop indice temporario de grupotributacao.nome (H2)");
     }
 
     // ── cleanup: segurança caso execute() tenha falhado antes do drop ─────────
