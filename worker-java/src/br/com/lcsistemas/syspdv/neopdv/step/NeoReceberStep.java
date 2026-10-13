@@ -23,17 +23,40 @@ import java.util.Map;
  *
  * <p><b>Título de balcão não entra.</b> O cliente vem do mapa do {@link NeoClienteStep}, que
  * pula o AO CONSUMIDOR e o cadastro de homologação de NF-e; o que sobra sem dono é ignorado
- * com amostra de erro. No banco de referência (mar/2023) <b>todos</b> os 377 títulos em aberto
+ * com amostra de erro. No banco de referência (mar/2023) <b>todos</b> os 377 títulos sem baixa
  * são vendas à vista em dinheiro lançadas no caixa para o AO CONSUMIDOR, então o resultado
- * ali é zero — não é falha, é um banco sem fiado.
+ * ali é zero — não é falha, é um banco sem fiado. Ver {@link #sqlEmAberto}.
  *
  * <p>A parcela sai de {@code NUMEROPARCELA/QTDEPARCELAS}, e a descrição da origem
  * ({@code "PDV - VENDA ..."}) vai para o histórico.
  */
 public class NeoReceberStep extends StepBase {
 
-    /** Em aberto é o que não tem baixa. */
+    /** Em aberto é o que não tem baixa e tem dono. */
     static final String SQL_EM_ABERTO = "DATAPAGTO IS NULL AND COALESCE(CODCLIENTE,0) > 0";
+
+    /**
+     * Venda à vista em dinheiro não é título.
+     *
+     * <p>O NEOPDV lança no caixa uma linha por venda do PDV e <b>não carimba a baixa nela</b>:
+     * quem recebe {@code DATAPAGTO} é a linha de fechamento do dia ("PDV - VENDA DINHEIRO
+     * AGRUPADO"). Olhando só o {@code DATAPAGTO}, as 377 vendas de balcão do banco de
+     * referência pareceriam fiado em aberto — R$ 12.373,55 de dívida que não existe. Nos dias
+     * em que a linha de fechamento existe ela bate exatamente com a soma das vendas daquele
+     * dia (23/03: 5 vendas = R$ 108,62 e o agrupado R$ 108,62), o que mostra que o dinheiro já
+     * entrou.
+     *
+     * <p>O fiado de verdade tem forma de pagamento própria — a {@code TIPOPAGTO} do NEOPDV traz
+     * o código 6 FIADO, além de cheque, cartão e PIX. Por isso o corte é só no par
+     * dinheiro + à vista, resolvido pela descrição e não pelo número, para sobreviver a um
+     * cliente que tenha renumerado as tabelas.
+     */
+    static String sqlEmAberto(Integer tipoDinheiro, Integer formaAVista) {
+        if (tipoDinheiro == null || formaAVista == null) return SQL_EM_ABERTO;
+        return SQL_EM_ABERTO
+             + " AND NOT (COALESCE(CODTIPOPAGTO,0) = " + tipoDinheiro
+             + " AND COALESCE(CODFORMAPAGTO,0) = " + formaAVista + ")";
+    }
 
     @Override public String getNome() { return "ReceberStep"; }
 
@@ -64,7 +87,9 @@ public class NeoReceberStep extends StepBase {
                 + "DATAVENC, DATAEMISSAO, "
                 + "CAST(NUMERODOCUMENTO AS VARCHAR(20) CHARACTER SET OCTETS) AS NUMERODOCUMENTO, "
                 + "CAST(DESCRICAO AS VARCHAR(100) CHARACTER SET OCTETS) AS DESCRICAO "
-                + "FROM FLUXOCAIXA WHERE " + SQL_EM_ABERTO);
+                + "FROM FLUXOCAIXA WHERE "
+                + sqlEmAberto(codigoDe(fb, "TIPOPAGTO", "DINHEIRO"),
+                              codigoDe(fb, "FORMAPAGTO", "A VISTA")));
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.receber(id_cliente, id_empresa, id_usuario, id_cobrador, "
@@ -120,6 +145,26 @@ public class NeoReceberStep extends StepBase {
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);
+    }
+
+    /**
+     * O código de uma descrição numa tabela de apoio do NEOPDV ({@code TIPOPAGTO},
+     * {@code FORMAPAGTO}); {@code null} quando a tabela ou a descrição não existem — aí o
+     * filtro fica só no que não tem baixa.
+     */
+    private Integer codigoDe(Connection fb, String tabela, String descricao) {
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = fb.createStatement();
+            rs = st.executeQuery("SELECT CODIGO FROM " + tabela
+                + " WHERE UPPER(TRIM(DESCRICAO)) = '" + descricao + "'");
+            if (rs.next()) return Integer.valueOf(rs.getInt(1));
+        } catch (SQLException e) {
+            LOG.warning("[NeoReceberStep] " + tabela + " indisponivel: " + e.getMessage());
+        } finally { close(rs); close(st); }
+        LOG.warning("[NeoReceberStep] " + tabela + " sem '" + descricao
+            + "': venda a vista em dinheiro nao sera' separada do fiado.");
+        return null;
     }
 
     /** {@code n/total}; cai para {@code n/n} quando a origem não diz quantas parcelas são. */

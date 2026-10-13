@@ -119,6 +119,33 @@ class NeopdvRegrasTest {
     }
 
     @Test
+    void venda_a_vista_em_dinheiro_nao_e_titulo() {
+        // As 377 linhas sem baixa do banco de referencia sao vendas de balcao: o NEOPDV nao
+        // carimba DATAPAGTO na linha do PDV, so' na de fechamento do dia. Sem este corte
+        // viravam R$ 12.373,55 de fiado que nao existe.
+        String sql = NeoReceberStep.sqlEmAberto(Integer.valueOf(1), Integer.valueOf(1));
+        assertTrue(sql.contains("NOT (COALESCE(CODTIPOPAGTO,0) = 1"), sql);
+        assertTrue(sql.contains("COALESCE(CODFORMAPAGTO,0) = 1)"), sql);
+        assertTrue(sql.contains("DATAPAGTO IS NULL"));
+    }
+
+    @Test
+    void fiado_cheque_cartao_e_pix_continuam_entrando() {
+        // A TIPOPAGTO do NEOPDV tem 1 DINHEIRO, 2 CHEQUE, 3/4 CARTAO, 5 PIX, 6 FIADO. O corte
+        // e' so' no par dinheiro + a vista; o resto nao e' tocado pelo filtro.
+        String sql = NeoReceberStep.sqlEmAberto(Integer.valueOf(1), Integer.valueOf(1));
+        assertFalse(sql.contains("CODTIPOPAGTO,0) = 6"));
+        assertFalse(sql.contains("CODTIPOPAGTO,0) <> 1"), "o filtro nao pode excluir tudo que nao e' dinheiro");
+    }
+
+    @Test
+    void sem_as_tabelas_de_apoio_o_filtro_volta_a_so_olhar_a_baixa() {
+        // Cliente que nao tenha TIPOPAGTO/FORMAPAGTO nao pode perder o contas a receber.
+        assertEquals(NeoReceberStep.SQL_EM_ABERTO, NeoReceberStep.sqlEmAberto(null, null));
+        assertEquals(NeoReceberStep.SQL_EM_ABERTO, NeoReceberStep.sqlEmAberto(Integer.valueOf(1), null));
+    }
+
+    @Test
     void parcela_usa_o_total_que_a_origem_informa() {
         assertEquals("1/1", NeoReceberStep.parcela(1, 1));
         assertEquals("2/3", NeoReceberStep.parcela(2, 3));
