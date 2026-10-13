@@ -578,6 +578,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("neopdv".equalsIgnoreCase(sistema)) {
+            // NEOPDV Firebird 2.5 (ODS 11.2). PRODUTO + PRODUTO_CODOPCIONAL (um produto do LC
+            // por codigo de barras, estoque so' na primeira linha) + GRADE/CORES (variacao no
+            // nome) + ESTOQUE/DEPARTAMENTO/NCM, FORNECEDOR, CLIENTE (endereco por IBGE via
+            // MUNICIPIO) e FLUXOCAIXA, que guarda receber (CODCLIENTE) e pagar (CODFORNECEDOR)
+            // na mesma tabela. Tributacao pelo regime: a origem nao tem CST.
+            // Isolado em pacote proprio br.com.lcsistemas.syspdv.neopdv.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.neopdv.MigracaoNeopdv(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("galago".equalsIgnoreCase(sistema)) {
             // GALAGO Firebird — farmacia. PRODUTOS (+ GRUPOS/SUBGRUPO/MARCAS/ESTOQUE loja 1)
             // FORNECED/PRODFOR, CLIENTES, PAGAR (EM ABERTO), RECEBER (em aberto).

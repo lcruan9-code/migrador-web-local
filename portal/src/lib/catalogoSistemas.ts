@@ -80,6 +80,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "hotline",  grupo: "firebird",  label: "Host — Hotline",         arquivo: ".FDB",           sigla: "HL" },
   { value: "galago",   grupo: "firebird",  label: "Galago",                 arquivo: ".FDB / .FBK",    sigla: "GA" },
   { value: "acmil",    grupo: "firebird",  label: "ACMIL",                  arquivo: ".FDB / .FBK",    sigla: "AC" },
+  { value: "neopdv",   grupo: "firebird",  label: "NEOPDV",                 arquivo: ".FDB / .FBK",    sigla: "NE" },
   { value: "resulth",  grupo: "firebird",  label: "Result Business",        arquivo: ".FB / .FDB",     sigla: "RB" },
   { value: "interage", grupo: "firebird",  label: "Interage",               arquivo: ".FDB / .FBK",    sigla: "IT" },
   { value: "cplus",    grupo: "firebird",  label: "C-Plus",                 arquivo: ".FDB / .FBK",    sigla: "CP" },
