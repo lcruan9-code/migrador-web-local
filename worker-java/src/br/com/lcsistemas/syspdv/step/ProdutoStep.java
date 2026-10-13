@@ -316,29 +316,28 @@ public class ProdutoStep extends StepBase {
     }
 
     /**
-     * O código que a balança consegue ler: <b>seis dígitos</b> — zeros à esquerda até cinco,
-     * mais um zero à direita.
+     * O código que a balança consegue ler: <b>seis dígitos, completados com zero à esquerda</b>.
      *
-     * <p>A balança do cliente não lê o código como ele sai da migração; o setor vinha
-     * corrigindo item por item depois de migrar, e a regra que eles aplicavam à mão é esta,
-     * descrita em quatro casos que são o mesmo: código de 2 dígitos leva 3 zeros à esquerda e
-     * 1 à direita, de 3 dígitos leva 2 e 1, de 4 leva 1 e 1, e de 5 leva só o da direita.
-     * Todos terminam em 6 dígitos — {@code 17} (BATATA DOCE KG) vira {@code 000170} e
-     * {@code 12345} vira {@code 123450}. No banco de referência isso cobre 756 dos 771 itens
+     * <p>A balança do cliente não lê o código como ele sai da migração, e o setor vinha
+     * corrigindo item por item depois de migrar. {@code 17} (BATATA DOCE KG) vira
+     * {@code 000017} e {@code 12345} vira {@code 012345}. No banco de referência são 771 itens
      * de balança: 23 de dois dígitos, 83 de três, 107 de quatro e 543 de cinco.
      *
-     * <p><b>Código com mais de 5 dígitos fica como está.</b> São 15 itens no banco de
-     * referência (6, 7 e 8 dígitos, como {@code 9994242} = PEPINO KG); aplicar a regra neles
-     * daria 7, 8 ou 9 dígitos, que a balança também não lê — mexer ali só trocaria um código
-     * que não serve por outro que não serve.
+     * <p>A primeira versão desta regra (13/10/2026) também acrescentava um zero à direita,
+     * como o setor fazia à mão; o cliente desistiu dessa parte no mesmo dia e ficou só o
+     * preenchimento à esquerda.
+     *
+     * <p><b>Código que já tem 6 dígitos ou mais fica como está.</b> São 15 itens no banco de
+     * referência (como {@code 9994242} = PEPINO KG): não há zero a completar, e cortar dígito
+     * de código alheio não é trabalho de migração.
      */
     static String codigoDeBalanca(String codigo) {
         String c = codigo == null ? "" : codigo.trim();
         if (c.isEmpty() || !c.matches("[0-9]+")) return c;
         if (c.length() >= BALANCA_DIGITOS) return c;
         StringBuilder sb = new StringBuilder();
-        for (int i = c.length(); i < BALANCA_DIGITOS - 1; i++) sb.append('0');
-        return sb.append(c).append('0').toString();
+        for (int i = c.length(); i < BALANCA_DIGITOS; i++) sb.append('0');
+        return sb.append(c).toString();
     }
 
     @Override
