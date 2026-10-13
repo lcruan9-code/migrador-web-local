@@ -208,7 +208,11 @@ public class ProdutoStep extends StepBase {
                     }
                 }
 
-                String codigo = String.valueOf(procod).replaceAll("^0+", "");
+                String codigoOriginal = String.valueOf(procod).replaceAll("^0+", "");
+                boolean deBalanca = ehDeBalanca(propesvar);
+                // Item de balança leva o código no formato que a balança lê (ver
+                // codigoDeBalanca); o original segue valendo para achar a linha principal.
+                String codigo = deBalanca ? codigoDeBalanca(codigoOriginal) : codigoOriginal;
 
                 // Uma linha por código auxiliar, como o LEFT JOIN do .txt. Produto sem código
                 // auxiliar continua rendendo UMA linha, com barras vazio — é o LEFT (não INNER).
@@ -239,7 +243,7 @@ public class ProdutoStep extends StepBase {
                 //
                 // Principal é a linha cujo código de barras é o próprio código do produto;
                 // não havendo, é a primeira da lista.
-                int linhaComEstoque = codigos.indexOf(codigo);
+                int linhaComEstoque = codigos.indexOf(codigoOriginal);
                 if (linhaComEstoque < 0) linhaComEstoque = 0;
 
                 int posicaoLinha = -1;
@@ -251,10 +255,12 @@ public class ProdutoStep extends StepBase {
                     String referencia   = barras.length() >  14 ? barras : "";
                     // "update produto set codigo = '' where codigo_barras = codigo" do .txt:
                     // repetir o mesmo valor nas duas colunas não ajuda ninguém a achar o item.
-                    String codigoLinha  = codigo.equals(codigoBarras) ? "" : codigo;
+                    // Item de balança é exceção: sem o código, a balança não acha o produto.
+                    String codigoLinha  = (!deBalanca && codigo.equals(codigoBarras)) ? "" : codigo;
 
                     try {
-                        pst.setString(1, propesvar);  pst.setString(2, propesvar);
+                        String flagBalanca = deBalanca ? "S" : "N";
+                        pst.setString(1, flagBalanca);  pst.setString(2, flagBalanca);
                         pst.setTimestamp(3, prodatcad != null ? prodatcad : new Timestamp(System.currentTimeMillis()));
                         pst.setDouble(4, proestmin);  pst.setDouble(5, proestmax);
                         pst.setString(6, codigoLinha); pst.setString(7, prodes.trim());
@@ -291,6 +297,48 @@ public class ProdutoStep extends StepBase {
 
         contarInseridos(ctx, ins);
         contarErros(ctx, err);
+    }
+
+    /** Quantos dígitos a balança espera no código do produto. */
+    static final int BALANCA_DIGITOS = 6;
+
+    /**
+     * Item de balança: só o {@code PROPESVAR = 'S'}.
+     *
+     * <p>A coluna não é um sim/não — no banco do cliente (out/2026) ela traz <b>cinco</b>
+     * valores: S (771 itens), N (84.640), P (11), D (3) e U (1). Os 15 de D/P/U são produtos
+     * de unidade comuns (prato raso, pente, shampoo), não vão para balança. Esse valor ia
+     * <b>cru</b> para {@code pode_balanca} e {@code pode_fracionado}, duas colunas varchar(1)
+     * que o LC lê como 'S'/'N' — então o LC recebia 'D', 'P' e 'U' e não sabia o que fazer.
+     */
+    static boolean ehDeBalanca(String propesvar) {
+        return propesvar != null && "S".equalsIgnoreCase(propesvar.trim());
+    }
+
+    /**
+     * O código que a balança consegue ler: <b>seis dígitos</b> — zeros à esquerda até cinco,
+     * mais um zero à direita.
+     *
+     * <p>A balança do cliente não lê o código como ele sai da migração; o setor vinha
+     * corrigindo item por item depois de migrar, e a regra que eles aplicavam à mão é esta,
+     * descrita em quatro casos que são o mesmo: código de 2 dígitos leva 3 zeros à esquerda e
+     * 1 à direita, de 3 dígitos leva 2 e 1, de 4 leva 1 e 1, e de 5 leva só o da direita.
+     * Todos terminam em 6 dígitos — {@code 17} (BATATA DOCE KG) vira {@code 000170} e
+     * {@code 12345} vira {@code 123450}. No banco de referência isso cobre 756 dos 771 itens
+     * de balança: 23 de dois dígitos, 83 de três, 107 de quatro e 543 de cinco.
+     *
+     * <p><b>Código com mais de 5 dígitos fica como está.</b> São 15 itens no banco de
+     * referência (6, 7 e 8 dígitos, como {@code 9994242} = PEPINO KG); aplicar a regra neles
+     * daria 7, 8 ou 9 dígitos, que a balança também não lê — mexer ali só trocaria um código
+     * que não serve por outro que não serve.
+     */
+    static String codigoDeBalanca(String codigo) {
+        String c = codigo == null ? "" : codigo.trim();
+        if (c.isEmpty() || !c.matches("[0-9]+")) return c;
+        if (c.length() >= BALANCA_DIGITOS) return c;
+        StringBuilder sb = new StringBuilder();
+        for (int i = c.length(); i < BALANCA_DIGITOS - 1; i++) sb.append('0');
+        return sb.append(c).append('0').toString();
     }
 
     @Override
