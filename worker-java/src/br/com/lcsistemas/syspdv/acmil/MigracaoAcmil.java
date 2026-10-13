@@ -20,8 +20,12 @@ import java.util.logging.Logger;
  *
  * <p>Tabelas origem: {@code TB_PRODUTO} (+ TB_UNIDADE, TB_GRUPO/TB_SUBGRUPO, TB_NCM, TB_CEST,
  * TB_FABRICANTE, TB_PRODUTOEAN, TB_PRODUTO_FORNECEDOR), {@code TB_FORNECEDOR}, {@code TB_CLIENTE}
- * (+ TB_CIDADE/TB_BAIRRO para endereço por IBGE). Escopo idêntico ao gêmeo HIPER: produto +
- * cliente + fornecedor + lookups. <b>SEM contas a receber/pagar</b> (fora do escopo).
+ * (+ TB_CIDADE/TB_BAIRRO para endereço por IBGE), {@code TB_MOVRECEBER} (extrato do fiado) e
+ * {@code TB_DOCTOS_PAGAR} (documentos a pagar).
+ *
+ * <p><b>O financeiro não segue o script manual em dois pontos</b>, porque o script contraria o
+ * próprio sistema do cliente: o a receber não filtra por {@code ESPECIE='PD'} e o a pagar não
+ * filtra por {@code NUMLOTE IS NOT NULL}. Ver {@link AcmilReceberStep} e {@link AcmilPagarStep}.
  *
  * <p>Tributação (id_cst/id_cfop) via {@link GrupoTributacaoStep}/{@link AjusteGeralStep}
  * compartilhados (regime do portal) — o produto NÃO grava CST. Isolado em
@@ -104,9 +108,14 @@ public class MigracaoAcmil implements AdaptadorMigracao {
         boolean comProduto    = tudo || sel.contains("PRODUTO");
         boolean comFornecedor = tudo || sel.contains("FORNECEDORES");
         boolean comCliente    = tudo || sel.contains("CLIENTE");
+        boolean comReceber    = tudo || sel.contains("RECEBER");
+        boolean comPagar      = tudo || sel.contains("PAGAR");
 
         // FORNECEDOR é dependência do PRODUTO (produto.id_fornecedor via TB_PRODUTO_FORNECEDOR)
         if (comProduto) comFornecedor = true;
+        // O título só existe com o dono: receber liga no cliente, pagar no fornecedor.
+        if (comReceber) comCliente = true;
+        if (comPagar)   comFornecedor = true;
 
         // Cadastros/lookups derivados do produto (mapas para o ProdutoStep)
         if (comProduto || sel.contains("NCM"))        steps.add(new AcmilNcmStep());
@@ -118,6 +127,8 @@ public class MigracaoAcmil implements AdaptadorMigracao {
         if (comFornecedor)                            steps.add(new AcmilFornecedorStep());
         if (comProduto)                               steps.add(new AcmilProdutoStep());
         if (comCliente)                               steps.add(new AcmilClienteStep());
+        if (comReceber)                               steps.add(new AcmilReceberStep());
+        if (comPagar)                                 steps.add(new AcmilPagarStep());
 
         steps.add(new AjustePosMigracaoStep());
         steps.add(new AjusteGeralStep());

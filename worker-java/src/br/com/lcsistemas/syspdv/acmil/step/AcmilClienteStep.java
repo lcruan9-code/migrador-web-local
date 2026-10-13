@@ -6,6 +6,8 @@ import br.com.lcsistemas.syspdv.core.MigracaoContext;
 import br.com.lcsistemas.syspdv.core.MigracaoException;
 
 import java.sql.*;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * ACMIL (Firebird TB_CLIENTE) → lc_sistemas.cliente
@@ -24,6 +26,9 @@ import java.sql.*;
  */
 public class AcmilClienteStep extends StepBase {
 
+    /** COD do TB_CLIENTE &rarr; {@code cliente.id} do LC, para o {@link AcmilReceberStep}. */
+    static final String CHAVE_MAPA = "mapaClienteAcmil";
+
     @Override public String getNome() { return "ClienteStep"; }
 
     @Override
@@ -38,6 +43,7 @@ public class AcmilClienteStep extends StepBase {
             fb, my, ctx.getConfig().getCidadeDefaultId(), ctx.getConfig().getEstadoDefaultId());
 
         int ins = 0, err = 0;
+        Map<Integer, Integer> mapa = new HashMap<>();
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
@@ -71,7 +77,8 @@ public class AcmilClienteStep extends StepBase {
                 "numero_cartao, cpf_cnpj, ie, ie_indicador, nome, razao_social, apelido_adi, endereco, numero, " +
                 "referencia, cep, bairro, telefone, tel_comercial, fax, email_adi, nascimento_adi, obs, tipo, " +
                 "id_cidade, id_cidade2, id_estado, id_estado2, id_pais, id_clientecanal, id_empresa) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1)");
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1)",
+                Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
                 int cod = rs.getInt("COD");
@@ -136,6 +143,9 @@ public class AcmilClienteStep extends StepBase {
                     pst.setInt(23, ce[1]);                            // id_estado2
                     pst.setInt(24, ID_PAIS);                          // id_pais
                     pst.executeUpdate();
+                    ResultSet gk = pst.getGeneratedKeys();
+                    if (gk.next()) mapa.put(cod, gk.getInt(1));
+                    close(gk);
                     ins++;
                 } catch (SQLException e) {
                     LOG.warning("[AcmilClienteStep] COD=" + cod + ": " + e.getMessage());
@@ -149,6 +159,7 @@ public class AcmilClienteStep extends StepBase {
             throw new MigracaoException(getNome(), "Erro lendo TB_CLIENTE: " + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
+        ctx.put(CHAVE_MAPA, mapa);
         contarInseridos(ctx, ins);
         contarErros(ctx, err);
     }
