@@ -13,6 +13,12 @@ import br.com.lcsistemas.syspdv.extracao.ExtracaoContexto;
  * <b>Por que {@code documento = '00'}:</b> o campo guarda o id da venda que gerou o
  * título, e venda não vai no arquivo. Mantido, apontaria para registro inexistente.
  * O número original é preservado em {@code n_documento} ANTES de ser sobrescrito.
+ *
+ * <b>Os produtos do título viram texto na observação.</b> Zerar o {@code documento} corta a
+ * única ligação entre o título e o que foi vendido — depois disso ninguém mais sabe o que o
+ * cliente está devendo. Antes de cortar, a lista de itens da venda é copiada para a
+ * {@code obs} (longtext, cabe), no formato "produto  R$valor", uma por linha. Vale só para
+ * {@code tipo = 'FV'}: o {@code FD} é lançamento manual do financeiro e não tem venda.
  */
 public class ReceberStep extends StepExtracaoBase {
 
@@ -40,6 +46,146 @@ public class ReceberStep extends StepExtracaoBase {
              + "id_planocontas = " + ID_PLANOCONTAS_RECEBER + ", "
              + "id_contamovimento = " + ID_CONTAMOVIMENTO_PADRAO + ", "
              + "obs = CONCAT(IFNULL(obs,''), '\\n', " + literal(carimbo) + ")";
+    }
+
+    /** Cabeçalho que o cliente lê na observação do título. */
+    static final String TITULO_ITENS = "VALORES E ITENS DESCRITOS COMO NA ABERTURA DO TITULO";
+
+    /**
+     * Quanto texto o {@code GROUP_CONCAT} pode devolver, em bytes.
+     *
+     * O padrão do MySQL é <b>1024</b>, e ele trunca <b>sem erro</b>: uma venda de 30 itens
+     * perderia o fim da lista e ninguém saberia. A {@code obs} é longtext, então o teto aqui
+     * é só uma rede de segurança.
+     */
+    private static final int LIMITE_LISTA_BYTES = 1048576;
+
+    /**
+     * O charset da coluna de texto do LC, para os literais do SQL nascerem nele.
+     *
+     * <p>As colunas de texto do LC sao latin1 e a conexao JDBC fala UTF-8: juntar coluna e
+     * literal num {@code CONCAT} de tres partes faz o MySQL recusar com "Illegal mix of
+     * collations" — erro medido em 13/10/2026 contra uma base LC de teste. Em vez de cravar
+     * "latin1" no codigo, o charset vem da propria base, para valer tambem em cliente com o
+     * banco em utf8.
+     *
+     * @return o charset da coluna, ou {@code null} quando nao der para descobrir
+     */
+    static String charsetDe(ExtracaoContexto ctx, String schema, String tab, String col) {
+        String sql = "SELECT character_set_name FROM information_schema.columns"
+                   + " WHERE table_schema = " + literal(schema)
+                   + "   AND table_name = " + literal(tab)
+                   + "   AND column_name = " + literal(col);
+        try (java.sql.Statement st = ctx.getConn().createStatement();
+             java.sql.ResultSet rs = st.executeQuery(sql)) {
+            if (rs.next()) {
+                String cs = rs.getString(1);
+                if (cs != null && cs.matches("[A-Za-z0-9_]+")) return cs;
+            }
+        } catch (java.sql.SQLException e) {
+            ctx.log("[Receber] Nao foi possivel ler o charset de " + tab + "." + col
+                    + ": " + e.getMessage());
+        }
+        return null;
+    }
+
+    /** O literal ja no charset da coluna, para nao misturar collation no CONCAT. */
+    static String literalNoCharset(String texto, String charset) {
+        return charset == null ? literal(texto)
+                               : "CONVERT(" + literal(texto) + " USING " + charset + ")";
+    }
+
+    /**
+     * Tabela temporária com a lista de itens de cada venda.
+     *
+     * Existe por causa de desempenho: {@code vendadet} só tem índice na PK — não tem em
+     * {@code id_venda} —, então subconsulta correlacionada varreria a tabela inteira uma vez
+     * por título. Agregando primeiro, a varredura é UMA, e a PK da temporária dá índice para
+     * o JOIN que vem depois.
+     */
+    static String sqlCriaItens() {
+        return "CREATE TEMPORARY TABLE itens_do_titulo ("
+             + "  id_venda INT(11) NOT NULL,"
+             + "  itens LONGTEXT,"
+             + "  PRIMARY KEY (id_venda)"
+             + ")";
+    }
+
+    /**
+     * Monta a lista por venda.
+     *
+     * <p>Item cancelado fica de fora ({@code status} 'CT' e 'CL'): ele não entrou no valor do
+     * título e listá-lo diria ao cliente que ele comprou o que devolveu. Status vazio conta
+     * como bom — base antiga nem sempre preenche.
+     *
+     * <p>Só entram as vendas que ainda têm título: o {@code IN} usa o {@code receber} já
+     * reduzido aos abertos, o que é o filtro mais seletivo disponível.
+     */
+    static String sqlPreencheItens(String schema, String charset) {
+        return "INSERT INTO itens_do_titulo (id_venda, itens)"
+             + " SELECT vd.id_venda,"
+             + "        GROUP_CONCAT(CONCAT(IFNULL(p.nome, "
+             + literalNoCharset("(produto fora do cadastro)", charset) + "),"
+             + "                            " + literalNoCharset("  R$", charset) + ","
+             + "                            CONVERT(FORMAT(IFNULL(vd.sub_total, 0), 2)"
+             + " USING " + (charset == null ? "utf8" : charset) + "))"
+             + "                     ORDER BY vd.id SEPARATOR '\n')"
+             + "   FROM " + tabela(schema, "vendadet") + " vd"
+             + "   LEFT JOIN " + tabela(schema, "produto") + " p ON p.id = vd.id_produto"
+             + "  WHERE UPPER(TRIM(IFNULL(vd.status, 'OK'))) NOT IN ('CT','CL')"
+             + "    AND vd.id_venda IN ("
+             + "        SELECT CAST(r.documento AS UNSIGNED) FROM " + tabela(schema, "receber") + " r"
+             + "         WHERE IFNULL(r.tipo,'') = 'FV' AND r.documento REGEXP '^[0-9]+$')"
+             + "  GROUP BY vd.id_venda";
+    }
+
+    /**
+     * Copia a lista para a observação do título.
+     *
+     * <p>{@code CAST(NULLIF(documento,'') AS UNSIGNED)} e não comparação direta: varchar com
+     * int converte os dois lados para double e mata o índice; o {@code NULLIF} evita o aviso
+     * de truncamento no documento vazio. O {@code REGEXP} barra documento não-numérico, que
+     * viraria 0 em silêncio e casaria com venda nenhuma.
+     */
+    static String sqlObsComItens(String schema, String charset) {
+        return "UPDATE " + tabela(schema, "receber") + " r"
+             + "  INNER JOIN itens_do_titulo i"
+             + "     ON i.id_venda = CAST(NULLIF(r.documento,'') AS UNSIGNED)"
+             + "   SET r.obs = CONCAT(IFNULL(r.obs,''), '\n', "
+             + literalNoCharset(TITULO_ITENS, charset)
+             + "                      , '\n', i.itens)"
+             + " WHERE IFNULL(r.tipo,'') = 'FV'"
+             + "   AND r.documento REGEXP '^[0-9]+$'"
+             + "   AND i.itens IS NOT NULL";
+    }
+
+    /**
+     * Guarda os produtos na observação antes de o {@code documento} ser zerado.
+     *
+     * <p>Não roda quando a base não tem {@code venda}/{@code vendadet} — o step é usado também
+     * sobre arquivo de migração, que não traz venda nenhuma. Nesse caso não há o que copiar e
+     * a extração segue igual.
+     *
+     * @return quantos títulos ficaram com a lista de itens na observação
+     */
+    static long copiarItensParaObs(ExtracaoContexto ctx, String schema) throws Exception {
+        if (!temTabela(ctx, schema, "vendadet") || !temTabela(ctx, schema, "produto")) {
+            ctx.log("[Receber] Base sem vendadet/produto: nao ha itens para copiar para a obs.");
+            return 0;
+        }
+        executar(ctx, "SET SESSION group_concat_max_len = " + LIMITE_LISTA_BYTES);
+        executar(ctx, "DROP TEMPORARY TABLE IF EXISTS itens_do_titulo");
+        String charset = charsetDe(ctx, schema, "produto", "nome");
+        executar(ctx, sqlCriaItens());
+        try {
+            executar(ctx, sqlPreencheItens(schema, charset));
+            long comItens = executar(ctx, sqlObsComItens(schema, charset));
+            ctx.log("[Receber] " + comItens + " titulo(s) levaram a lista de produtos para a obs "
+                    + "antes de o documento ser zerado.");
+            return comItens;
+        } finally {
+            executar(ctx, "DROP TEMPORARY TABLE IF EXISTS itens_do_titulo");
+        }
     }
 
     @Override
@@ -83,6 +229,9 @@ public class ReceberStep extends StepExtracaoBase {
             ctx.log("[Receber] " + orfaos + " titulo(s) descartado(s) por apontar para cliente inexistente.");
         }
 
+        // ANTES do ajuste: o sqlAjuste zera o documento, e com ele some a ligacao com a venda.
+        long comItens = copiarItensParaObs(ctx, schema);
+
         long ajustados = executar(ctx, sqlAjuste(schema, carimbo));
         renumerar(ctx, schema, "receber");
 
@@ -97,7 +246,8 @@ public class ReceberStep extends StepExtracaoBase {
         ctx.contagem(nome()).inseridos(ajustados);
         ctx.contagem(nome()).ignorados(descartados + orfaos);
         ctx.contagem(nome()).detalhe(ajustados + " titulo(s) em aberto, "
-                + (descartados + orfaos) + " descartado(s)");
+                + (descartados + orfaos) + " descartado(s), "
+                + comItens + " com a lista de produtos na obs");
         ctx.log("[Receber] " + ajustados + " titulo(s) em aberto mantido(s); "
                 + descartados + " fora de aberto ou credito de cliente"
                 + (orfaos > 0 ? " e " + orfaos + " orfao(s)" : "") + " descartado(s).");

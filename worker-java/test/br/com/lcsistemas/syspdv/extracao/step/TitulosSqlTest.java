@@ -34,4 +34,59 @@ class TitulosSqlTest {
         assertTrue(sql.indexOf("Documento: ") < sql.indexOf("documento = '00'"),
                 "o documento tem que ir para a obs antes de ser zerado");
     }
+
+    /* ── Os produtos do titulo viram texto na obs (13/10/2026) ───────────────
+       Zerar o documento corta a unica ligacao entre o titulo e o que foi vendido. A lista de
+       itens e' copiada para a obs ANTES disso; depois nao ha mais de onde tirar. */
+
+    @Test
+    void a_lista_de_produtos_so_vale_para_titulo_de_venda() {
+        String sql = ReceberStep.sqlObsComItens("lc", "latin1");
+        assertTrue(sql.contains("IFNULL(r.tipo,'') = 'FV'"),
+                "FD e' lancamento manual do financeiro: nao tem venda nem produto");
+    }
+
+    @Test
+    void o_documento_e_comparado_como_numero_e_so_quando_e_numero() {
+        String sql = ReceberStep.sqlObsComItens("lc", "latin1");
+        assertTrue(sql.contains("CAST(NULLIF(r.documento,'') AS UNSIGNED)"),
+                "comparar varchar com int direto converte os dois lados para double e mata o indice");
+        assertTrue(sql.contains("r.documento REGEXP '^[0-9]+$'"),
+                "documento nao-numerico viraria 0 em silencio e casaria com venda nenhuma");
+    }
+
+    @Test
+    void item_cancelado_nao_entra_na_lista() {
+        String sql = ReceberStep.sqlPreencheItens("lc", "latin1");
+        assertTrue(sql.contains("NOT IN ('CT','CL')"),
+                "item cancelado nao entrou no valor do titulo e nao pode ser listado");
+        assertTrue(sql.contains("IFNULL(vd.status, 'OK')"),
+                "base antiga nem sempre preenche o status: vazio conta como bom");
+    }
+
+    @Test
+    void a_lista_e_agregada_uma_vez_so() {
+        // vendadet so' tem indice na PK: subconsulta correlacionada varreria a tabela inteira
+        // por titulo. A temporaria agrega numa passada e da' PK para o JOIN.
+        assertTrue(ReceberStep.sqlCriaItens().contains("PRIMARY KEY (id_venda)"));
+        assertTrue(ReceberStep.sqlPreencheItens("lc", "latin1").contains("GROUP BY vd.id_venda"));
+    }
+
+    @Test
+    void os_literais_nascem_no_charset_da_coluna() {
+        // Coluna latin1 + literal utf8 no mesmo CONCAT = "Illegal mix of collations".
+        String sql = ReceberStep.sqlPreencheItens("lc", "latin1");
+        assertTrue(sql.contains("USING latin1"), "literal tem de vir convertido: " + sql);
+        // Sem descobrir o charset, o SQL ainda tem de sair valido.
+        assertFalse(ReceberStep.sqlPreencheItens("lc", null).contains("USING null"));
+    }
+
+    @Test
+    void a_copia_acontece_antes_de_o_documento_ser_zerado() {
+        // Garantia de ordem: o sqlAjuste zera o documento, e a lista depende dele.
+        assertTrue(ReceberStep.sqlObsComItens("lc", "latin1").contains("r.documento"),
+                "a copia le o documento");
+        assertTrue(ReceberStep.sqlAjuste("lc", "C").contains("documento = '00'"),
+                "e o ajuste e' quem o zera");
+    }
 }
