@@ -68,8 +68,22 @@ class TitulosSqlTest {
     void a_lista_e_agregada_uma_vez_so() {
         // vendadet so' tem indice na PK: subconsulta correlacionada varreria a tabela inteira
         // por titulo. A temporaria agrega numa passada e da' PK para o JOIN.
-        assertTrue(ReceberStep.sqlCriaItens().contains("PRIMARY KEY (id_venda)"));
+        assertTrue(ReceberStep.sqlCriaItens("lc").contains("PRIMARY KEY (id_venda)"));
         assertTrue(ReceberStep.sqlPreencheItens("lc", "latin1").contains("GROUP BY vd.id_venda"));
+    }
+
+    @Test
+    void toda_tabela_sai_qualificada_pelo_schema() {
+        // A conexao da extracao NAO tem banco padrao: cada statement se qualifica. Tabela sem
+        // schema morre com "No database selected" e derruba a extracao antes de entregar
+        // arquivo — foi o que aconteceu com a temporaria na primeira versao.
+        assertTrue(ReceberStep.sqlCriaItens("lc").contains("`lc`.`itens_do_titulo`"),
+                "CREATE TEMPORARY TABLE sem schema: " + ReceberStep.sqlCriaItens("lc"));
+        assertTrue(ReceberStep.sqlDescartaItens("lc").contains("`lc`.`itens_do_titulo`"));
+        assertFalse(ReceberStep.sqlPreencheItens("lc", "latin1").contains(" itens_do_titulo"),
+                "INSERT na temporaria sem schema");
+        assertFalse(ReceberStep.sqlObsComItens("lc", "latin1").contains(" itens_do_titulo"),
+                "JOIN na temporaria sem schema");
     }
 
     @Test

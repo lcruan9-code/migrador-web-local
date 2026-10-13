@@ -61,6 +61,16 @@ public class ReceberStep extends StepExtracaoBase {
     private static final int LIMITE_LISTA_BYTES = 1048576;
 
     /**
+     * Tabela temporária da agregação.
+     *
+     * <p><b>Sempre qualificada pelo schema.</b> A conexão da extração não tem banco padrão
+     * (quem manda é o {@code schema} do contexto, e cada statement se qualifica), então
+     * {@code CREATE TEMPORARY TABLE itens_do_titulo} sem o schema morre com
+     * "No database selected" — e leva a extração inteira junto, antes de entregar arquivo.
+     */
+    private static final String TABELA_ITENS = "itens_do_titulo";
+
+    /**
      * O charset da coluna de texto do LC, para os literais do SQL nascerem nele.
      *
      * <p>As colunas de texto do LC sao latin1 e a conexao JDBC fala UTF-8: juntar coluna e
@@ -103,8 +113,13 @@ public class ReceberStep extends StepExtracaoBase {
      * por título. Agregando primeiro, a varredura é UMA, e a PK da temporária dá índice para
      * o JOIN que vem depois.
      */
-    static String sqlCriaItens() {
-        return "CREATE TEMPORARY TABLE itens_do_titulo ("
+    /** Descarta a temporária, se tiver sobrado de uma execução anterior na mesma conexão. */
+    static String sqlDescartaItens(String schema) {
+        return "DROP TEMPORARY TABLE IF EXISTS " + tabela(schema, TABELA_ITENS);
+    }
+
+    static String sqlCriaItens(String schema) {
+        return "CREATE TEMPORARY TABLE " + tabela(schema, TABELA_ITENS) + " ("
              + "  id_venda INT(11) NOT NULL,"
              + "  itens LONGTEXT,"
              + "  PRIMARY KEY (id_venda)"
@@ -122,7 +137,7 @@ public class ReceberStep extends StepExtracaoBase {
      * reduzido aos abertos, o que é o filtro mais seletivo disponível.
      */
     static String sqlPreencheItens(String schema, String charset) {
-        return "INSERT INTO itens_do_titulo (id_venda, itens)"
+        return "INSERT INTO " + tabela(schema, TABELA_ITENS) + " (id_venda, itens)"
              + " SELECT vd.id_venda,"
              + "        GROUP_CONCAT(CONCAT(IFNULL(p.nome, "
              + literalNoCharset("(produto fora do cadastro)", charset) + "),"
@@ -149,7 +164,7 @@ public class ReceberStep extends StepExtracaoBase {
      */
     static String sqlObsComItens(String schema, String charset) {
         return "UPDATE " + tabela(schema, "receber") + " r"
-             + "  INNER JOIN itens_do_titulo i"
+             + "  INNER JOIN " + tabela(schema, TABELA_ITENS) + " i"
              + "     ON i.id_venda = CAST(NULLIF(r.documento,'') AS UNSIGNED)"
              + "   SET r.obs = CONCAT(IFNULL(r.obs,''), '\n', "
              + literalNoCharset(TITULO_ITENS, charset)
@@ -174,9 +189,9 @@ public class ReceberStep extends StepExtracaoBase {
             return 0;
         }
         executar(ctx, "SET SESSION group_concat_max_len = " + LIMITE_LISTA_BYTES);
-        executar(ctx, "DROP TEMPORARY TABLE IF EXISTS itens_do_titulo");
+        executar(ctx, sqlDescartaItens(schema));
         String charset = charsetDe(ctx, schema, "produto", "nome");
-        executar(ctx, sqlCriaItens());
+        executar(ctx, sqlCriaItens(schema));
         try {
             executar(ctx, sqlPreencheItens(schema, charset));
             long comItens = executar(ctx, sqlObsComItens(schema, charset));
@@ -184,7 +199,7 @@ public class ReceberStep extends StepExtracaoBase {
                     + "antes de o documento ser zerado.");
             return comItens;
         } finally {
-            executar(ctx, "DROP TEMPORARY TABLE IF EXISTS itens_do_titulo");
+            executar(ctx, sqlDescartaItens(schema));
         }
     }
 
