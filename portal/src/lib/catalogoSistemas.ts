@@ -71,6 +71,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "perseu",                grupo: "firebird", label: "Perseu",                    arquivo: ".FDB / .FBK",         sigla: "PE" },
   { value: "sigem",                 grupo: "firebird", label: "Sigem",                     arquivo: ".FDB / .FBK",         sigla: "SM" },
   { value: "sigempdv",              grupo: "firebird", label: "Sigem PDV",                 arquivo: ".FDB / .FBK",         sigla: "SD" },
+  { value: "siscomerciofirebird", grupo: "firebird", label: "Siscomercio - Firebird", arquivo: ".FDB / .FBK", sigla: "SF" },
   { value: "smartsys",              grupo: "firebird", label: "Smartsys",                  arquivo: ".FDB / .FBK",         sigla: "SS" },
   { value: "tacsoft",               grupo: "firebird", label: "Tacsoft",                   arquivo: ".FDB / .FBK",         sigla: "TC" },
   { value: "trindade",              grupo: "firebird", label: "Trindade",                  arquivo: ".FDB / .FBK",         sigla: "TD" },

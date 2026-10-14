@@ -54,6 +54,7 @@ public final class MarcaWhitelabel {
         put("sige",                 "SIGE");
         put("sigem",                "Sigem");
         put("sigempdv",             "Sigem PDV");
+        put("siscomerciofirebird",  "Siscomercio - Firebird");
         put("smartsys",             "Smartsys");
         put("tacsoft",              "Tacsoft");
         put("trindade",             "Trindade");

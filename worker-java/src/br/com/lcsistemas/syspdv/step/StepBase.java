@@ -280,8 +280,41 @@ public abstract class StepBase implements MigracaoStep {
 
     protected static String fit(String v, int maxLen) {
         if (v == null) return "";
-        String t = v.trim();
+        String t = cabeEmLatin1(v.trim());
         return t.length() > maxLen ? t.substring(0, maxLen) : t;
+    }
+
+    /** O último caractere que cabe em latin1 — as colunas de texto do LC são latin1. */
+    private static final char LATIN1_ULTIMO = 0x00FF;
+
+    /**
+     * Tira o que não cabe numa coluna latin1 do destino.
+     *
+     * <p>As colunas de texto do LC são <b>latin1</b>, que é exatamente U+0000..U+00FF: todo
+     * acento português passa, o resto não. Quando a origem traz um caractere acima disso — na
+     * prática o <b>U+FFFD</b>, que sistemas legados gravam no lugar de um byte que não souberam
+     * decodificar —, o MySQL recusa o INSERT inteiro com <i>"Incorrect string value"</i> e o
+     * registro <b>se perde</b>, com o resto do cadastro intacto. É perda silenciosa: o step
+     * conta o erro, mas o produto some do catálogo do cliente.
+     *
+     * <p>Medido duas vezes: 29 clientes perdidos no JC Sistemas (out/2026) e <b>202 produtos</b>
+     * no SISCOMERCIO (14/10/2026, de 7.499). Como fica aqui, no {@code fit} que todo step usa
+     * em toda coluna de texto, vale para todos os sistemas de uma vez.
+     *
+     * <p>Tirar o caractere é estritamente melhor que perder a linha: o LC não conseguiria
+     * guardá-lo de jeito nenhum, e sem ele o cadastro entra.
+     */
+    static String cabeEmLatin1(String v) {
+        StringBuilder sb = null;
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c <= LATIN1_ULTIMO) {
+                if (sb != null) sb.append(c);
+                continue;
+            }
+            if (sb == null) sb = new StringBuilder(v.length()).append(v, 0, i);
+        }
+        return sb == null ? v : sb.toString();
     }
 
     /**
