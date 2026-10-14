@@ -578,6 +578,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("siac".equalsIgnoreCase(sistema)) {
+            // SIAC — origem DBF (FoxPro/dBase): a pasta com os .DBF e' o banco, sem servidor
+            // nem driver (leitor em br.com.lcsistemas.syspdv.dbf). SACMERC (produto, ate' 4
+            // codigos de barras no mesmo registro), SACGRUPO (categoria), SACCLI, SACFORN,
+            // SACDUPR (receber) e SACDUPP (pagar); endereco por IBGE via SACCID.
+            // Isolado em pacote proprio br.com.lcsistemas.syspdv.siac.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.siac.MigracaoSiac(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("neopdv".equalsIgnoreCase(sistema)) {
             // NEOPDV Firebird 2.5 (ODS 11.2). PRODUTO + PRODUTO_CODOPCIONAL (um produto do LC
             // por codigo de barras, estoque so' na primeira linha) + GRADE/CORES (variacao no

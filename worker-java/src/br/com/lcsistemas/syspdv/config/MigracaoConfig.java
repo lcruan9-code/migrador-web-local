@@ -181,6 +181,12 @@ public class MigracaoConfig {
      */
     public boolean isOrigemNexusdb()          { return "nexusdb".equalsIgnoreCase(tipoOrigem); }
 
+    /**
+     * Origem = pasta de arquivos {@code .DBF} (FoxPro/dBase), um por tabela (sistema SIAC).
+     * Não há servidor nem driver: o worker lê os arquivos direto, como no NexusDB.
+     */
+    public boolean isOrigemDbf()              { return "dbf".equalsIgnoreCase(tipoOrigem); }
+
     // ── Origem MySQL (DIGISAT) ────────────────────────────────────────────────
     public String getMysqlBackupPath()           { return mysqlBackupPath; }
     public void   setMysqlBackupPath(String v)   { this.mysqlBackupPath = (v == null) ? "" : v; }

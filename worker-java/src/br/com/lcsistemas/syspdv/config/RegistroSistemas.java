@@ -183,6 +183,12 @@ public final class RegistroSistemas {
         // driver JDBC livre para NexusDB. Isolado em br.com.lcsistemas.syspdv.nex.
         MAP.put("nex", new Origem("nexusdb", "", ""));
 
+        // ── Origem DBF (FoxPro/dBase): uma pasta, um arquivo por tabela ────────
+        // SIAC: o operador envia a pasta compactada e o worker le' os .DBF direto — nao ha'
+        // driver JDBC. Isolado em br.com.lcsistemas.syspdv.siac, leitor em
+        // br.com.lcsistemas.syspdv.dbf.
+        MAP.put("siac", new Origem("dbf", "", ""));
+
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────
         // Origem não é banco: o portal envia as linhas já normalizadas (JSON) como
         // "arquivo"; o MigracaoEngine lê o JSON e injeta os registros no contexto.

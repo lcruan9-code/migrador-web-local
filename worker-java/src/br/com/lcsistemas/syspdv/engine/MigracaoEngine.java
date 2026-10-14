@@ -107,6 +107,7 @@ public class MigracaoEngine {
         // Excel: registros normalizados lidos do JSON (não há conexão de origem).
         br.com.lcsistemas.syspdv.excel.LeitorPlanilha.Planilha excelPl = null;
         br.com.lcsistemas.syspdv.nex.BancoNex nexBanco = null;
+        br.com.lcsistemas.syspdv.dbf.BancoDbf dbfBanco = null;
 
         SqlFileWriter  sqlWriter = null;
         String         h2DbDir  = null;  // para limpeza no finally
@@ -216,6 +217,13 @@ public class MigracaoEngine {
                 nexBanco = br.com.lcsistemas.syspdv.nex.BancoNex.abrir(config.getFbArquivo());
                 log("[3/5] Pasta aberta: " + nexBanco.tabelas().size() + " tabela(s) .nx1. "
                     + "Sem conexao de banco de origem.");
+            } else if (config.isOrigemDbf()) {
+                // ── Origem DBF (FoxPro/dBase): a pasta com os .DBF e' o banco ──
+                // Mesma ideia do NexusDB: sem servidor e sem driver, o worker le' os arquivos.
+                log("[2/5] Origem DBF (FoxPro/dBase) — a pasta dos .DBF e' o proprio banco.");
+                dbfBanco = br.com.lcsistemas.syspdv.dbf.BancoDbf.abrir(config.getFbArquivo());
+                log("[3/5] Pasta aberta: " + dbfBanco.tabelas().size() + " tabela(s) .DBF. "
+                    + "Sem conexao de banco de origem.");
             } else if (config.isOrigemSqlite()) {
                 // ── Origem SQLite: o proprio arquivo enviado e' o banco ────────
                 // Nao ha servidor, container nem restore — o driver abre o .db no disco.
@@ -324,6 +332,9 @@ public class MigracaoEngine {
 
             // NEX: os steps leem as tabelas .nx1 por aqui.
             if (config.isOrigemNexusdb() && nexBanco != null) ctx.put("bancoNex", nexBanco);
+
+            // SIAC: os steps leem as tabelas .DBF por aqui.
+            if (config.isOrigemDbf() && dbfBanco != null) ctx.put("bancoDbf", dbfBanco);
 
             // Excel: disponibiliza os registros de produto e/ou cliente aos steps.
             if (config.isOrigemExcel() && excelPl != null) {

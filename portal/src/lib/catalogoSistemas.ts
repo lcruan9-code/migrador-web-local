@@ -81,6 +81,8 @@ export const SISTEMAS: Sistema[] = [
   { value: "galago",   grupo: "firebird",  label: "Galago",                 arquivo: ".FDB / .FBK",    sigla: "GA" },
   { value: "acmil",    grupo: "firebird",  label: "ACMIL",                  arquivo: ".FDB / .FBK",    sigla: "AC" },
   { value: "neopdv",   grupo: "firebird",  label: "NEOPDV",                 arquivo: ".FDB / .FBK",    sigla: "NE" },
+  // ── DBF (FoxPro/dBase): a pasta inteira e' o banco ──
+  { value: "siac",     grupo: "dbf",       label: "SIAC",                   arquivo: "pasta .DBF (.zip)", sigla: "SI" },
   { value: "resulth",  grupo: "firebird",  label: "Result Business",        arquivo: ".FB / .FDB",     sigla: "RB" },
   { value: "interage", grupo: "firebird",  label: "Interage",               arquivo: ".FDB / .FBK",    sigla: "IT" },
   { value: "cplus",    grupo: "firebird",  label: "C-Plus",                 arquivo: ".FDB / .FBK",    sigla: "CP" },
@@ -260,6 +262,11 @@ export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
  */
 export const SISTEMAS_NEXUSDB = new Set(["nex"]);
 /**
+ * Origem é uma PASTA de arquivos .DBF (FoxPro/dBase), um por tabela — só compactada dá para
+ * enviar. O worker lê os arquivos direto, sem servidor nem driver.
+ */
+export const SISTEMAS_DBF = new Set(["siac"]);
+/**
  * Origem é PLANILHA, não banco: o operador envia um arquivo por entidade (produtos,
  * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o
  * sistema não entrega banco — o que ele exporta são esses relatórios.
@@ -296,6 +303,8 @@ export function accitaExtensoes(sistema: string): string {
   if (SISTEMAS_SQLITE.has(sistema)) return ".db,.sqlite,.sqlite3,.zip,.rar";
   // NEX: a origem e' a pasta "Dados" inteira — so' compactada da' para enviar.
   if (SISTEMAS_NEXUSDB.has(sistema)) return ".zip,.rar";
+  // SIAC: a origem e' a pasta com os .DBF inteira — so' compactada da' para enviar.
+  if (SISTEMAS_DBF.has(sistema)) return ".zip,.rar";
   // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.
   if (sistema === "ecocentauro") return ".eco,.fdb,.fbk,.zip,.rar";
   // Sistemas implementados: comportamento idêntico ao de sempre (contrato).
@@ -355,6 +364,10 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // NEX: o fiado fica em Debito/Recebiveis, e as duas tabelas vieram vazias no banco de
   // referencia (Credito e' credito de fidelidade, nao titulo). So' o contas a pagar existe.
   nex: ["receber"],
+  // SIAC: a SACDUPP (pagar) chegou TODA baixada no dump de referencia e a SACFORN veio vazia,
+  // entao o step existe mas nunca rodou sobre titulo de verdade. Liberar quando um cliente
+  // com contas a pagar for conferido contra relatorio do proprio SIAC.
+  siac: ["pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────
