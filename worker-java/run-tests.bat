@@ -32,9 +32,13 @@ mkdir "%TEST_BIN%"
 
 powershell -Command "$all=Get-ChildItem -Path 'test' -Recurse -Filter '*.java'; $all | ForEach-Object { '\"' + $_.FullName.Replace('\', '/') + '\"' } | Set-Content -Path 'test-sources.txt' -Encoding ASCII"
 %JAVAC% -encoding UTF-8 -cp "%LIB%\*;%BIN%" -d "%TEST_BIN%" @test-sources.txt
+REM Guarda o resultado ANTES do del: o del zera o ERRORLEVEL e a falha de
+REM compilacao passava batido — a suite rodava as classes que compilaram e
+REM terminava com "[OK] Todos os testes passaram".
+SET JAVAC_RESULT=%ERRORLEVEL%
 del test-sources.txt
 
-if %ERRORLEVEL% NEQ 0 (
+if %JAVAC_RESULT% NEQ 0 (
     echo.
     echo [ERRO] Compilacao dos testes falhou!
     exit /b 1

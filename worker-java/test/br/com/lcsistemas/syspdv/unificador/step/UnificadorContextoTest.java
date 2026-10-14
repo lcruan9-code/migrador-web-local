@@ -19,7 +19,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class UnificadorContextoTest {
 
     private static UnificadorContexto ctx(Set<String> tabelas) {
-        return new UnificadorContexto(null, "matriz", "f1", 2, 3, true, tabelas, null);
+        return ctx(tabelas, false);
+    }
+
+    private static UnificadorContexto ctx(Set<String> tabelas, boolean mesmaEmpresa) {
+        return new UnificadorContexto(null, "matriz", "f1", 2, 3, mesmaEmpresa, true, tabelas, null);
+    }
+
+    /**
+     * Matriz + filial NAO e' mesma empresa — e nao pode virar por descuido.
+     *
+     * <p>Com o sinal ligado, estoque e titulos passam a SOMAR no que ja esta na empresa
+     * de destino em vez de exigirem destino vazio. Numa filial de verdade essa exigencia
+     * e' a unica coisa que separa "primeira carga" de "carga repetida": ligado por engano,
+     * um reenvio dobraria o estoque e a divida do cliente sem erro nenhum.
+     */
+    @Test
+    void mesma_empresa_e_desligado_por_padrao() {
+        assertFalse(ctx(null).isMesmaEmpresa());
+        assertTrue(ctx(null, true).isMesmaEmpresa());
     }
 
     @Test

@@ -16,6 +16,10 @@ import java.util.Map;
  * visão de estoque da empresa 1 (a matriz); o saldo da filial vive em
  * {@code estoquesaldo}, na empresa e no local dela. Copiar o número da filial para
  * cá faria a matriz enxergar como seu um estoque que é de outra loja.
+ *
+ * <p>Zerado <b>também</b> quando as duas cargas são da mesma empresa: ali o campo precisa
+ * somar, e quem soma é o {@code EstoqueStep}, de uma vez só, a partir do saldo já
+ * agregado. Preencher aqui e somar lá contaria o produto novo duas vezes.
  */
 public class ProdutoStep extends StepUnificacaoBase {
 

@@ -32,6 +32,7 @@ public class UnificadorContexto {
     private final String     schemaFilial;
     private final int        idEmpresaDestino;
     private final int        idLocalEstoque;
+    private final boolean    mesmaEmpresa;
     private final boolean    dedupProdutoPorNome;
     private final Set<String> tabelas;
     private final LogCallback log;
@@ -45,7 +46,7 @@ public class UnificadorContexto {
     private final List<String> amostraErros = new ArrayList<String>();
 
     public UnificadorContexto(Connection conn, String schemaMatriz, String schemaFilial,
-                              int idEmpresaDestino, int idLocalEstoque,
+                              int idEmpresaDestino, int idLocalEstoque, boolean mesmaEmpresa,
                               boolean dedupProdutoPorNome, Set<String> tabelas,
                               LogCallback log) {
         this.conn                = conn;
@@ -53,6 +54,7 @@ public class UnificadorContexto {
         this.schemaFilial        = schemaFilial;
         this.idEmpresaDestino    = idEmpresaDestino;
         this.idLocalEstoque      = idLocalEstoque;
+        this.mesmaEmpresa        = mesmaEmpresa;
         this.dedupProdutoPorNome = dedupProdutoPorNome;
         this.tabelas             = tabelas;
         this.log                 = (log != null) ? log : msg -> {};
@@ -88,6 +90,20 @@ public class UnificadorContexto {
     public int     getIdEmpresaDestino()    { return idEmpresaDestino; }
     public int     getIdLocalEstoque()      { return idLocalEstoque; }
     public boolean isDedupProdutoPorNome()  { return dedupProdutoPorNome; }
+
+    /**
+     * Verdadeiro quando as duas cargas são da MESMA empresa, e não matriz + filial.
+     *
+     * <p>Acontece na unificação de duas SAÍDAS DE MIGRAÇÃO: o cliente migrou a mesma loja
+     * duas vezes (sistemas diferentes, ou um complemento) e quer um arquivo só. Nesse caso
+     * não há empresa nova para alocar — tudo entra na empresa 1, local 1, que já tem o
+     * movimento da primeira carga. Estoque e títulos então <b>somam</b> no que já está lá,
+     * em vez de exigirem um destino vazio.
+     *
+     * <p>Em matriz + filial continua falso: cada loja tem sua empresa, e um destino com
+     * movimento é sinal de carga repetida — erro que precisa travar.
+     */
+    public boolean isMesmaEmpresa()         { return mesmaEmpresa; }
 
     /**
      * Escopo escolhido pelo operador. Conjunto vazio (ou nulo) significa "tudo" —

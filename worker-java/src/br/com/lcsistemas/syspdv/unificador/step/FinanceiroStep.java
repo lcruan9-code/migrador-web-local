@@ -103,10 +103,7 @@ public class FinanceiroStep extends StepUnificacaoBase {
                 + tabela(ctx.getSchemaFilial(), "receber") + " e WHERE " + emAberto
                 + " AND NOT " + comCliente);
 
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM "
-                + tabela(ctx.getSchemaMatriz(), "receber")
-                + " WHERE id_empresa = " + ctx.getIdEmpresaDestino()),
-                "a empresa de destino ja tem contas a receber");
+        BigDecimal valorAntes = guardaDestinoVazio(ctx, "receber", "a empresa de destino ja tem contas a receber");
 
         Map<String, String> ov = new LinkedHashMap<String, String>();
         ov.put("id_empresa", String.valueOf(ctx.getIdEmpresaDestino()));
@@ -126,7 +123,7 @@ public class FinanceiroStep extends StepUnificacaoBase {
                 montarCopia(ctx, "receber", ov, "e", emAberto + " AND " + comCliente));
 
         conferirTitulos(ctx, "receber", "id_cliente", "cliente",
-                candidatos - semCliente, inseridos, valorEsperado, "venda");
+                candidatos - semCliente, inseridos, valorAntes.add(valorEsperado), "venda");
 
         ContagemStep c = ctx.contagem(nome());
         c.inseridos(inseridos);
@@ -165,10 +162,7 @@ public class FinanceiroStep extends StepUnificacaoBase {
                 + tabela(ctx.getSchemaFilial(), "pagar") + " e WHERE " + emAberto
                 + " AND NOT " + comFornecedor);
 
-        exigirIgual(0, umNumero(ctx, "SELECT COUNT(*) FROM "
-                + tabela(ctx.getSchemaMatriz(), "pagar")
-                + " WHERE id_empresa = " + ctx.getIdEmpresaDestino()),
-                "a empresa de destino ja tem contas a pagar");
+        BigDecimal valorAntes = guardaDestinoVazio(ctx, "pagar", "a empresa de destino ja tem contas a pagar");
 
         Map<String, String> ov = new LinkedHashMap<String, String>();
         ov.put("id_empresa", String.valueOf(ctx.getIdEmpresaDestino()));
@@ -187,7 +181,7 @@ public class FinanceiroStep extends StepUnificacaoBase {
                 montarCopia(ctx, "pagar", ov, "e", emAberto + " AND " + comFornecedor));
 
         conferirTitulos(ctx, "pagar", "id_fornecedor", "fornecedor",
-                candidatos - semFornecedor, inseridos, valorEsperado, "entrada");
+                candidatos - semFornecedor, inseridos, valorAntes.add(valorEsperado), "entrada");
 
         ContagemStep c = ctx.contagem(nome());
         c.inseridos(inseridos);
@@ -225,13 +219,40 @@ public class FinanceiroStep extends StepUnificacaoBase {
 
     // ── Conferência ─────────────────────────────────────────────────────────
 
+    /**
+     * Confere o destino antes de gravar e devolve o valor que já está lá.
+     *
+     * <p>Em matriz + filial o destino tem que estar vazio: título na empresa de destino é
+     * sinal de carga repetida, e deixar passar duplicaria a dívida do cliente. Quando as
+     * duas cargas são da MESMA empresa não há destino vazio para exigir — a empresa 1 já
+     * tem os títulos da primeira carga, e os desta se somam a eles.
+     */
+    private BigDecimal guardaDestinoVazio(UnificadorContexto ctx, String tab, String oQue)
+            throws Exception {
+        String naEmpresa = " WHERE id_empresa = " + ctx.getIdEmpresaDestino();
+        long quantos = umNumero(ctx, "SELECT COUNT(*) FROM "
+                + tabela(ctx.getSchemaMatriz(), tab) + naEmpresa);
+        if (!ctx.isMesmaEmpresa()) {
+            exigirIgual(0, quantos, oQue);
+            return BigDecimal.ZERO;
+        }
+        if (quantos > 0) {
+            ctx.log("[Financeiro] A empresa " + ctx.getIdEmpresaDestino() + " ja tem " + quantos
+                    + " titulo(s) de " + tab + " da outra carga: os desta somam a eles.");
+        }
+        return umValor(ctx, "SELECT IFNULL(SUM(valor_original),0) FROM "
+                + tabela(ctx.getSchemaMatriz(), tab) + naEmpresa);
+    }
+
     private void conferirTitulos(UnificadorContexto ctx, String tab, String colFk, String tabFk,
-                                 long esperado, long inseridos, BigDecimal valorEsperado,
+                                 long esperado, long inseridos, BigDecimal valorFinal,
                                  String tabelaDocumento) throws Exception {
         String naEmpresa = " WHERE id_empresa = " + ctx.getIdEmpresaDestino();
 
         exigirIgual(esperado, inseridos, "titulos de " + tab + " inseridos");
-        exigirDinheiroIgual(valorEsperado, umValor(ctx,
+        // valorFinal é o que a empresa de destino tem que somar NO FIM: o que já estava
+        // lá mais o que esta carga trouxe. Em destino vazio o "já estava" é zero.
+        exigirDinheiroIgual(valorFinal, umValor(ctx,
                 "SELECT IFNULL(SUM(valor_original),0) FROM "
               + tabela(ctx.getSchemaMatriz(), tab) + naEmpresa),
                 "soma de valor_original em " + tab);

@@ -150,7 +150,7 @@ public final class UnificadorExecutor {
                     }
 
                     resultados.add(unificarFilial(conn, jobId, schema, arquivo, alvo,
-                            dedupProdutoPorNome, tabelas, log));
+                            matriz.isSemCadastroEmpresa(), dedupProdutoPorNome, tabelas, log));
                 }
 
                 // O arquivo entregue tem que ser um LC comum: nada de de-para nem de
@@ -203,6 +203,7 @@ public final class UnificadorExecutor {
     private static ResultadoFilial unificarFilial(Connection conn, String jobId,
                                                   String schema, String arquivo,
                                                   AlocacaoProposta alvo,
+                                                  boolean mesmaEmpresa,
                                                   boolean dedupProdutoPorNome,
                                                   Set<String> tabelas,
                                                   LogCallback log) throws Exception {
@@ -218,7 +219,11 @@ public final class UnificadorExecutor {
                 + " da empresa " + alvo.getIdEmpresa() + ".");
 
         UnificadorContexto ctx = new UnificadorContexto(conn, "matriz", schema,
-                alvo.getIdEmpresa(), idLocal, dedupProdutoPorNome, tabelas, log);
+                alvo.getIdEmpresa(), idLocal, mesmaEmpresa, dedupProdutoPorNome, tabelas, log);
+        if (mesmaEmpresa) {
+            log.log("[Unificador] As duas cargas sao da MESMA empresa: estoque e titulos"
+                    + " somam no que ja esta na empresa " + alvo.getIdEmpresa() + ".");
+        }
 
         for (UnificadorStep step : steps()) {
             conn.setAutoCommit(false);

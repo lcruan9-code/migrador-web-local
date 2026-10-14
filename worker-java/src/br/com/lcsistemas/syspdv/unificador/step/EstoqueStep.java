@@ -29,6 +29,12 @@ import java.util.Map;
  *       empresa (no caso validado o local da empresa 2 era o 3).</li>
  * </ol>
  *
+ * <p><b>Mesma empresa</b> ({@link UnificadorContexto#isMesmaEmpresa()}): as duas cargas
+ * são da mesma loja, e o destino é a empresa 1 — que já tem o saldo da primeira carga.
+ * Aí o saldo <b>soma</b> no que está lá, e {@code produto.estoque} soma junto: é o mesmo
+ * estoque da mesma empresa, e deixar o campo parado faria a tela do produto mostrar menos
+ * do que o {@code estoquesaldo}.
+ *
  * Saldo negativo ou zerado e produto que não seja {@code tipo_produto = 'PRODUTO'}
  * ficam de fora.
  */
@@ -67,17 +73,31 @@ public class EstoqueStep extends StepUnificacaoBase {
             garantirTabelaNoDestino(ctx, t);
         }
 
+        boolean somar = ctx.isMesmaEmpresa();
+
         // Retrato do estoque da matriz ANTES — a conferência exige que ele saia intacto.
         long       matrizAntesQtdLinhas = umNumero(ctx, contaSaldoMatriz(ctx));
         BigDecimal matrizAntesTotal     = umValor(ctx,  somaSaldoMatriz(ctx));
         BigDecimal produtoEstoqueAntes  = umValor(ctx,
                 "SELECT IFNULL(SUM(estoque),0) FROM " + tabela(ctx.getSchemaMatriz(), "produto"));
 
-        exigirIgual(0, umNumero(ctx,
-                "SELECT COUNT(*) FROM " + tabela(ctx.getSchemaMatriz(), "estoquesaldo")
-              + " WHERE id_empresa = " + ctx.getIdEmpresaDestino()
-              + "   AND id_localestoque = " + ctx.getIdLocalEstoque()),
-                "a empresa/local de destino ja tem saldo de estoque gravado");
+        // Retrato do DESTINO antes: numa unificação de duas cargas da mesma empresa ele
+        // já vem com movimento, e a conferência passa a ser "antes + esperado".
+        long       destinoAntesLinhas  = umNumero(ctx, contaDestino(ctx, "estoquesaldo"));
+        BigDecimal destinoAntesTotal   = umValor(ctx,  somaDestino(ctx, "estoquesaldo"));
+        long       ajusteAntesLinhas   = umNumero(ctx, contaDestino(ctx, "ajusteestoque"));
+        long       estoqueAntesLinhas  = umNumero(ctx, contaDestino(ctx, "estoque"));
+        BigDecimal estoqueAntesTotal   = umValor(ctx,  somaDestino(ctx, "estoque"));
+
+        if (somar) {
+            // Somar sobre linha repetida multiplicaria o saldo: o UPDATE acertaria as duas.
+            // O LC não tem chave única em (empresa, produto, local), então isso se confere.
+            exigirIgual(0, umNumero(ctx, produtosRepetidosNoDestino(ctx)),
+                    "o destino tem o mesmo produto em mais de uma linha de saldo — somar duplicaria");
+        } else {
+            exigirIgual(0, destinoAntesLinhas,
+                    "a empresa/local de destino ja tem saldo de estoque gravado");
+        }
 
         List<SaldoOrigem> saldos = lerSaldos(ctx);
         Map<Integer, BigDecimal> agregado = AgregadorEstoque.agregar(saldos);
@@ -85,34 +105,37 @@ public class EstoqueStep extends StepUnificacaoBase {
 
         gravarAgregado(ctx, agregado);
 
-        long linhas = gravarTrio(ctx);
+        long linhas = gravarTrio(ctx, somar);
 
         // Conferência do próprio step: origem, ajuste, estoque e saldo com a mesma
         // contagem e o mesmo total, e a matriz sem um único número mexido.
         exigirIgual(agregado.size(), linhas, "linhas gravadas em estoquesaldo");
-        exigirIgual(agregado.size(), umNumero(ctx, contaDestino(ctx, "ajusteestoque")),
+        exigirIgual(ajusteAntesLinhas + agregado.size(),
+                umNumero(ctx, contaDestino(ctx, "ajusteestoque")),
                 "linhas gravadas em ajusteestoque");
-        exigirIgual(agregado.size(), umNumero(ctx, contaDestino(ctx, "estoque")),
+        exigirIgual(estoqueAntesLinhas + agregado.size(),
+                umNumero(ctx, contaDestino(ctx, "estoque")),
                 "linhas gravadas em estoque");
 
-        exigirValorIgual(totalEsperado, umValor(ctx,
-                "SELECT IFNULL(SUM(quantidade),0) FROM " + tabela(ctx.getSchemaMatriz(), "estoquesaldo")
-              + " WHERE id_empresa = " + ctx.getIdEmpresaDestino()
-              + "   AND id_localestoque = " + ctx.getIdLocalEstoque()),
-                "total de estoquesaldo da filial");
-        exigirValorIgual(totalEsperado, umValor(ctx,
-                "SELECT IFNULL(SUM(quantidade),0) FROM " + tabela(ctx.getSchemaMatriz(), "estoque")
-              + " WHERE id_empresa = " + ctx.getIdEmpresaDestino()
-              + "   AND id_localestoque = " + ctx.getIdLocalEstoque()),
-                "total de estoque da filial");
+        exigirValorIgual(destinoAntesTotal.add(totalEsperado),
+                umValor(ctx, somaDestino(ctx, "estoquesaldo")),
+                "total de estoquesaldo no destino");
+        exigirValorIgual(estoqueAntesTotal.add(totalEsperado),
+                umValor(ctx, somaDestino(ctx, "estoque")),
+                "total de estoque no destino");
 
         exigirIgual(matrizAntesQtdLinhas, umNumero(ctx, contaSaldoMatriz(ctx)),
                 "o estoque da matriz mudou de tamanho");
         exigirValorIgual(matrizAntesTotal, umValor(ctx, somaSaldoMatriz(ctx)),
                 "o total de estoque da matriz mudou");
-        exigirValorIgual(produtoEstoqueAntes, umValor(ctx,
+
+        // Mesma empresa: produto.estoque sobe junto, exatamente o que entrou. Empresas
+        // diferentes: o campo é a visão da empresa 1 e não pode ter se mexido.
+        exigirValorIgual(somar ? produtoEstoqueAntes.add(totalEsperado) : produtoEstoqueAntes,
+                umValor(ctx,
                 "SELECT IFNULL(SUM(estoque),0) FROM " + tabela(ctx.getSchemaMatriz(), "produto")),
-                "produto.estoque da matriz foi alterado");
+                somar ? "produto.estoque nao somou o saldo da outra carga"
+                      : "produto.estoque da matriz foi alterado");
 
         long comSaldo = 0;
         for (SaldoOrigem s : saldos) if (s.getQuantidade() > 0) comSaldo++;
@@ -195,15 +218,22 @@ public class EstoqueStep extends StepUnificacaoBase {
      * divergência (entrada), movimento de tipo AE amarrado ao ajuste pelo
      * {@code id_controle}, e o saldo final.
      */
-    private static long gravarTrio(UnificadorContexto ctx) throws SQLException {
+    private static long gravarTrio(UnificadorContexto ctx, boolean somar) throws SQLException {
         String empresa = String.valueOf(ctx.getIdEmpresaDestino());
         String local   = String.valueOf(ctx.getIdLocalEstoque());
         String natop   = String.valueOf(UnificadorContexto.ID_NATOP_AJUSTE_ENTRADA);
         String usuario = String.valueOf(UnificadorContexto.ID_USUARIO_PADRAO);
         String origem  = tabela(ctx.getSchemaMatriz(), SALDO_AGREGADO);
+        String ajustes = tabela(ctx.getSchemaMatriz(), "ajusteestoque");
+
+        // O movimento sai dos ajustes GRAVADOS AGORA. Sem esta marca d'água, uma segunda
+        // carga para o mesmo destino reencontraria os ajustes da primeira pela obs e
+        // duplicaria o movimento dela — o que só acontece quando o destino se repete,
+        // isto é, exatamente no caso da mesma empresa.
+        long ultimoAjusteAntes = umNumero(ctx, "SELECT IFNULL(MAX(id),0) FROM " + ajustes);
 
         executar(ctx,
-                "INSERT INTO " + tabela(ctx.getSchemaMatriz(), "ajusteestoque")
+                "INSERT INTO " + ajustes
               + " (id_empresa, id_localestoque, id_naturezaoperacao, id_usuario, id_produto,"
               + "  id_lote, estoque_desejado, estoque_antigo, diferenca, data_hora, obs, status) "
               + "SELECT " + empresa + ", " + local + ", " + natop + ", " + usuario + ", s.id_produto,"
@@ -217,15 +247,45 @@ public class EstoqueStep extends StepUnificacaoBase {
               + "SELECT a.id_empresa, a.id_localestoque, a.id_naturezaoperacao, a.id, a.id_produto,"
               + " 0, a.diferenca, a.data_hora, 'E', 'AE',"
               + " 'AJUSTE DE ESTOQUE RAPIDO', 'UNIFICACAO DE EMPRESAS' "
-              + "FROM " + tabela(ctx.getSchemaMatriz(), "ajusteestoque") + " a "
-              + "WHERE a.id_empresa = " + empresa + " AND a.id_localestoque = " + local
+              + "FROM " + ajustes + " a "
+              + "WHERE a.id > " + ultimoAjusteAntes
+              + "  AND a.id_empresa = " + empresa + " AND a.id_localestoque = " + local
               + "  AND a.obs = 'UNIFICACAO DE EMPRESAS'");
 
-        return executar(ctx,
-                "INSERT INTO " + tabela(ctx.getSchemaMatriz(), "estoquesaldo")
+        String saldo = tabela(ctx.getSchemaMatriz(), "estoquesaldo");
+        long somados = 0;
+
+        if (somar) {
+            // UPDATE antes do INSERT: o que já tem linha no destino soma nela, e o INSERT
+            // logo abaixo só pega quem sobrou sem linha. O LC não tem chave única em
+            // (id_empresa, id_produto, id_localestoque), então não dá para usar
+            // ON DUPLICATE KEY UPDATE — a repetição já foi conferida antes de chegar aqui.
+            somados = executar(ctx,
+                    "UPDATE " + saldo + " es"
+                  + " JOIN " + origem + " s ON s.id_produto = es.id_produto"
+                  + "  SET es.quantidade = IFNULL(es.quantidade,0) + s.quantidade,"
+                  + "      es.datahora_alteracao = NOW()"
+                  + " WHERE es.id_empresa = " + empresa + " AND es.id_localestoque = " + local);
+
+            // Mesma empresa, mesmo campo: o estoque visível do produto sobe junto.
+            executar(ctx,
+                    "UPDATE " + tabela(ctx.getSchemaMatriz(), "produto") + " p"
+                  + " JOIN " + origem + " s ON s.id_produto = p.id"
+                  + "  SET p.estoque = IFNULL(p.estoque,0) + s.quantidade");
+        }
+
+        long inseridos = executar(ctx,
+                "INSERT INTO " + saldo
               + " (id_empresa, id_produto, id_localestoque, quantidade, datahora_alteracao) "
               + "SELECT " + empresa + ", s.id_produto, " + local + ", s.quantidade, NOW() "
-              + "FROM " + origem + " s");
+              + "FROM " + origem + " s "
+              + (somar
+                  ? "LEFT JOIN " + saldo + " es ON es.id_produto = s.id_produto"
+                  + "  AND es.id_empresa = " + empresa + " AND es.id_localestoque = " + local + " "
+                  + "WHERE es.id IS NULL"
+                  : ""));
+
+        return somados + inseridos;
     }
 
     // ── Conferência ─────────────────────────────────────────────────────────
@@ -234,6 +294,21 @@ public class EstoqueStep extends StepUnificacaoBase {
         return "SELECT COUNT(*) FROM " + tabela(ctx.getSchemaMatriz(), tab)
              + " WHERE id_empresa = " + ctx.getIdEmpresaDestino()
              + "   AND id_localestoque = " + ctx.getIdLocalEstoque();
+    }
+
+    private static String somaDestino(UnificadorContexto ctx, String tab) {
+        return "SELECT IFNULL(SUM(quantidade),0) FROM " + tabela(ctx.getSchemaMatriz(), tab)
+             + " WHERE id_empresa = " + ctx.getIdEmpresaDestino()
+             + "   AND id_localestoque = " + ctx.getIdLocalEstoque();
+    }
+
+    /** Quantos produtos aparecem em mais de uma linha de saldo do destino. */
+    private static String produtosRepetidosNoDestino(UnificadorContexto ctx) {
+        return "SELECT COUNT(*) FROM (SELECT id_produto FROM "
+             + tabela(ctx.getSchemaMatriz(), "estoquesaldo")
+             + " WHERE id_empresa = " + ctx.getIdEmpresaDestino()
+             + "   AND id_localestoque = " + ctx.getIdLocalEstoque()
+             + " GROUP BY id_produto HAVING COUNT(*) > 1) d";
     }
 
     /** O estoque da matriz é tudo que NÃO está na empresa de destino desta filial. */
