@@ -578,6 +578,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("torge".equalsIgnoreCase(sistema)) {
+            // TORGE — SQLite do PDV + os relatorios do sistema online, tudo num ZIP so'.
+            // O .db traz produto e cliente; o custo vem do ListagemProdutos.csv, o contas a
+            // receber do ContasReceber.csv e o fornecedor de um relatorio em PDF — nenhum
+            // deles existe no SQLite. Os companheiros ficam na mesma pasta do .db
+            // (ver PastaTorge). Sem categoria e sem contas a pagar: o TORGE nao exporta.
+            // Isolado em pacote proprio br.com.lcsistemas.syspdv.torge.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.torge.MigracaoTorge(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("siac".equalsIgnoreCase(sistema)) {
             // SIAC — origem DBF (FoxPro/dBase): a pasta com os .DBF e' o banco, sem servidor
             // nem driver (leitor em br.com.lcsistemas.syspdv.dbf). SACMERC (produto, ate' 4

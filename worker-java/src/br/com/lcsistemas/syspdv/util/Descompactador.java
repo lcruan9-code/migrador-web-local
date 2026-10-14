@@ -60,6 +60,24 @@ public final class Descompactador {
             ".nx1",                                      // NexusDB (NEX) — a pasta inteira
             ".xlsx", ".xls", ".csv"));                   // planilha
 
+    /**
+     * As extensões aceitas para ESTE sistema.
+     *
+     * <p>Quase todo sistema manda um arquivo só e a lista inteira serve. O TORGE não: o ZIP
+     * dele carrega o banco SQLite <b>mais</b> os relatórios que o sistema online exporta
+     * (contas a receber e custo em {@code .csv}, fornecedores em {@code .pdf}). Como o
+     * {@link #extrair} escolhe o MAIOR arquivo aceito, um {@code .csv} de produtos maior que o
+     * banco faria o worker tentar abrir uma planilha como SQLite. Aqui a lista é estreitada
+     * para o banco, e os companheiros continuam na mesma pasta para os steps lerem.
+     */
+    public static List<String> extensoesDoSistema(String sistema) {
+        if ("torge".equalsIgnoreCase(sistema)) {
+            return java.util.Collections.unmodifiableList(
+                java.util.Arrays.asList(".db", ".sqlite", ".sqlite3"));
+        }
+        return EXTENSOES_ORIGEM;
+    }
+
     private Descompactador() {
     }
 

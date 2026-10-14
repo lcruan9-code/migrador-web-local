@@ -83,6 +83,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "neopdv",   grupo: "firebird",  label: "NEOPDV",                 arquivo: ".FDB / .FBK",    sigla: "NE" },
   // ── DBF (FoxPro/dBase): a pasta inteira e' o banco ──
   { value: "siac",     grupo: "dbf",       label: "SIAC",                   arquivo: "pasta .DBF (.zip)", sigla: "SI" },
+  { value: "torge",    grupo: "sqlite",    label: "Torge",                  arquivo: ".db + relatorios (.zip)", sigla: "TO" },
   { value: "resulth",  grupo: "firebird",  label: "Result Business",        arquivo: ".FB / .FDB",     sigla: "RB" },
   { value: "interage", grupo: "firebird",  label: "Interage",               arquivo: ".FDB / .FBK",    sigla: "IT" },
   { value: "cplus",    grupo: "firebird",  label: "C-Plus",                 arquivo: ".FDB / .FBK",    sigla: "CP" },
@@ -267,6 +268,11 @@ export const SISTEMAS_NEXUSDB = new Set(["nex"]);
  */
 export const SISTEMAS_DBF = new Set(["siac"]);
 /**
+ * TORGE: o ZIP leva o SQLite do PDV MAIS os relatórios do sistema online (contas a receber e
+ * custo em .csv, fornecedores em .pdf) — nenhum deles existe dentro do banco.
+ */
+export const SISTEMAS_ZIP_COM_RELATORIOS = new Set(["torge"]);
+/**
  * Origem é PLANILHA, não banco: o operador envia um arquivo por entidade (produtos,
  * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o
  * sistema não entrega banco — o que ele exporta são esses relatórios.
@@ -305,6 +311,8 @@ export function accitaExtensoes(sistema: string): string {
   if (SISTEMAS_NEXUSDB.has(sistema)) return ".zip,.rar";
   // SIAC: a origem e' a pasta com os .DBF inteira — so' compactada da' para enviar.
   if (SISTEMAS_DBF.has(sistema)) return ".zip,.rar";
+  // TORGE: o .db sozinho nao basta — tem de vir compactado com os relatorios ao lado.
+  if (SISTEMAS_ZIP_COM_RELATORIOS.has(sistema)) return ".zip,.rar";
   // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.
   if (sistema === "ecocentauro") return ".eco,.fdb,.fbk,.zip,.rar";
   // Sistemas implementados: comportamento idêntico ao de sempre (contrato).
@@ -368,6 +376,9 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // entao o step existe mas nunca rodou sobre titulo de verdade. Liberar quando um cliente
   // com contas a pagar for conferido contra relatorio do proprio SIAC.
   siac: ["pagar"],
+  // TORGE: nao existe contas a pagar em nenhuma das fontes (nem no SQLite, nem nos
+  // relatorios), e categoria o sistema nao exporta.
+  torge: ["pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────

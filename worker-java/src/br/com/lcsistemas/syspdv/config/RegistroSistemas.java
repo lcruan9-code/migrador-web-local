@@ -189,6 +189,10 @@ public final class RegistroSistemas {
         // br.com.lcsistemas.syspdv.dbf.
         MAP.put("siac", new Origem("dbf", "", ""));
 
+        // TORGE: o banco do PDV e' SQLite, mas o ZIP traz junto os relatorios do sistema
+        // online (contas a receber, custo e fornecedores) — ver br.com.lcsistemas.syspdv.torge.
+        MAP.put("torge", new Origem("sqlite", "", ""));
+
         // ── Importador genérico de EXCEL/planilha ──────────────────────────────
         // Origem não é banco: o portal envia as linhas já normalizadas (JSON) como
         // "arquivo"; o MigracaoEngine lê o JSON e injeta os registros no contexto.
