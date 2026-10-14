@@ -273,6 +273,32 @@ export const SISTEMAS_DBF = new Set(["siac"]);
  * custo em .csv, fornecedores em .pdf) — nenhum deles existe dentro do banco.
  */
 export const SISTEMAS_ZIP_COM_RELATORIOS = new Set(["torge"]);
+
+/**
+ * O que precisa estar DENTRO do pacote (.zip/.rar), por sistema.
+ *
+ * Para quase todo sistema o pacote leva um arquivo só e não há o que explicar. O TORGE é a
+ * exceção: metade do cadastro está no banco do PDV e metade nos relatórios do sistema online,
+ * e o worker lê os quatro. Faltando um, aquele grupo migra vazio — e hoje o operador só
+ * descobre isso DEPOIS de rodar, olhando um número zerado.
+ *
+ * Fica aqui, ao lado do resto do que se sabe de cada sistema, e aparece na etapa "O que
+ * migrar" para o operador conferir ANTES de ir buscar os arquivos com o cliente.
+ */
+export type ArquivoDoPacote = { arquivo: string; traz: string };
+
+export const ARQUIVOS_DO_PACOTE: Record<string, ArquivoDoPacote[]> = {
+  torge: [
+    { arquivo: "TorgeDB.db",
+      traz: "o banco do PDV — produtos e clientes" },
+    { arquivo: "ContasReceber.csv",
+      traz: "os títulos em aberto, que não existem dentro do banco" },
+    { arquivo: "ListagemProdutos.csv",
+      traz: "o preço de custo, que não existe dentro do banco" },
+    { arquivo: "Relatorio_Listagem_de_Fornecedores.pdf",
+      traz: "os fornecedores, que não existem nem como tabela no banco" },
+  ],
+};
 /**
  * Origem é PLANILHA, não banco: o operador envia um arquivo por entidade (produtos,
  * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o

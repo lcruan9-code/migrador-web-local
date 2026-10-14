@@ -20,6 +20,7 @@ import "./assistente.css";
 import {
   SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
   SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, SISTEMAS_PLANILHA, SISTEMAS_PLANILHA_OPCIONAL,
+  ARQUIVOS_DO_PACOTE,
   aceitaMultiplos, accitaExtensoes,
   autoMapearColunas, tabelasDosGrupos, ESTADOS_DEFAULT,
   SISTEMAS_POR_PAGINA, sistemasDoGrupo, paginasDoGrupo, nomesResumidos,
@@ -623,6 +624,7 @@ export default function AssistenteMigracao() {
 
   /* ── Grupos de tabelas (com dependências) ── */
   const indisponiveis = SISTEMA_GRUPOS_INDISPONIVEIS[sistema] ?? [];
+  const arquivosDoPacote = ARQUIVOS_DO_PACOTE[sistema] ?? [];
 
   /* ── Local de estoque ─────────────────────────────────────────────────────
      Só faz sentido quando o sistema guarda saldo por depósito E o operador
@@ -1394,6 +1396,27 @@ export default function AssistenteMigracao() {
                         {indisponiveis.map((g) => GRUPOS_TABELAS[g]?.label ?? g).join(", ")}{" "}
                         {indisponiveis.length > 1 ? "não são migrados" : "não é migrado"} automaticamente
                         e {indisponiveis.length > 1 ? "ficam bloqueados" : "fica bloqueado"} abaixo.
+                      </div>
+                    )}
+                    {/* O que tem de vir DENTRO do pacote.
+                        Sistema que junta banco + relatorios (hoje so' o TORGE) migra um grupo
+                        VAZIO quando falta um arquivo, e o operador so' descobre depois de
+                        rodar. A lista fica aqui para ele conferir ANTES de ir buscar com o
+                        cliente — um arquivo por linha, que e' como se confere. */}
+                    {arquivosDoPacote.length > 0 && (
+                      <div className="map-note pacote-note">
+                        📦 O <b>.zip</b> ou <b>.rar</b> do <b>{sistemaSel?.label ?? sistema}</b>{" "}
+                        precisa levar <b>{arquivosDoPacote.length} arquivos</b>. Sem algum deles,
+                        aquele grupo migra vazio:
+                        <ul className="pacote-lista">
+                          {arquivosDoPacote.map((a) => (
+                            <li key={a.arquivo}>
+                              <code>{a.arquivo}</code> <span>— {a.traz}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        O nome do arquivo pode ser outro: o worker reconhece cada relatório pelo
+                        conteúdo.
                       </div>
                     )}
                     {SECOES_TABELAS.map((sec) => (
