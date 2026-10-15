@@ -65,7 +65,7 @@ import java.util.logging.Logger;
     public void executar(Connection conn) throws Exception {
         List<MigracaoStep> steps = buildSteps();
         int total = steps.size();
-        log("[SIC] Iniciando " + total + " steps (SIAC .DBF → lc_sistemas)...");
+        log("[SIC] Iniciando " + total + " steps (SIC Paradox .DB → lc_sistemas)...");
 
         for (int i = 0; i < total; i++) {
             if (isCancelado()) throw new MigracaoException(NOME, "Cancelado no step " + (i + 1) + "/" + total);
