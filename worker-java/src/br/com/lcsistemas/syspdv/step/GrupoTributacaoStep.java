@@ -31,6 +31,26 @@ import java.util.Map;
  */
 public class GrupoTributacaoStep extends StepBase {
 
+    /**
+     * Liga cada produto ao grupo de tributação dele.
+     *
+     * <p>Fica numa constante para o teste rodar <b>esta</b> string contra um H2 de verdade.
+     * O destino da migração é H2 em modo MySQL — não um MySQL —, e os dois não aceitam a
+     * mesma coisa: em 15/10/2026 esta consulta foi reescrita como {@code UPDATE ... JOIN},
+     * que o MySQL aceita e o H2 recusa com "expected SET", derrubando o último passo de
+     * TODOS os sistemas em produção. A forma abaixo é a que o H2 aceita.
+     */
+    static final String SQL_LIGAR_GRUPO =
+            "UPDATE lc_sistemas.produto p" +
+            "  SET p.id_grupotributacao = (" +
+            "    SELECT MIN(g.id) FROM TRIBUTACAO t" +
+            "    LEFT JOIN lc_sistemas.grupotributacao g ON g.nome = t.nome" +
+            "    WHERE t.id_produto = p.id" +
+            "  )" +
+            "  WHERE EXISTS (" +
+            "    SELECT 1 FROM TRIBUTACAO t WHERE t.id_produto = p.id" +
+            "  )";
+
     private static final String UF_FALLBACK = "PA";
 
     @Override
@@ -184,18 +204,7 @@ public class GrupoTributacaoStep extends StepBase {
             "CREATE INDEX idx_gt_nome_migracao ON lc_sistemas.grupotributacao (nome)",
             "indice temporario em grupotributacao.nome");
 
-        // Uma referencia so' a TRIBUTACAO, de proposito: ela e' TEMPORARY, e o MySQL
-        // recusa citar uma temporaria duas vezes na mesma instrucao ("Can't reopen
-        // table"). A MariaDB aceita — e e' nela que o LC roda —, mas destino em MySQL
-        // derrubava o ultimo passo da migracao. O JOIN faz o papel do EXISTS e o LEFT
-        // JOIN o do MIN(), inclusive gravando NULL quando nenhum grupo casa.
-        execUpdate(ctx.getDestinoConn(),
-            "UPDATE lc_sistemas.produto p" +
-            "  JOIN TRIBUTACAO t ON t.id_produto = p.id" +
-            "  LEFT JOIN (" +
-            "    SELECT nome, MIN(id) AS id FROM lc_sistemas.grupotributacao GROUP BY nome" +
-            "  ) g ON g.nome = t.nome" +
-            "  SET p.id_grupotributacao = g.id");
+        execUpdate(ctx.getDestinoConn(), SQL_LIGAR_GRUPO);
 
         // ── 6. Drop temporária e índice de apoio ──────────────────────────────
         execIgnore(ctx.getDestinoConn(),
