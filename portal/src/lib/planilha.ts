@@ -42,6 +42,107 @@ export function acharCabecalho(aoa: unknown[][]): number {
   return 0;
 }
 
+/* ── Relatório em blocos (VELO Sistemas) ──────────────────────────────────── */
+
+/** Quantos blocos no começo do arquivo bastam para reconhecer o formato. */
+const BLOCOS_PARA_RECONHECER = 2;
+
+const semAcento = (v: string) =>
+  v.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+/** A primeira célula da linha, já sem acento e em minúscula. */
+const primeira = (linha: unknown[]) => semAcento(String(linha?.[0] ?? ""));
+
+/**
+ * O relatório de produtos do VELO não é uma tabela: é um bloco de TRÊS linhas que se repete.
+ *
+ * ```
+ *   A="Código de Barras:"   E="103,PG706,PG707,7891235002678,PG709"   <- a grade
+ *   A="Código" C="Produto" G="Referência" I="Estoque" ...             <- cabeçalho, de novo
+ *   A=103      C="SAPATILHA ..."          I=5 ...                     <- o produto
+ * ```
+ *
+ * <p>Lido como tabela comum, o cabeçalho repetido vira linha de dado e a linha de barras vira
+ * um produto chamado "Código de Barras:". No arquivo de referência (out/2026) são 617 produtos
+ * em 1.851 linhas.
+ */
+export function ehRelatorioEmBlocos(aoa: unknown[][]): boolean {
+  let barras = 0, cabecalhos = 0;
+  for (const linha of aoa) {
+    const a = primeira(linha as unknown[]);
+    if (a.startsWith("codigo de barras")) barras++;
+    else if (a === "codigo") cabecalhos++;
+  }
+  return barras >= BLOCOS_PARA_RECONHECER && cabecalhos >= BLOCOS_PARA_RECONHECER;
+}
+
+/**
+ * Desdobra o relatório em blocos numa tabela comum: <b>uma linha por código da grade</b>.
+ *
+ * <p>No VELO um produto carrega vários códigos — tamanhos e cores da mesma peça. O LC não tem
+ * grade: cada código vira um produto próprio, repetindo o resto da informação. É a mesma regra
+ * já usada no NEOPDV e no HIPER.
+ *
+ * <p><b>O estoque fica só na primeira linha.</b> Repetir o saldo em cada variação multiplicaria
+ * o estoque da loja pelo tamanho da grade — 5 pares viram 35 se a peça tem 7 numerações.
+ *
+ * <p>O primeiro item da lista é o código do próprio produto, não um código de barras; ele sai
+ * fora quando confere com a coluna "Código" da linha de dados. Os demais entram como estão:
+ * parte são GTIN de verdade (3.393 no arquivo de referência) e parte são códigos internos do
+ * sistema, tipo `PG706` (1.568) — quem decide o que é código de barras legível é o
+ * {@code AjusteGeralStep} do worker, no fim da migração.
+ *
+ * @returns a matriz achatada, com "Código de Barras" como última coluna
+ */
+export function expandirRelatorioEmBlocos(aoa: unknown[][]): unknown[][] {
+  const COLUNA_BARRAS = "Código de Barras";
+  let cabecalho: unknown[] | null = null;
+  const saida: unknown[][] = [];
+  let grade: string[] = [];
+  let esperandoDado = false;
+
+  for (const bruta of aoa) {
+    const linha = bruta as unknown[];
+    const a = primeira(linha);
+
+    if (a.startsWith("codigo de barras")) {
+      // A lista mora na primeira célula preenchida depois da primeira — no arquivo de
+      // referência é a coluna E, mas não vale fixar a coluna: o relatório é gerado com
+      // células mescladas e a posição muda com a largura escolhida na exportação.
+      const lista = linha.slice(1).map((c) => String(c ?? "").trim()).find((v) => v !== "") ?? "";
+      grade = lista.split(",").map((v) => v.trim()).filter((v) => v !== "");
+      esperandoDado = false;
+      continue;
+    }
+    if (a === "codigo") {
+      if (!cabecalho) cabecalho = [...linha, COLUNA_BARRAS];
+      esperandoDado = true;
+      continue;
+    }
+    if (!esperandoDado || a === "") continue;
+
+    // Linha de dado. O primeiro item da grade é o código do produto, não uma barra.
+    const codigo = String(linha[0] ?? "").trim();
+    const variacoes = grade.length > 0 && grade[0] === codigo ? grade.slice(1) : grade;
+    const iEstoque = cabecalho ? cabecalho.findIndex(
+      (h) => semAcento(String(h ?? "")) === "estoque") : -1;
+
+    if (variacoes.length === 0) {
+      saida.push([...linha, ""]);
+    } else {
+      variacoes.forEach((barra, i) => {
+        const copia = [...linha];
+        if (i > 0 && iEstoque >= 0) copia[iEstoque] = "0";
+        saida.push([...copia, barra]);
+      });
+    }
+    grade = [];
+    esperandoDado = false;
+  }
+
+  return cabecalho ? [cabecalho, ...saida] : aoa;
+}
+
 /**
  * Celula -> texto. Data vira ISO: `String(new Date())` viraria "Mon Dec 05 2026 ...".
  *

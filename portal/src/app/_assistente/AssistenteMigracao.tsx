@@ -38,7 +38,8 @@ import {
   type ResultadoExtracao, type LocalEstoque,
 } from "@/lib/migracaoApi";
 
-import { acharCabecalho, juntarPlanilhas, linhasDaPlanilha, valorCelula,
+import { acharCabecalho, ehRelatorioEmBlocos, expandirRelatorioEmBlocos,
+         juntarPlanilhas, linhasDaPlanilha, valorCelula,
   type ParteDePlanilha } from "@/lib/planilha";
 
 import SeletorCidade from "./SeletorCidade";
@@ -585,8 +586,13 @@ export default function AssistenteMigracao() {
         const buf = await f.arrayBuffer();
         const wb = XLSX.read(buf, { type: "array", cellDates: true });
         const ws = wb.Sheets[wb.SheetNames[0]];
-        const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, defval: "" });
-        if (aoa.length < 2) { setErro(`"${f.name}" precisa de cabeçalho + ao menos 1 linha.`); return; }
+        const cru = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, defval: "" });
+        if (cru.length < 2) { setErro(`"${f.name}" precisa de cabeçalho + ao menos 1 linha.`); return; }
+        // O VELO nao exporta tabela: exporta um bloco de 3 linhas por produto, com a grade
+        // numa linha so'. Vira tabela comum aqui, uma linha por codigo da grade — para o
+        // resto do fluxo e' uma planilha qualquer. Relatorio que nao e' em blocos passa
+        // direto, sem tocar em nada.
+        const aoa = ehRelatorioEmBlocos(cru) ? expandirRelatorioEmBlocos(cru) : cru;
         const iCab = acharCabecalho(aoa);
         partes.push({
           fileName: f.name,

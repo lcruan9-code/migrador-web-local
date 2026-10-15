@@ -160,8 +160,15 @@ if ($tunelVivo -and $url) {
 
     Remove-Item $LogTunel, $LogTunelErr -Force -ErrorAction SilentlyContinue
     Escrever 'Abrindo o tunel Cloudflare...'
+    # --protocol http2 NAO e' preferencia: o padrao (QUIC, sobre UDP) derruba
+    # download grande. Em 15/10/2026 o .sql de uma migracao matou o tunel com
+    # "failed to accept QUIC stream: timeout: no recent network activity", e ele
+    # reconectou 3x em 1 minuto - para quem estava no site, o servidor "caiu".
+    # O worker nunca parou; quem caiu foi o transporte. HTTP/2 vai sobre TCP e
+    # aguenta transferencia longa.
     Start-Process -FilePath $Cloudflared `
-        -ArgumentList 'tunnel', '--url', 'http://localhost:8080', '--no-autoupdate' `
+        -ArgumentList 'tunnel', '--url', 'http://localhost:8080', '--no-autoupdate',
+                      '--protocol', 'http2' `
         -WindowStyle Hidden `
         -RedirectStandardOutput $LogTunel -RedirectStandardError $LogTunelErr
 
