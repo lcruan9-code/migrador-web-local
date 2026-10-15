@@ -30,6 +30,14 @@ public final class EngineEmbedded {
     private static final String FB40 = "Firebird-4.0.6.manual";
     private static final String FB30 = "Firebird-3.0.14.manual";
     private static final String FB25 = "Firebird-2.5.9.manual";
+    /**
+     * Firebird 1.5 — o unico que abre ODS 10.
+     *
+     * <p>O 2.5 recusa ODS abaixo de 11, e NAO com erro de ODS: devolve "is not a valid
+     * database" (ISC 335544323), que nao casa com o detector por mensagem. Por isso o
+     * TOTAL CONTROL nunca migrou — o worker nem sabia dizer o que estava errado.
+     */
+    private static final String FB15 = "Firebird-1.5.manual";
 
     private static final Pattern ODS_GSTAT = Pattern.compile("ODS version\\s+(\\d+)\\.(\\d+)");
 
@@ -50,13 +58,20 @@ public final class EngineEmbedded {
         String alvo;
         if (major >= 13)     alvo = (minor >= 1) ? FB50 : FB40;   // 13.0 = FB4 | 13.1 = FB5
         else if (major == 12) alvo = FB30;
-        else if (major >= 10) alvo = FB25;
+        // ODS 11.x e' Firebird 2.0/2.1/2.5 — todos abrem no 2.5.
+        else if (major == 11) alvo = FB25;
+        // ODS 10 e' Firebird 1.x/InterBase 6, e so' o 1.5 abre (TOTAL CONTROL / CONTROL PDV).
+        // O 1.5 so' existe em 32 bits, entao por aqui — acesso EMBEDDED, que carrega a DLL
+        // dentro da JVM — ele vai falhar na validacao de arquitetura, com a mensagem certa.
+        // O caminho que funciona para ODS 10 e' o SERVIDOR (ver GerenciadorFirebird), onde o
+        // fbserver.exe roda em processo proprio e o Jaybird conversa por TCP.
+        else if (major == 10) alvo = FB15;
         else                  alvo = FB40;                        // header ilegível: mantém o padrão
 
         String ods = (major < 0) ? "?" : (major + "." + (minor < 0 ? "x" : minor));
         File pasta = new File(pastaFirebird, alvo);
         if (!pasta.isDirectory()) {
-            File fallback = primeiraExistente(pastaFirebird, FB50, FB40, FB30, FB25);
+            File fallback = primeiraExistente(pastaFirebird, FB50, FB40, FB30, FB25, FB15);
             if (fallback == null) {
                 throw new IllegalStateException("Nenhum engine Firebird encontrado em " + pastaFirebird);
             }

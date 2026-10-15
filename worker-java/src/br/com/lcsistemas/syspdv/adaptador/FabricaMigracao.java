@@ -601,6 +601,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("totalcontrol".equalsIgnoreCase(sistema)) {
+            // TOTAL CONTROL / CONTROL PDV — Firebird ODS 10 (o mais antigo que o worker abre).
+            // PRODUTOS (unidade/grupo/fabricante soltos como texto dentro do produto),
+            // PESSOAFISICA + PESSOAJURIDICA (cadastro partido por tipo de pessoa),
+            // FORNECEDORES, RECEBER e PAGAR — aberto e baixado em tabelas separadas.
+            // Endereco por NOME da cidade + UF. Isolado em ...syspdv.totalcontrol.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.totalcontrol.MigracaoTotalControl(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sic".equalsIgnoreCase(sistema)) {
             // SIC (WinSIC) — origem PARADOX (Borland/BDE): a pasta com os .DB e' o banco, sem
             // servidor nem driver (leitor em br.com.lcsistemas.syspdv.paradox, memo no .MB).

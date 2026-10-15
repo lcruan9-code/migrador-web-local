@@ -615,16 +615,26 @@ public class MigracaoEngine {
                     }
                 }
 
-                // Só auto-retry para erros de ODS incompatível
+                // Auto-retry para erro de ODS incompatível — e tambem para o "is not a
+                // valid database" (335544323), que e' o que o Firebird 2.5 responde quando o
+                // arquivo e' ODS 10 (Firebird 1.x/InterBase). Ali ele NAO diz que o problema
+                // e' o ODS, entao sem este caso o TOTAL CONTROL morria sem diagnostico.
                 boolean ehOds = msg.contains("335544379") || msg.contains("on-disk structure");
-                if (!ehOds) {
+                boolean ehBancoInvalido = msg.contains("335544323")
+                                       || msg.contains("is not a valid database");
+                if (!ehOds && !ehBancoInvalido) {
                     throw new MigracaoException("Conexão Firebird",
                         traduzirErroFirebird(msg), e);
                 }
 
                 VersaoFirebird necessaria = GerenciadorFirebird.detectarVersaoPorODS(msg);
                 if (necessaria == VersaoFirebird.DESCONHECIDA) {
-                    logCallback.log("[Firebird] ODS não reconhecido na mensagem: " + msg);
+                    // A mensagem nao disse — pergunta ao proprio arquivo.
+                    necessaria = GerenciadorFirebird.detectarVersaoPorArquivo(
+                        new java.io.File(config.getFbArquivo()));
+                }
+                if (necessaria == VersaoFirebird.DESCONHECIDA) {
+                    logCallback.log("[Firebird] ODS não reconhecido na mensagem nem no header: " + msg);
                     throw new MigracaoException("Conexão Firebird",
                         traduzirErroFirebird(msg), e);
                 }

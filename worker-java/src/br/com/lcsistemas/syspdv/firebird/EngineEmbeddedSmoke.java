@@ -33,6 +33,16 @@ public class EngineEmbeddedSmoke {
         File[] engines = fbDir.listFiles(File::isDirectory);
         check(engines != null && engines.length > 0, "pastas de engine encontradas");
         for (File e : engines != null ? engines : new File[0]) {
+            // O Firebird 1.5 so' existe em 32 bits — aquela linha terminou antes do x64 virar
+            // padrao. Ele entrou no bundle para abrir ODS 10 (TOTAL CONTROL) pelo SERVIDOR,
+            // que e' processo separado e conversa por TCP com o driver Java puro: a
+            // arquitetura da JVM nao entra na conta. So' o acesso EMBEDDED carregaria a DLL
+            // dentro da JVM, e para ODS 10 esse caminho nao existe em 64 bits.
+            if (e.getName().contains("Firebird-1.5")) {
+                System.out.println("  --   " + e.getName()
+                    + " — 32 bits de proposito: serve o servidor, nao o embedded.");
+                continue;
+            }
             File nativo = EngineEmbedded.dirNativo(e);
             try {
                 EngineEmbedded.validarArquitetura(nativo);

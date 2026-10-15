@@ -82,6 +82,8 @@ export const SISTEMAS: Sistema[] = [
   { value: "galago",   grupo: "firebird",  label: "Galago",                 arquivo: ".FDB / .FBK",    sigla: "GA" },
   { value: "acmil",    grupo: "firebird",  label: "ACMIL",                  arquivo: ".FDB / .FBK",    sigla: "AC" },
   { value: "neopdv",   grupo: "firebird",  label: "NEOPDV",                 arquivo: ".FDB / .FBK",    sigla: "NE" },
+  // ODS 10 (Firebird 1.x/InterBase) — o mais antigo que o worker abre; ver EngineEmbedded.
+  { value: "totalcontrol", grupo: "firebird", label: "Total Control / Control PDV", arquivo: ".FDB / .FBK", sigla: "TC" },
   // ── DBF (FoxPro/dBase): a pasta inteira e' o banco ──
   { value: "siac",     grupo: "dbf",       label: "SIAC",                   arquivo: "pasta .DBF (.zip)", sigla: "SI" },
   // ── Paradox (Borland/BDE): a pasta inteira e' o banco ──

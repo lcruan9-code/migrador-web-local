@@ -196,6 +196,11 @@ public final class RegistroSistemas {
         // br.com.lcsistemas.syspdv.paradox, sistema isolado em ...syspdv.sic.
         MAP.put("sic", new Origem("paradox", "", ""));
 
+        // TOTAL CONTROL / CONTROL PDV: Firebird, mas ODS 10 (Firebird 1.x/InterBase) — o
+        // engine 2.5 recusa e nem diz que e' ODS. Quem roteia e' o EngineEmbedded, que ganhou
+        // o Firebird-1.5.manual. Isolado em br.com.lcsistemas.syspdv.totalcontrol.
+        MAP.put("totalcontrol", new Origem("firebird", "", ""));
+
         // TORGE: o banco do PDV e' SQLite, mas o ZIP traz junto os relatorios do sistema
         // online (contas a receber, custo e fornecedores) — ver br.com.lcsistemas.syspdv.torge.
         MAP.put("torge", new Origem("sqlite", "", ""));

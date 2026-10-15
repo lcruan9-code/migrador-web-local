@@ -428,6 +428,7 @@ public final class GerenciadorFirebird {
 
     /** Mapeia string de versão para {@link VersaoFirebird}. */
     private static VersaoFirebird mapearVersaoEnum(String v) {
+        if (v.startsWith("1.")) return VersaoFirebird.FB15;
         if (v.startsWith("2.")) return VersaoFirebird.FB25;
         if (v.startsWith("3.")) return VersaoFirebird.FB30;
         if (v.startsWith("4.")) return VersaoFirebird.FB40;
@@ -673,7 +674,7 @@ public final class GerenciadorFirebird {
      *
      * <p>Tabela ODS → Firebird:
      * <pre>
-     * ODS 10.x → Firebird 1.x → FB25 (mais antigo disponível)
+     * ODS 10.x → Firebird 1.x/InterBase → FB15
      * ODS 11.0 → Firebird 2.0 → FB25
      * ODS 11.1 → Firebird 2.1 → FB25
      * ODS 11.2 → Firebird 2.5 → FB25
@@ -705,6 +706,36 @@ public final class GerenciadorFirebird {
         VersaoFirebird versao = odsParaVersaoFirebird(odsStr);
         LOG.info("[GerenciadorFirebird] ODS do banco: " + odsStr + " → Firebird necessário: " + versao);
         return versao;
+    }
+
+    /**
+     * A versão necessária lida do <b>cabeçalho do arquivo</b>, sem depender da mensagem de erro.
+     *
+     * <p>O {@link #detectarVersaoPorODS} só funciona quando o Firebird devolve um erro de ODS
+     * ("on-disk structure", ISC 335544379). Para ODS 10 ele não devolve: o 2.5 recusa o arquivo
+     * com <i>"is not a valid database"</i> (ISC 335544323), sem dizer por quê. Era assim que o
+     * TOTAL CONTROL morria — o worker não tinha como saber que precisava de outro engine.
+     *
+     * <p>O ODS major mora nos bytes 18-19 do primeiro page, little-endian, com o flag 0x8000
+     * do Firebird (o InterBase e o Firebird 1.x não põem o flag).
+     *
+     * @return a versão necessária, ou {@link VersaoFirebird#DESCONHECIDA} se o header não for legível
+     */
+    public static VersaoFirebird detectarVersaoPorArquivo(java.io.File fdb) {
+        if (fdb == null || !fdb.isFile()) return VersaoFirebird.DESCONHECIDA;
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(fdb, "r")) {
+            byte[] b = new byte[20];
+            raf.readFully(b);
+            int major = ((b[18] & 0xFF) | ((b[19] & 0xFF) << 8)) & 0x7FFF;
+            VersaoFirebird v = odsParaVersaoFirebird(major + ".0");
+            LOG.info("[GerenciadorFirebird] ODS " + major + " lido do header de "
+                   + fdb.getName() + " → " + v);
+            return v;
+        } catch (Exception e) {
+            LOG.warning("[GerenciadorFirebird] nao consegui ler o header de "
+                      + fdb.getName() + ": " + e.getMessage());
+            return VersaoFirebird.DESCONHECIDA;
+        }
     }
 
     /**
@@ -824,7 +855,7 @@ public final class GerenciadorFirebird {
         if (odsNorm.startsWith("13."))  return VersaoFirebird.FB40;
         if (odsNorm.startsWith("12."))  return VersaoFirebird.FB30;
         if (odsNorm.startsWith("11."))  return VersaoFirebird.FB25;
-        if (odsNorm.startsWith("10."))  return VersaoFirebird.FB25;
+        if (odsNorm.startsWith("10."))  return VersaoFirebird.FB15;
         return VersaoFirebird.DESCONHECIDA;
     }
 

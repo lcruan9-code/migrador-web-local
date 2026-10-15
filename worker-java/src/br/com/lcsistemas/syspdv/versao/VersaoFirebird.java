@@ -10,6 +10,8 @@ package br.com.lcsistemas.syspdv.versao;
  */
 public enum VersaoFirebird {
 
+    /** Firebird 1.5 — o unico que abre ODS 10 (TOTAL CONTROL / CONTROL PDV, InterBase 6). */
+    FB15("Firebird 1.5"),
     FB25("Firebird 2.5"),
     FB30("Firebird 3.0"),
     FB40("Firebird 4.0"),

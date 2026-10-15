@@ -30,3 +30,6 @@ nbproject/private/
 
 # Estado de runtime: quais migracoes foram entregues (worker grava; nao versiona)
 worker-java/entregues.json
+
+# Trava que o Firebird cria ao subir de dentro do bundle (FIREBIRD/<engine>/<HOST>.lck).
+*.lck
