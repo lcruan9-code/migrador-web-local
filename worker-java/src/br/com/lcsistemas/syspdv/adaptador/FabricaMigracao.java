@@ -601,6 +601,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("sic".equalsIgnoreCase(sistema)) {
+            // SIC (WinSIC) — origem PARADOX (Borland/BDE): a pasta com os .DB e' o banco, sem
+            // servidor nem driver (leitor em br.com.lcsistemas.syspdv.paradox, memo no .MB).
+            // TabEst1 (produto, com unidade/fabricante/NCM soltos como texto dentro dele),
+            // TabEst8 (categoria), TabCli, TabFor, TabCr1 (receber) e TabCp1 (pagar);
+            // endereco por NOME da cidade + UF, que e' o que o SIC guarda.
+            // Isolado em pacote proprio br.com.lcsistemas.syspdv.sic.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sic.MigracaoSic(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("neopdv".equalsIgnoreCase(sistema)) {
             // NEOPDV Firebird 2.5 (ODS 11.2). PRODUTO + PRODUTO_CODOPCIONAL (um produto do LC
             // por codigo de barras, estoque so' na primeira linha) + GRADE/CORES (variacao no

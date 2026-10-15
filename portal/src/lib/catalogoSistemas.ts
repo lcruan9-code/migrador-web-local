@@ -84,6 +84,8 @@ export const SISTEMAS: Sistema[] = [
   { value: "neopdv",   grupo: "firebird",  label: "NEOPDV",                 arquivo: ".FDB / .FBK",    sigla: "NE" },
   // ── DBF (FoxPro/dBase): a pasta inteira e' o banco ──
   { value: "siac",     grupo: "dbf",       label: "SIAC",                   arquivo: "pasta .DBF (.zip)", sigla: "SI" },
+  // ── Paradox (Borland/BDE): a pasta inteira e' o banco ──
+  { value: "sic",      grupo: "outros",    label: "SIC (WinSIC)",           arquivo: "pasta .DB (.zip)", sigla: "SC" },
   { value: "torge",    grupo: "sqlite",    label: "Torge",                  arquivo: ".db + relatorios (.zip)", sigla: "TO" },
   { value: "resulth",  grupo: "firebird",  label: "Result Business",        arquivo: ".FB / .FDB",     sigla: "RB" },
   { value: "interage", grupo: "firebird",  label: "Interage",               arquivo: ".FDB / .FBK",    sigla: "IT" },
@@ -269,6 +271,12 @@ export const SISTEMAS_NEXUSDB = new Set(["nex"]);
  */
 export const SISTEMAS_DBF = new Set(["siac"]);
 /**
+ * Origem é uma PASTA de arquivos .DB do Paradox (Borland/BDE), um por tabela, com o memo num
+ * .MB ao lado — só compactada dá para enviar. O worker lê os arquivos direto: não existe
+ * driver JDBC de Paradox com licença que sirva a produto fechado.
+ */
+export const SISTEMAS_PARADOX = new Set(["sic"]);
+/**
  * TORGE: o ZIP leva o SQLite do PDV MAIS os relatórios do sistema online (contas a receber e
  * custo em .csv, fornecedores em .pdf) — nenhum deles existe dentro do banco.
  */
@@ -338,6 +346,7 @@ export function accitaExtensoes(sistema: string): string {
   if (SISTEMAS_NEXUSDB.has(sistema)) return ".zip,.rar";
   // SIAC: a origem e' a pasta com os .DBF inteira — so' compactada da' para enviar.
   if (SISTEMAS_DBF.has(sistema)) return ".zip,.rar";
+  if (SISTEMAS_PARADOX.has(sistema)) return ".zip,.rar";
   // TORGE: o .db sozinho nao basta — tem de vir compactado com os relatorios ao lado.
   if (SISTEMAS_ZIP_COM_RELATORIOS.has(sistema)) return ".zip,.rar";
   // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.

@@ -108,6 +108,7 @@ public class MigracaoEngine {
         br.com.lcsistemas.syspdv.excel.LeitorPlanilha.Planilha excelPl = null;
         br.com.lcsistemas.syspdv.nex.BancoNex nexBanco = null;
         br.com.lcsistemas.syspdv.dbf.BancoDbf dbfBanco = null;
+        br.com.lcsistemas.syspdv.paradox.BancoParadox paradoxBanco = null;
 
         SqlFileWriter  sqlWriter = null;
         String         h2DbDir  = null;  // para limpeza no finally
@@ -224,6 +225,15 @@ public class MigracaoEngine {
                 dbfBanco = br.com.lcsistemas.syspdv.dbf.BancoDbf.abrir(config.getFbArquivo());
                 log("[3/5] Pasta aberta: " + dbfBanco.tabelas().size() + " tabela(s) .DBF. "
                     + "Sem conexao de banco de origem.");
+            } else if (config.isOrigemParadox()) {
+                // ── Origem Paradox (Borland/BDE): a pasta dos .DB e' o banco ───
+                // Mesma ideia do DBF: sem servidor e sem driver, o worker le' os arquivos.
+                // O memo de cada tabela fica num .MB de mesmo nome, ao lado.
+                log("[2/5] Origem Paradox (Borland/BDE) — a pasta dos .DB e' o proprio banco.");
+                paradoxBanco = br.com.lcsistemas.syspdv.paradox.BancoParadox
+                        .abrir(config.getFbArquivo());
+                log("[3/5] Pasta aberta: " + paradoxBanco.tabelas().size() + " tabela(s) .DB. "
+                    + "Sem conexao de banco de origem.");
             } else if (config.isOrigemSqlite()) {
                 // ── Origem SQLite: o proprio arquivo enviado e' o banco ────────
                 // Nao ha servidor, container nem restore — o driver abre o .db no disco.
@@ -335,6 +345,11 @@ public class MigracaoEngine {
 
             // SIAC: os steps leem as tabelas .DBF por aqui.
             if (config.isOrigemDbf() && dbfBanco != null) ctx.put("bancoDbf", dbfBanco);
+
+            // SIC: os steps leem as tabelas .DB do Paradox por aqui.
+            if (config.isOrigemParadox() && paradoxBanco != null) {
+                ctx.put("bancoParadox", paradoxBanco);
+            }
 
             // Excel: disponibiliza os registros de produto e/ou cliente aos steps.
             if (config.isOrigemExcel() && excelPl != null) {

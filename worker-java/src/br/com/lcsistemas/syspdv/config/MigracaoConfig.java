@@ -186,6 +186,7 @@ public class MigracaoConfig {
      * Não há servidor nem driver: o worker lê os arquivos direto, como no NexusDB.
      */
     public boolean isOrigemDbf()              { return "dbf".equalsIgnoreCase(tipoOrigem); }
+    public boolean isOrigemParadox()          { return "paradox".equalsIgnoreCase(tipoOrigem); }
 
     // ── Origem MySQL (DIGISAT) ────────────────────────────────────────────────
     public String getMysqlBackupPath()           { return mysqlBackupPath; }

@@ -189,6 +189,13 @@ public final class RegistroSistemas {
         // br.com.lcsistemas.syspdv.dbf.
         MAP.put("siac", new Origem("dbf", "", ""));
 
+        // ── Origem PARADOX (Borland/BDE): uma pasta, um arquivo .DB por tabela ──
+        // Familia inteira de PDV antigo (SIC, Milenium, BYTE, SC Supreme, Superpharma,
+        // Tagsoft, EASY Store). Nao ha' servidor nem driver JDBC de licenca permissiva: o
+        // worker le' os .DB direto, com o memo no .MB ao lado. Leitor em
+        // br.com.lcsistemas.syspdv.paradox, sistema isolado em ...syspdv.sic.
+        MAP.put("sic", new Origem("paradox", "", ""));
+
         // TORGE: o banco do PDV e' SQLite, mas o ZIP traz junto os relatorios do sistema
         // online (contas a receber, custo e fornecedores) — ver br.com.lcsistemas.syspdv.torge.
         MAP.put("torge", new Origem("sqlite", "", ""));
