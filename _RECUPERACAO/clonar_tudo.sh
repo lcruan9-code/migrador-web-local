@@ -48,4 +48,6 @@ c 'https://github.com/lcruan9-code/lc-relatorios.git' 'lc-relatorios'
 c 'https://github.com/lcruan9-code/myisam-viewer.git' 'myisam-viewer'
 c 'https://github.com/lcruan9-code/onboarding-tributacao.git' 'onboarding-tributacao'
 c 'https://github.com/lcruan9-code/tor-proxy.git' 'tor-proxy'
+c 'https://github.com/lcruan9-code/backup-projetos-sem-git.git' '_backup-sem-git'
+bash "$B/_backup-sem-git/restaurar.sh"  # devolve os projetos sem git (mia, python, scripts) aos caminhos originais
 echo "OK. Na pasta LC_MIGRACAO/migracao (repo aninhado) o clone acima ja cria."

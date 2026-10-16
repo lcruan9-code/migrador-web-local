@@ -43,6 +43,8 @@ nem arquivo `g*` novo com irmão de mesmo nome, nem arquivo zerado. As versões 
 ## Para o Claude retomar
 - Projeto principal: ler `MEMORIA.md` (handover completo), `STATUS_MIGRACAO.md`, `RELEASES.md`, `CLAUDE.md`.
 - Contexto de todos os projetos: `claude-memory/C--PROJETOS/MEMORY.md` (índice com 115 notas).
+- Projetos que NÃO tinham Git (mia, VS CODE PYTHON, scrcpy wrapper, jg muchink, scripts e relatórios do D:) estão em
+  `lcruan9-code/backup-projetos-sem-git`; o `clonar_tudo.sh` já restaura nos caminhos originais.
 - Último trabalho no migrador: commit `8653d34` (ALTERDATA SHOP) em `main`; branches
   `feat/catalogo-produtos` e `feature/lcweb-xml` também no remoto.
 - Branches de backup criadas neste dia: `backup/vps-2026-10-16` (cópia `_VPS_MIGRADOR`),
