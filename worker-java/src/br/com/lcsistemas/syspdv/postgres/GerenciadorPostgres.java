@@ -205,6 +205,14 @@ public class GerenciadorPostgres {
 
         // 6. Restaurar (só o schema necessário, ignorando owners/privilégios)
         String schema = config.getPgSchema();
+
+        // Com filtro de tabelas (-t) o pg_restore pula a entrada CREATE SCHEMA do archive e
+        // todo COPY morre com "schema não existe". Criar antes resolve; sem filtro nada muda.
+        if (!somenteTabelas.isEmpty() && !schema.isEmpty()) {
+            exec(log, true, TIMEOUT_CURTO, "docker", "exec", containerName,
+                "psql", "-U", config.getPgUsuario(), "-d", config.getPgDatabase(),
+                "-c", "CREATE SCHEMA IF NOT EXISTS \"" + schema + "\"");
+        }
         log.log("[Postgres] Restaurando " + (schema.isEmpty() ? "(backup inteiro)" : "schema '" + schema + "'")
             + " — isso pode demorar em bancos grandes...");
         List<String> restore = new ArrayList<>();

@@ -247,6 +247,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("alterdata".equalsIgnoreCase(sistema)) {
+            // ALTERDATA SHOP — origem PostgreSQL (.backup), schema wshop (o varejo, 1 dos 16
+            // schemas do banco). PRODUTO (produto+detalhe+codigos, estoque do razao diario) /
+            // CLIENTE / FORNECEDOR (os tres na tabela pessoas) + RECEBER e PAGAR (os dois na
+            // tabela fluxo) + lookups (UNIDADE/CATEGORIA/SUBCATEGORIA/NCM/CEST).
+            // Isolado em br.com.lcsistemas.syspdv.alterdata.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.alterdata.MigracaoAlterdata(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("herasistemas".equalsIgnoreCase(sistema)) {
             // HERA SISTEMAS / GESTAO FACIL — origem dump MySQL (schema "hera"). PRODUTO (com
             // tributacao pela tabela aliquotas) / CLIENTE / FORNECEDOR + RECEBER + PAGAR +

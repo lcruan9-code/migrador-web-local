@@ -24,14 +24,30 @@ public final class RegistroSistemas {
         public final String schema;
         /** Banco a conectar após restore/attach. Postgres default "postgres"; SQL Server = nome do DB. */
         public final String database;
+        /**
+         * Postgres: as ÚNICAS tabelas a restaurar; vazio = o schema inteiro (o comportamento
+         * de sempre).
+         *
+         * <p>Serve para banco que carrega a empresa toda: o ALTERDATA tem 546 tabelas só no
+         * schema do varejo e a migração usa 13 delas. Restaurar as 546 num backup de meio giga
+         * é espera pura. Declarar a lista só muda o sistema que a declara.
+         */
+        public final java.util.List<String> tabelas;
 
         public Origem(String tipo, String schema, String database) {
+            this(tipo, schema, database, new String[0]);
+        }
+
+        public Origem(String tipo, String schema, String database, String[] tabelas) {
             this.tipo     = tipo;
             this.schema   = schema;
             // Default "postgres" só faz sentido p/ Postgres; demais tipos passam o nome explícito.
             this.database = (database == null || database.isEmpty())
                 ? ("postgres".equals(tipo) ? "postgres" : "")
                 : database;
+            this.tabelas  = tabelas == null
+                ? java.util.Collections.<String>emptyList()
+                : java.util.Collections.unmodifiableList(java.util.Arrays.asList(tabelas));
         }
     }
 
@@ -64,6 +80,15 @@ public final class RegistroSistemas {
         // de referencia), schema public, 217 tabelas. Toda coluna tem sufixo da tabela
         // (_cli, _prod, _car). Isolado em br.com.lcsistemas.syspdv.gestaoloja.
         MAP.put("gestaoloja", new Origem("postgres", "public", "postgres"));
+        // ALTERDATA SHOP: backup .backup do pg_dump custom (PostgreSQL 9.6 no banco de
+        // referencia). O banco guarda a empresa inteira em 16 schemas (contabilidade, folha,
+        // ponto, fiscal, ativo...); o varejo e' o "wshop", e so' ele tem 546 tabelas. A lista
+        // abaixo e' o que a migracao le — o restore traz 13 tabelas em vez de 546.
+        // Isolado em br.com.lcsistemas.syspdv.alterdata.
+        MAP.put("alterdata", new Origem("postgres", "wshop", "postgres", new String[] {
+            "produto", "detalhe", "codigos", "grupo", "familia", "unidade",
+            "estoque", "precos", "pessoas", "fluxo", "natlanc", "cidade", "detalhe_encargos"
+        }));
         // (novos sistemas Postgres entram aqui)
 
         // ── Sistemas MySQL ─────────────────────────────────────────────────────

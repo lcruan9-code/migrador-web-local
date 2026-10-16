@@ -246,6 +246,15 @@ public class MigracaoEngine {
                 // ── Origem PostgreSQL (container Docker efêmero) ──────────────
                 log("[2/5] Origem PostgreSQL — preparando instância Docker...");
                 gerenciadorPg = new GerenciadorPostgres(null);
+                // Sistema que declara a lista de tabelas no RegistroSistemas restaura so' elas
+                // (o ALTERDATA tem 546 no schema do varejo e usa 13). Quem nao declara, nada muda.
+                java.util.List<String> tabelasPg =
+                    br.com.lcsistemas.syspdv.config.RegistroSistemas.origem(config.getSistema()).tabelas;
+                if (!tabelasPg.isEmpty()) {
+                    log("      Restore limitado a " + tabelasPg.size() + " tabela(s) do schema '"
+                        + config.getPgSchema() + "' (as que a migração lê).");
+                    gerenciadorPg.setSomenteTabelas(tabelasPg);
+                }
                 java.io.File pgBackup = new java.io.File(config.getPgBackupPath());
                 boolean pgOk = gerenciadorPg.prepararInstancia(config, pgBackup, logCallback);
                 if (!pgOk) {

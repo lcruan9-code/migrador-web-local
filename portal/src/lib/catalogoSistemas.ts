@@ -104,6 +104,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "linkpro",  grupo: "postgres",  label: "Link Pro",               arquivo: ".backup",        sigla: "LP" },
   { value: "sigecomplus", grupo: "postgres", label: "Sigecom Plus",          arquivo: ".backup",        sigla: "SG" },
   { value: "gestaoloja", grupo: "postgres", label: "Gestão Loja / GC Sistemas", arquivo: ".backup",      sigla: "GC" },
+  { value: "alterdata", grupo: "postgres", label: "Alterdata Shop",          arquivo: ".backup",        sigla: "AL" },
   // ── SQL Server ──
   { value: "vrsystem", grupo: "sqlserver", label: "E-Trade / VR System",    arquivo: ".MDF+.LDF ou .BAK", sigla: "VR" },
   { value: "sicnet",   grupo: "sqlserver", label: "Sicnet",                 arquivo: ".BAK",           sigla: "SC" },
@@ -255,7 +256,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 }
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
-export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja"]);
+export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata"]);
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas"]);
