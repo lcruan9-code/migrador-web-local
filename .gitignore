@@ -33,3 +33,6 @@ worker-java/entregues.json
 
 # Trava que o Firebird cria ao subir de dentro do bundle (FIREBIRD/<engine>/<HOST>.lck).
 *.lck
+
+# classes de teste compiladas (geradas)
+/worker-java/build-test/

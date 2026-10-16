@@ -1,3 +1,0 @@
-C:/PROJETOS/Ruan/NETBENAS - COWORK/migrador-web-local/worker-java/test/br/com/lcsistemas/syspdv/gfil/step/GfilStepBaseTest.java
-C:/PROJETOS/Ruan/NETBENAS - COWORK/migrador-web-local/worker-java/test/br/com/lcsistemas/syspdv/sql/SqlFileRunnerH2ifyTest.java
-C:/PROJETOS/Ruan/NETBENAS - COWORK/migrador-web-local/worker-java/test/br/com/lcsistemas/syspdv/sql/SqlFileWriterTest.java
