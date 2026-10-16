@@ -1,0 +1,116 @@
+# Memory Index — C:\PROJETOS (Ruan / LC Sistemas)
+
+- [user_profile.md](user_profile.md) — Quem é Ruan, seu papel e stack principal
+- [project_migrador_web.md](project_migrador_web.md) — Migrador Web v3 (Next.js + Worker Java) — SaaS de migração
+- [project_nfse_nacional.md](project_nfse_nacional.md) — NFS-e Padrão Nacional: API de emissão (protótipo offline Spring Boot 4/Java17 → SaaS); build no JDK 17, nunca no Java 8 global
+- [project_java_migrations.md](project_java_migrations.md) — 17 projetos Java Swing de migração por cliente
+- [project_rtk.md](project_rtk.md) — RTK Rust Token Killer v0.28.2 — proxy CLI para economia de tokens
+- [project_python.md](project_python.md) — Projetos Python (VS Code) — ferramentas auxiliares
+- [project_rel_migracao_bi.md](project_rel_migracao_bi.md) — Relatório mensal de migração (Portal + Chat Octachat) → dashboard BI HTML
+- [feedback_workflow.md](feedback_workflow.md) — Padrões e restrições de desenvolvimento documentados nos projetos
+- [feedback_git_local_only.md](feedback_git_local_only.md) — Regra git POR PROJETO: migrador-web-local virou deploy-por-push (git manda); demais projetos seguem local-manda/GitHub-é-cópia
+- [feedback_leitura_numerica.md](feedback_leitura_numerica.md) — Nunca getInt/getDouble direto na origem: usar StepBase.toIntOrNull (código/barcode) e numBR (valor pt-BR)
+- [feedback_isolamento_sistemas.md](feedback_isolamento_sistemas.md) — Cada sistema do worker isolado (pasta/steps próprios); reusar só StepBase + núcleo
+- [skill_migrador.md](skill_migrador.md) — Skill /migrador: protocolo para adicionar novo sistema ao worker-java
+- [reference_gweb_extractor.md](reference_gweb_extractor.md) — Script reutilizável: PDF "Inventário de estoque" Gweb → Excel
+- [reference_gfil_migracao.md](reference_gfil_migracao.md) — Sistema GFIL: FB4 + cadeado SYSDBA; acesso nativo embedded como GFILMASTER (sem GUI/senha)
+- [reference_athenas.md](reference_athenas.md) — Sistema ATHENAS - WHITELABEL (Firebird 2.5, tabelas cXXXXXX DESTAK/INFORTEC): mapeamento e decisões
+- [reference_banco_novo_schema.md](reference_banco_novo_schema.md) — banco_novo.sql = espelho do schema destino (235 tab, v2026-06-19); como atualizar
+- [reference_sief.md](reference_sief.md) — Sistema SIEF (Firebird 3.0/ODS 12): mapeamento, schema real, engine FB3 que faltava no worker, sem receber/pagar
+- [reference_digisat_mongo.md](reference_digisat_mongo.md) — Sistema DIGISAT: dump MongoDB OU os 2 relatórios .xlsx (casados pelo código); o arquivo decide
+- [reference_host_hotline.md](reference_host_hotline.md) — Sistema HOST/HOTLINE: pacote isolado auto-contido, ponte de config, regime tributário (cst/csosn) e telefones
+- [reference_linkpro.md](reference_linkpro.md) — Sistema Link PRO (PostgreSQL 9.5, schema public): mapeamento, fone é array[], receber/pagar fora (cliente à vista; view vw_contas_pagar_receber)
+- [reference_excel_importer.md](reference_excel_importer.md) — Importador genérico de Excel: portal lê planilha (SheetJS→JSON) + tipo de origem 'excel' no worker (sem banco); rota /excel
+- [reference_esystem.md](reference_esystem.md) — Sistema ESYSTEM / AMAZON SYSTEM (SQL Server .MDF+.LDF, dbo): estoque via movest, barra em tabela própria, CST por regime, receber sim / pagar não
+- [reference_hiper.md](reference_hiper.md) — Sistema HIPER (SQL Server .bak 2025/v998): grade/variação, endereço por IBGE, estoque somado, sem contas
+- [reference_mssql_imagem.md](reference_mssql_imagem.md) — GerenciadorSqlServer: tenta imagem 2022 primeiro (leve/estável, evita erro 17836), cai p/ 2025 só se backup for v998; attach de MDF recria log (não copia LDF)
+- [reference_better.md](reference_better.md) — Sistema BETTER DESKTOP (SQL Server .bak, dbo): endereço por FK, tipopessoa 'Todos'→ambos, sem receber/pagar, tributação por NCM
+- [reference_acmil.md](reference_acmil.md) — Sistema ACMIL (Firebird 2.5, TB_*, ERP/PDV): EXCLUIDO='*', NBM→ncm sem ponto, CEST direto, qtestoque, cadastros (sem receber/pagar)
+- [reference_firebird_octets_transliteracao.md](reference_firebird_octets_transliteracao.md) — Firebird ISC 335544565 (Cannot transliterate) em texto legado: CAST coluna p/ CHARACTER SET OCTETS + StepBase.octets() (WIN-1252 leniente)
+- [reference_rm.md](reference_rm.md) — Sistema RM SISTEMAS (SQL Server .MDF+.LDF, dbo, tab_*): produto/cliente/fornecedor + receber E pagar, CST por regime, cidade por IBGE direto
+- [reference_sti3.md](reference_sti3.md) — Sistema STI3 Power Stock (MySQL dump .sql): novo tipo origem 'mysqldump' (GerenciadorMysqlDump), produto via estoque/grade, receber/pagar; pegadinha do dump sem USE
+- [reference_lcweb_xml.md](reference_lcweb_xml.md) — Feature saída LC WEB (exportacaoTabelas.xml) no migrador: formato JAXB, fontes autoritativas do LC ERP (em docs/), spec+plano, aceite por diff
+- [reference_resulth.md](reference_resulth.md) — Sistema RESULTH (RESULT BUSINESS, Firebird 2.5 ODS 11.2 dialeto 1): pacote isolado, tributação por CSOSN, estoque somado do COMPPROD (grade), recon via fbserver 2.5 em porta própria
+- [reference_supermarket.md](reference_supermarket.md) — Sistema SUPERMARKET (Sam System, Access 97 protegido): lido via python access-parser, staging dump MySQL (origem mysqldump modelada no STI3), moeda x10000, sem NCM/CEST nem contas
+- [reference_tributacao_regime.md](reference_tributacao_regime.md) — Padrão worker: id_cst/id_cfop do produto ramifica pelo REGIME do portal (SIMPLES/NORMAL), nunca heurística
+- [reference_moderniza.md](reference_moderniza.md) — Sistema MODERNIZA (Lojamix, SQL Server .bak, dbo): entidade cli+forn, fornecedor por código E nome, cliente=todas entidades, tributação FLAT 15/289 (origem sem CST — exceção ao padrão regime)
+- [reference_validador_gtin.md](reference_validador_gtin.md) — Validação/correção de GTIN (do VALIDADOR_GTIN.jar) + prompt portável c/ stored procedure MySQL
+- [reference_xsd_ancoras_java.md](reference_xsd_ancoras_java.md) — XSDs fiscais BR usam ^$ nos patterns (.NET); Xerces/Java rejeita — sanear âncoras antes de validar
+- [reference_boot4_testcontainers.md](reference_boot4_testcontainers.md) — Gotchas Spring Boot 4 (auto-config modular: spring-boot-flyway) + Testcontainers no Windows/Docker 29 (usar 1.21.4 + singleton); Postgres nativo ocupa 5432
+- [feedback_telefones_campos_proprios.md](feedback_telefones_campos_proprios.md) — Migração: telefones do cliente/fornecedor SEMPRE nos campos próprios, nunca só na obs (mesmo que o .txt jogue na obs)
+- [feedback_consumidor_final.md](feedback_consumidor_final.md) — Migração: não migrar o cliente "CONSUMIDOR FINAL" (balcão); usa o padrão do LC — some também a conta a receber dele
+- [reference_poi_dataformatter.md](reference_poi_dataformatter.md) — POI 5.2.5: setCellType(STRING) apaga células já-texto; ler Excel via DataFormatter (bug do import zerado no LC_TRIBUTACAO)
+- [project_lc_tributacao_exportacao.md](project_lc_tributacao_exportacao.md) — LC_TRIBUTACAO_EXPORTACAO: build separado só-exportação (janela enxuta) do LC_TRIBUTACAO p/ o suporte
+- [project_ecc_setup.md](project_ecc_setup.md) — ECC framework setup (8 fases, 21 repos, 2026-06 a jul)
+- [project_wyd_imperium.md](project_wyd_imperium.md) — WYD Imperium: app gestão de contas (Next.js+Postgres), de protótipo Claude Design → produção Vercel+Render
+- [project_guerra.md](project_guerra.md) — Guerra: app de presença tática WYD NO AR em guerra-imperium.vercel.app (Neon+Vercel+GitHub); login por nome de personagem (Google removido); feature Gear Score do SET no ar
+- [project_lc_imagens_produtos.md](project_lc_imagens_produtos.md) — LC_IMAGENS_PRODUTOS: app Java Swing que enriquece produto com imagens (Open Food Facts + Google Images)
+- [project_myisam_viewer.md](project_myisam_viewer.md) — MyISAM Viewer: app Python (PySide6) abre .frm/.MYD/.MYI sem restaurar banco, via MariaDB 10.3 portátil embutido
+- [project_lc_extrator.md](project_lc_extrator.md) — LC_EXTRATOR: extrator standalone (base LC_TRIBUTACAO) que exporta 6 entidades do lc_sistemas para Excel .xls
+- [career_presence.md](career_presence.md) — Presença profissional (GitHub curado + LinkedIn): posicionamento oficial "Full-Stack + Dados", NUNCA "DBA"
+- [project_pocket_luna.md](project_pocket_luna.md) — Pocket Luna: desktop pet (WPF/.NET 8) da husky do Ruan; sprites recortados por alpha, 1º teste real OK (CPU ✅, RAM ⚠️)
+- [project_lc_tributacao_guia_notion.md](project_lc_tributacao_guia_notion.md) — Guia Notion "LC Tributação" de como usar o Tributacao.exe (revenda); estilo POP roxo→callouts; 5 prints pendentes
+- [reference_claude_code_plugins.md](reference_claude_code_plugins.md) — Gerenciar plugins do Claude Code: /plugin NÃO funciona aqui, usar CLI `claude plugin` (scope user=global); claude-mem + claude-code-setup instalados
+- [Canhoto Digital](project_canhoto_digital.md) — SaaS de última milha (prova de entrega + rastreamento); MVP 1 no ar em Neon+Render+Vercel, falta o Gate
+- [Toolchain local do Canhoto](reference_canhoto_toolchain_local.md) — JDK 21 por sessão, Flutter 3.47 em C:\flutter, Android SDK 36; JAVA_HOME global segue Java 8
+- [Rastreador do Canhoto](project_canhoto_rastreador.md) — estado real do GPS por celular em 13/10 e as lacunas para virar rastreador de fato (foco do próximo chat)
+- [Padrão visual do Canhoto](reference_canhoto_padrao_visual.md) — tokens/peças web e Flutter, regras de uso, armadilhas do Tailwind v4, limites do modo mock
+- [Papéis e segurança no Canhoto](reference_canhoto_seguranca_papeis.md) — @PreAuthorize é inerte (sem @EnableMethodSecurity): papel se confere à mão, e login novo precisa de permitAll
+- [OmniRoute](reference_omniroute.md) — Gateway de IA instalado e ocioso; app desktop do Claude NAO pode ser roteado (trava o BASE_URL) — nao retentar
+- [Deploy Vercel: Invalid Version](reference_vercel_lockfile_rolldown.md) — lock com @rolldown sem versão derruba todo deploy em silêncio; build local verde não prova deploy verde
+- [SYMAC GESTAO](reference_symac.md) — Firebird 2.5 com cadeado de ROLE SYSDBA; abrir com usuario SYMAC cadastrado no security2.fdb local
+- [next build derruba o next dev](feedback_next_build_quebra_dev.md) — build com dev no ar corrompe o .next: CSS vira 404 e a página fica sem estilo
+- [Chat da MIA v2](reference_mia_chat_v2.md) — cartões clicáveis via bloco `mia-opcoes` no prompt + parsers próprios no front
+- [Portal /assistente (front novo)](reference_portal_assistente.md) — Front em etapas do migrador (tema claro LC), aditivo: libs compartilhadas + CSS escopado .lcw + teste de contrato
+- [Planilha de cliente na MIA](reference_mia_planilha_cliente.md) — razao_social não é campo do LC; step diz OK com 0 inseridos; dump apaga tudo por falta de `tabelas`
+- [Caderno da MIA populado](reference_mia_caderno_treinado.md) — 32 sistemas extraídos do worker-java + regras de operação (Firebird por ODS, Docker, engines); identificação 100% no top-3
+- [MIA gera Java sozinha](reference_mia_gera_java.md) — ferramentas criar_pacote_sistema_novo + ensinar_mapeamento; pasta isolada syspdv/gerado; dicionário vivo no caderno (conhecimento em dado, não em .py)
+- [MIA: estado no roadmap](reference_mia_estado_roadmap.md) — fases 1-4 do plano geral, o que passou do escopo, e o comando certo do pytest (rodar da RAIZ: 196 passed)
+- [RAG da MIA](reference_mia_rag.md) — prompt vira núcleo fixo + trechos recuperados (fastembed local + BM25 + RRF k=5); 54% menos por rodada
+- [Limpeza do disco C:](reference_limpeza_disco_c.md) — onde o C: entope (Docker vhdx, C:\DB, ibdata1 inchado) e o que é seguro apagar
+- [Catalogo de 836 sistemas](reference_catalogo_sistemas.md) — tarjas Ok/Mapeado/Incompleto no portal + guarda que impede migrar sistema nao mapeado
+- [Campo maior que a coluna](feedback_saneamento_tamanho_campo.md) — ajustar o valor (prepararInsert/SaneadorTamanho), nunca rejeitar o registro
+- [Deploy: Vercel + Cloudflare Tunnel](reference_migrador_deploy_vercel_tunnel.md) — upload pesado não passa pela Vercel (teto 4,5 MB); worker fica nativo no Windows
+- [Unificar bancos LC (matriz + filiais)](reference_unificacao_empresas_lc.md) — regras de dedup validadas e as 5 armadilhas (localestoque ≠ empresa, CPF zerado, nome ambíguo, estoque somado, documento herdado)
+- [documento = '00' para empresa >= 2](feedback_documento_empresa_multipla.md) — o campo guarda o id da venda/entrada, que não é migrada
+- [Nunca testar SQL no servidor de produção](feedback_mysql_timeout_producao.md) — mysql que estoura o timeout do Bash sobrevive ao kill e continua rodando
+- [Migrador: qual repo é o ativo](reference_migrador_repo_ativo.md) — é migrador-web-local (migradorweb-deploy é espelho defasado); sem Dockerfile, JUnit já existe, Docker via Gerenciador*
+- [Migrador: sandbox x produção](reference_migrador_ambientes.md) — repo é sandbox, C:\migrador-worker é o que vai ao ar (e à VPS); deploy falho nunca em silêncio
+- [Relatórios do /admin](reference_migrador_relatorios.md) — derivados dos .log; duração = fila→fim; POI exige 5 jars extras
+- [Não ficar esperando deploy](feedback_nao_ficar_esperando.md) — dispara, verifica uma vez, reporta; matar worker de teste por PID
+- [SYSPDV em dois bancos](reference_syspdv_dois_bancos.md) — Firebird e SQL Server nos mesmos steps; arquivo decide; variantes evoluem separadas
+- [Inspeção antes de migrar](reference_inspecao_antes_de_migrar.md) — operador escolhe algo que só existe dentro do backup (local de estoque), sem restaurar tudo duas vezes
+- [A14 device de teste](reference_a14_device_teste.md) — scrcpy/ADB no Galaxy A14 de tela quebrada; a interface &ADB é filha do composite, e revogar autorização + tirar cabo derruba o acesso todo
+- [Relatórios Jasper do LC ERP](reference_lc_jasper_relatorios.md) — editar .jrxml e recompilar com o JDK 7 do iReport (LC roda Java 8); conferir por CSV/PNG sem abrir o ERP
+- [Filtro por data no .jasper (padrão aprovado)](reference_lc_jasper_filtros_padrao.md) — modelo em rel/_modelo_filtros; só perguntar tabela e coluna; cancelar = sem páginas
+- [receber → venda → produto no LC](reference_lc_receber_venda.md) — documento = venda.id só no tipo FV; FD é manual; vendadet sem índice em id_venda
+- [Whitelabel cXXXXXX (29 marcas, 1 motor)](reference_whitelabel_cxxxxxx.md) — numeração de tabela igual nas 29; projeção adaptativa com CAST(NULL); athenas absorvido
+- [Impressão da OS no LC ERP](reference_lc_os_impressao.md) — OS_COMPROVANTE.jasper com nome fixo no PI.jar; caminho BOBINA é ESC/POS cru, não Jasper
+- [Origem SQLite no worker](reference_origem_sqlite.md) — arquivo é o banco (NAVI, Gestor PDV); data em epoch/ISO, número como texto, PK em UUID
+- [Dump MySQL de Windows quebra o restore](reference_mysqldump_caixa_windows.md) — maiúscula em nome de tabela aborta no meio e deixa tabela vazia em silêncio
+- [Fila de conferência do migrador](project_migrador_fila_testes.md) — 8 sistemas no ar em set/2026 sem teste real + os números esperados de cada um
+- [SYSON PDV](reference_syson.md) — dump MySQL schema `banco`; código do produto é o EAN, CTS zerada (regime manda), receber = venda a prazo com saldo
+- [MEU ERP Online](reference_meu_erp_online.md) — planilha com logo + 2 linhas de título, contraparte "cod - nome" e linha de total; trouxe fornecedor e contas a pagar ao importador Excel
+- [NEX / NexusDB](reference_nex_nexusdb.md) — formato .nx1 decifrado (dicionário no header, blocos NXDH, slot deduzido) e o leitor TabelaNexus no worker
+- [ie_indicador vazio](feedback_ie_indicador_vazio.md) — vazio não é NULL: ajuste/saneamento usa sempre `IS NULL OR TRIM(x) = ""`; regra única em StepBase.indicadorIe
+- [Plana Sistemas - Morpheus](reference_plana_morpheus.md) — Firebird .GDB; tributação pela tabela TRIBUTACAO, receber sem filtro de loja (abertos na 99), pagar que o script não migrava
+- [JC Sistemas](reference_jc_sistemas.md) — schema do Produtos muda por cliente (NCM/CEST/CST trocam de coluna) e U+FFFD no texto derruba a linha no latin1 do LC
+- [Migrador ↔ Portal LC](reference_migrador_integracao_portal.md) — puxar solicitação por id, baixar base anexa, postar no chat (HTTP puro, sem IA)
+- [ECO Centauro](reference_ecocentauro.md) — .ECO e Firebird 2.5; estoque migrado e o disponivel (a tela soma o reservado), kardex TESTEXTRATOESTOQUE data o backup, e o id do LC colide com o codigo
+- [HERA Sistemas / Gestão Fácil](reference_hera.md) — dump MySQL schema hera; tabela "produotos", pessoas com bit cliente/fornecedor, e as 3 lacunas do script (id_cst, local, codigo)
+- [Gestão Loja / GC Sistemas](reference_gestao_loja_gc.md) — PostgreSQL .backup, sufixo por tabela; receber em ctasrec com saldo = valor − deduções, e o script que perdia telefone e tributação
+- [DATACAIXA TOP MASTER](reference_datacaixa.md) — Firebird 2.5; o fiado é conta corrente (CREDITOS), a CONTAS vem toda baixada e ITENS não tem CST
+- [Abrir .FDB de cliente sem brigar com o worker](reference_firebird_server_privado.md) — copiar o pacote Firebird inteiro e subir o fbserver da cópia, em porta própria
+- [NEOPDV](reference_neopdv.md) — um produto por código de barras, grade em GRADE.P1..P15, FLUXOCAIXA com receber e pagar juntos
+- [Porta 1434 não é do container](feedback_porta_mssql_local.md) — MSSQLSERVER local atende 127.0.0.1:1434; conferir porta livre antes de subir container
+- [SIAC e a origem DBF](reference_siac_dbf.md) — FoxPro no worker: texto WIN-1252, número vira Double no leitor, zeros à esquerda do código de barras não se tiram
+- [TORGE](reference_torge.md) — ZIP com SQLite + CSV + PDF que se completam; título acha cliente por nome, leitor de PDF próprio
+- [SISCOMERCIO](reference_siscomercio.md) — mais uma marca do whitelabel (1 linha); base é CP850 e o worker lê Cp1252 (668 nomes tortos, pendente)
+- [Unificar 2 migrações da MESMA loja](reference_unificacao_mesma_empresa.md) — soma no destino; matriz+filial continua exigindo destino vazio
+- [run-tests.bat mentia](feedback_errorlevel_apagado_por_del.md) — `del` entre o javac e o teste de ERRORLEVEL zera a falha de compilação
+- [Paradox e o SIC](reference_paradox_sic.md) — leitor .DB/.MB próprio (licença do driver é GPL) e as armadilhas do SIC
+- [Runner do Actions quebrado](feedback_runner_actions_quebrado.md) — era vírus da base do cliente (Grenam, 534.016 bytes); como reconhecer e limpar
+- [O destino do worker é H2, não MySQL](feedback_destino_e_h2.md) — SQL só-MySQL passa no build e quebra em produção
+- [TOTAL CONTROL / CONTROL PDV](reference_totalcontrol.md) — ODS 10 e o Firebird 1.5 que entrou no bundle; cadastro partido em pessoa física/jurídica
+- [Grade do VELO](reference_velo_grade.md) — relatório em blocos de 3 linhas; cada código da grade vira um produto, estoque só no primeiro
+- [ALTERDATA SHOP](reference_alterdata.md) — 16 schemas (usar wshop, 546 tabelas); estoque mora num razão diário e vem todo negativo; receber/pagar na mesma tabela fluxo

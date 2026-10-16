@@ -1,0 +1,4 @@
+- [Reforma tributária IBS/CBS](reforma-tributaria-ibs-cbs.md) — grupotributacaocclasstrib carrega IBS/CBS; FKs e chaves naturais p/ migrar
+- [Bug: remap sem mapa aborta migração](bug-remap-sem-mapa.md) — erro 1243 quando o dump não traz tabela-pai; sintoma "rodou e não mudou nada"
+- [Carga do staging silenciosa](bug-carga-staging-silenciosa.md) — "rodou e não mudou nada": strict mode, INSERT engolido e charset fixo
+- [Dedup de clientes](dedup-clientes-documento.md) — regras de cliente repetido; consolida CNPJ idêntico

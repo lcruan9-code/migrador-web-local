@@ -1,0 +1,3 @@
+- [User role and project](user_role.md) — LC Sistemas Jasper report developer, iReport 4.6.0, responde em Português
+- [Jasper reports environment](reference_jasper_environment.md) — directory, naming, common params, subreport→master totalizer pattern, compile gotchas
+- [Designer-over-XML preference](feedback_designer_preference.md) — explain .jrxml changes as Designer UI steps, not XML edits

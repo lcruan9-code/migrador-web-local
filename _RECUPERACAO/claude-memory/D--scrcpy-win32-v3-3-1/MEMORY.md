@@ -1,0 +1,6 @@
+- [Project context](project_scrcpy_wrapper.md) — Goal is a NEW GUI wrapper around scrcpy v3.3.1
+- [Workspace layout](project_workspace_layout.md) — Where binaries and source live on this machine
+- [Communication language](user_language.md) — User communicates in Portuguese (Brazilian)
+- [Scrcpy wrapper contract](reference_scrcpy_wrapper_contract.md) — What scrcpy.exe exposes to external callers (CLI, env, exit codes, stdout format)
+- [Wrapper stack decision](project_wrapper_stack_decision.md) — Python + Qt (PySide6); MVP is just device picker + quick mirror
+- [Scrcpy Studio build](project_scrcpy_studio_build.md) — App is "Scrcpy Studio"; build-exe.bat → ScrcpyStudio.exe; frozen-mode rules

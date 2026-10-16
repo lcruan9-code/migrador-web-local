@@ -1,0 +1,1 @@
+- [Catálogo de produtos](project_catalogo_produtos.md) — captura de produtos das migrações para BigQuery; só 1 linha no MigracaoEngine
