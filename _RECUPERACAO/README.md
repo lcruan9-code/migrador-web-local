@@ -15,8 +15,24 @@ nem arquivo `g*` novo com irmão de mesmo nome, nem arquivo zerado. As versões 
 - **Troque senhas** (GitHub, e-mail, bancos, Claude) de um aparelho limpo — Grandoreiro rouba credenciais.
   No GitHub: revogue tokens/sessões antigas e o `gh auth` da máquina velha.
 
-## Reinstalação (ordem)
-1. Git, GitHub CLI (`gh auth login`), JDK (8 e 17), NetBeans, Node LTS, Python 3, VS Code, Claude desktop.
+## Reinstalação AUTOMÁTICA (recomendado)
+1. Na máquina nova, no PowerShell (admin): `winget install -e --id Git.Git; winget install -e --id GitHub.cli`
+2. Feche e reabra o PowerShell (admin), depois rode:
+   `gh auth login; gh auth setup-git; git clone https://github.com/lcruan9-code/migrador-web-local.git "C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local"`
+3. `Set-ExecutionPolicy -Scope Process Bypass; & "C:\PROJETOS\Ruan\NETBENAS - COWORK\migrador-web-local\_RECUPERACAO\instalar_tudo.ps1"`
+   → instala programas (JDK 8/17/21, Node, Python 3.14, NetBeans, VS Code, PostgreSQL 17, Docker, Claude),
+   clona os 46 repos, baixa as dependências que faltam e restaura a config e as memórias do Claude.
+   Manuais (o script avisa): MySQL 5.5, Firebird 5, PostgreSQL 9.5, RTK.
+
+## Executáveis afetados pelo vírus: como voltam
+- `fbguard.exe`, `fbserver.exe`, `Rar.exe`, `upx.exe` etc. **estão versionados**; o clone traz o original.
+  Conferido: a cópia `g*` deixada pelo vírus é byte a byte igual ao blob do Git (o vírus só renomeou o arquivo).
+- Duas coisas nunca estiveram no Git; o `instalar_tudo.ps1` baixa as duas do site oficial:
+  `opencv_java455.dll` (LC_IMAGENS_PRODUTOS/lib, do release OpenCV 4.5.5) e o Launch4j 3.50 (Pocket Luna).
+- `Setup 3.2.x.exe` do Pocket Luna eram instaladores gerados pelo build; é só gerar de novo.
+
+## Reinstalação manual (ordem)
+1. Git, GitHub CLI (`gh auth login`), JDK (8, 17 e 21), NetBeans, Node LTS, Python 3, VS Code, Claude desktop.
 2. RTK (`rtk --version`) — ver `claude-global/RTK.md`.
 3. Clonar: `bash _RECUPERACAO/clonar_tudo.sh` (recria a árvore `C:\PROJETOS` igual à antiga).
 4. Config do Claude: copiar `claude-global/*` para `%USERPROFILE%\.claude\` (CLAUDE.md, RTK.md, AGENTS.md, rules/, settings.json).
