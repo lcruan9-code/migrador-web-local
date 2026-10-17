@@ -247,6 +247,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("solucaomendes".equalsIgnoreCase(sistema)) {
+            // SOLUCAO MENDES — origem Firebird 2.5 (.GDB, ODS 11.3, CHARACTER SET NONE).
+            // PRODUTO (cadastro plano; barras no PRO_REFERENCIA, estoque no proprio cadastro) /
+            // CLIENTE / FORNECEDOR (os dois na tabela CLIENTES, pelo CLI_TIPO) + RECEBER e
+            // PAGAR (os dois na tabela CONTAS, pelo tipo do dono) + lookups
+            // (UNIDADE/CATEGORIA/FABRICANTE/NCM). Sem subcategoria e sem CEST na origem.
+            // Isolado em br.com.lcsistemas.syspdv.solucaomendes.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.solucaomendes.MigracaoSolucaoMendes(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("alterdata".equalsIgnoreCase(sistema)) {
             // ALTERDATA SHOP — origem PostgreSQL (.backup), schema wshop (o varejo, 1 dos 16
             // schemas do banco). PRODUTO (produto+detalhe+codigos, estoque do razao diario) /

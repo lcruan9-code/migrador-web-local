@@ -130,6 +130,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "gestorpdv", grupo: "sqlite",  label: "Gestor PDV",             arquivo: ".db",            sigla: "GP" },
   { value: "planasistemasmorpheus", grupo: "firebird", label: "Plana Sistemas - Morpheus", arquivo: ".GDB / .FDB / .FBK", sigla: "PS" },
   { value: "datacaixatopmaster", grupo: "firebird", label: "Datacaixa TOP Master", arquivo: ".FDB / .FBK", sigla: "DT" },
+  { value: "solucaomendes", grupo: "firebird", label: "Solução Mendes",       arquivo: ".GDB / .FDB / .FBK", sigla: "SM" },
   // ── NexusDB (a origem e' uma pasta com um arquivo por tabela) ──
   { value: "nex",      grupo: "nexusdb",   label: "NEX",                    arquivo: ".zip · .rar (pasta Dados)", sigla: "NX" },
   // ── Planilha (origem não é banco) ──
