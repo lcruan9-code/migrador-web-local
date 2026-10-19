@@ -105,6 +105,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "sigecomplus", grupo: "postgres", label: "Sigecom Plus",          arquivo: ".backup",        sigla: "SG" },
   { value: "gestaoloja", grupo: "postgres", label: "Gestão Loja / GC Sistemas", arquivo: ".backup",      sigla: "GC" },
   { value: "alterdata", grupo: "postgres", label: "Alterdata Shop",          arquivo: ".backup",        sigla: "AL" },
+  { value: "atualsistemas", grupo: "postgres", label: "Atual Sistemas / Integra", arquivo: ".tar / .backup", sigla: "AS" },
   // ── SQL Server ──
   { value: "vrsystem", grupo: "sqlserver", label: "E-Trade / VR System",    arquivo: ".MDF+.LDF ou .BAK", sigla: "VR" },
   { value: "sicnet",   grupo: "sqlserver", label: "Sicnet",                 arquivo: ".BAK",           sigla: "SC" },
@@ -257,7 +258,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 }
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
-export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata"]);
+export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata", "atualsistemas"]);
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas"]);
@@ -400,6 +401,10 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   gestorpdv: ["fornecedores", "pagar"],
   // GESTAO LOJA / GC: a ctaspag existe e tem titulos em aberto, mas ainda nao foi conferida
   // contra relatorio do cliente — migrar dinheiro sem gabarito nao.
+  // ATUAL SISTEMAS: a fordoc (contas a pagar) tem 3.052 parcelas e NENHUMA baixa gravada -
+  // dt_pagamento e' 0001-01-01 em todas e vr_pago e' zero. E' o historico desde 2021, R$ 12,1
+  // milhoes; migrar isso seria cobrar divida ja' paga. Entra com relatorio do cliente.
+  atualsistemas: ["pagar"],
   gestaoloja: ["pagar"],
   // DATACAIXA: a CONTAS (receber/pagar do caixa) chegou com tudo baixado no banco de
   // referencia, e o fiado vive na conta corrente. Pagar nao tem o que migrar.

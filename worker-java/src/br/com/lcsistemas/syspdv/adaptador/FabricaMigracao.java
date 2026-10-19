@@ -259,6 +259,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("atualsistemas".equalsIgnoreCase(sistema)) {
+            // ATUAL SISTEMAS / INTEGRA — origem PostgreSQL (.tar), schema public. PRODUTO
+            // (cadpro + estsal da filial 1, tributacao pela tabicm) / CLIENTE / FORNECEDOR +
+            // RECEBER (clidoc) + lookups (UNIDADE/CATEGORIA/FABRICANTE/NCM/CEST). Contas a
+            // pagar fica de fora: a fordoc nunca registra baixa (ver MigracaoAtualSistemas).
+            // Isolado em br.com.lcsistemas.syspdv.atualsistemas.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.atualsistemas.MigracaoAtualSistemas(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("alterdata".equalsIgnoreCase(sistema)) {
             // ALTERDATA SHOP — origem PostgreSQL (.backup), schema wshop (o varejo, 1 dos 16
             // schemas do banco). PRODUTO (produto+detalhe+codigos, estoque do razao diario) /

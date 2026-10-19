@@ -89,6 +89,10 @@ public final class RegistroSistemas {
             "produto", "detalhe", "codigos", "grupo", "familia", "unidade",
             "estoque", "precos", "pessoas", "fluxo", "natlanc", "cidade", "detalhe_encargos"
         }));
+        // ATUAL SISTEMAS / INTEGRA: backup .tar do pg_dump (PostgreSQL 13.4 no banco de
+        // referencia), schema public, 211 tabelas. Produto partido em cadpro + estsal (por
+        // filial), tributacao na tabicm. Isolado em br.com.lcsistemas.syspdv.atualsistemas.
+        MAP.put("atualsistemas", new Origem("postgres", "public", "postgres"));
         // (novos sistemas Postgres entram aqui)
 
         // ── Sistemas MySQL ─────────────────────────────────────────────────────
