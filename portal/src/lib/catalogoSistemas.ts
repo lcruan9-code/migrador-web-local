@@ -138,6 +138,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "excel",    grupo: "excel",     label: "Excel / Planilha",       arquivo: ".xlsx · .xls · .csv", sigla: "XL" },
   { value: "velosistemas", grupo: "excel", label: "VELO Sistemas",          arquivo: ".xlsx · .xls · .csv", sigla: "VS" },
   { value: "meuerponline", grupo: "excel", label: "MEU ERP Online",         arquivo: ".xlsx · .xls · .csv", sigla: "ME" },
+  { value: "smbstore", grupo: "excel",     label: "SMB Store",              arquivo: ".xlsx · .xls · .csv", sigla: "SS" },
 ];
 
 export const SISTEMAS_GRUPOS = [
@@ -317,7 +318,7 @@ export const ARQUIVOS_DO_PACOTE: Record<string, ArquivoDoPacote[]> = {
  * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o
  * sistema não entrega banco — o que ele exporta são esses relatórios.
  */
-export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas", "meuerponline"]);
+export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas", "meuerponline", "smbstore"]);
 
 /**
  * Sistemas que migram das DUAS formas — banco ou planilha —, e quem escolhe é o operador.
@@ -608,9 +609,9 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     pis_aliquota: ["aliquota pis", "aliq pis", "pis"],
     cofins: ["cst cofins", "cofins"],
     cofins_aliquota: ["aliquota cofins", "aliq cofins", "cofins"],
-    preco_custo: ["preco custo", "preco de custo", "custo"],
+    preco_custo: ["preco custo", "preco de custo", "custo", "preco compra"],
     preco_venda: ["preco venda", "preco de venda", "preco 1", "preco", "venda"],
-    preco_venda2: ["preco venda 2", "preco 2", "atacado", "preco atacado"],
+    preco_venda2: ["preco venda 2", "preco 2", "atacado", "preco atacado", "preco venda 2"],
     estoque: ["estoque", "quantidade em estoque", "quantidade", "qtde", "saldo"],
     // Os dois precisam de sinonimo EXATO: o auto-mapeamento casa o exato antes do "contem",
     // e sem isso "Estoque Minimo" era reivindicado por `estoque` e o minimo virava saldo.
@@ -643,16 +644,16 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
   },
   fornecedor: {
     codigo: ["codigo", "cod", "cod fornecedor", "codigo fornecedor"],
-    nome: ["nome", "razao social", "fornecedor", "razao"],
+    nome: ["nome", "razao social", "fornecedor", "razao", "fornecedores"],
     apelido: ["apelido", "fantasia", "nome fantasia"],
     cpf_cnpj: ["cnpj cpf", "cpf cnpj", "cnpj", "cpf", "cpf/cnpj", "documento"],
-    ie: ["inscricao estadual", "ie", "insc estadual"],
+    ie: ["inscricao estadual", "ie", "insc estadual", "insc estadual"],
     logradouro: ["logradouro", "endereco", "rua"],
     numero: ["numero", "num", "nro"],
     complemento: ["complemento"],
     referencia: ["referencia", "ponto de referencia"],
-    bairro: ["bairro"],
-    cidade: ["cidade", "municipio"],
+    bairro: ["bairro", "bairro distrito"],
+    cidade: ["cidade", "municipio", "contato"],
     estado: ["estado", "uf"],
     cep: ["cep"],
     telefone: ["telefone", "fone", "tel"],

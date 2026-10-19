@@ -725,7 +725,7 @@ public final class FabricaMigracao {
         }
 
         if ("excel".equalsIgnoreCase(sistema) || "velosistemas".equalsIgnoreCase(sistema)
-            || "meuerponline".equalsIgnoreCase(sistema)) {
+            || "meuerponline".equalsIgnoreCase(sistema) || "smbstore".equalsIgnoreCase(sistema)) {
             // IMPORTADOR GENÉRICO DE EXCEL — origem = planilha (JSON normalizado do portal),
             // não banco. PRODUTOS (+ lookups NCM/CEST/CATEGORIA/UNIDADE/FABRICANTE +
             // tributação por regime), CLIENTE, FORNECEDOR, RECEBER e PAGAR — cada lista só

@@ -246,6 +246,9 @@ public final class RegistroSistemas {
         // MEU ERP Online: tambem so' entrega relatorio em planilha — produtos, clientes,
         // fornecedores, contas a receber e a pagar, um arquivo por entidade. Mesmo motor.
         MAP.put("meuerponline", new Origem("excel", "", ""));
+        // SMB Store: exportacao de tabelas em planilha (.xlsx/.csv) via utilitario do suporte —
+        // produtos, clientes, fornecedores, contas a receber e pagar (despesas). Mesmo motor Excel.
+        MAP.put("smbstore", new Origem("excel", "", ""));
 
         // ── Sistemas Firebird ──────────────────────────────────────────────────
         // syspdv, gdoor, clipp, sgbr, hotline, gfil, resulth, sief, athenas, acmil, galago →
