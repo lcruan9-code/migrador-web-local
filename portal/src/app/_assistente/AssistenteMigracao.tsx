@@ -39,7 +39,7 @@ import {
 } from "@/lib/migracaoApi";
 
 import { acharCabecalho, ehRelatorioEmBlocos, expandirRelatorioEmBlocos,
-         juntarPlanilhas, linhasDaPlanilha, valorCelula,
+         juntarPlanilhas, linhasDaPlanilha, valorCelula, identificarAbaPlanilha,
   type ParteDePlanilha } from "@/lib/planilha";
 
 import SeletorCidade from "./SeletorCidade";
@@ -1344,6 +1344,23 @@ export default function AssistenteMigracao() {
 
                 {isExcel && (
                   <>
+                    {sistema === "velosistemas" && (
+                      <a
+                        href="/velo"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: "block", textDecoration: "none", marginBottom: 12,
+                          padding: "12px 16px", borderRadius: 12, color: "#fff", fontWeight: 700,
+                          background: "linear-gradient(90deg,#7c3aed 0%,#6366f1 50%,#22d3ee 100%)",
+                        }}
+                      >
+                        ⚡ Conectar direto ao VELO — puxe os dados sem baixar planilha
+                        <span style={{ display: "block", fontWeight: 400, fontSize: 12, opacity: 0.9, marginTop: 2 }}>
+                          Você loga no VELO e escolhe o que migrar; abre em outra aba. Ou siga abaixo enviando as planilhas.
+                        </span>
+                      </a>
+                    )}
                     <div className="map-note">
                       📄 Envie ao menos uma planilha. O <b>cabeçalho é encontrado sozinho</b> — relatório com logo e linhas de título em cima funciona. Aceita .xlsx, .xls e .csv.
                       {" "}Quando o mesmo cadastro vem repartido em dois relatórios, <b>selecione os dois de uma vez</b>: eles são casados pela coluna de código.
