@@ -213,6 +213,8 @@ public class GerenciadorPostgres {
                 "psql", "-U", config.getPgUsuario(), "-d", config.getPgDatabase(),
                 "-c", "CREATE SCHEMA IF NOT EXISTS \"" + schema + "\"");
         }
+        criarExtensoes(config, log);
+
         log.log("[Postgres] Restaurando " + (schema.isEmpty() ? "(backup inteiro)" : "schema '" + schema + "'")
             + " — isso pode demorar em bancos grandes...");
         List<String> restore = new ArrayList<>();
@@ -251,6 +253,15 @@ public class GerenciadorPostgres {
         if (rs.exit != 0) {
             // pg_restore retorna !=0 mesmo com avisos não-fatais (ex: role inexistente).
             // Logamos mas NÃO abortamos — os dados normalmente foram criados.
+            int tabelasPerdidas = contarTabelasQueNaoNasceram(rs.out);
+            if (tabelasPerdidas > 0) {
+                // "Prosseguindo" vale para aviso de role/privilegio. CREATE TABLE que falha e'
+                // outra coisa: a tabela NAO existe, e a migracao vai morrer depois sem dizer
+                // por que. Pelo menos o log passa a apontar a causa.
+                log.log("[Postgres] ❌ " + tabelasPerdidas + " tabela(s) NAO foram criadas no"
+                    + " restore (CREATE TABLE falhou). A migracao vai falhar ao ler alguma delas."
+                    + " Causa tipica: funcao/extensao que o dump usa e o container nao tem.");
+            }
             log.log("[Postgres] ⚠ pg_restore terminou com código " + rs.exit
                 + " (avisos são comuns: roles/privilégios do cluster origem). Prosseguindo.");
         } else {
@@ -262,6 +273,82 @@ public class GerenciadorPostgres {
         config.setPgHost("localhost");
         log.log("[Postgres] Instância pronta: " + config.buildUrlPostgres());
         return true;
+    }
+
+    /**
+     * Cria no container as extensões que o backup declara, ANTES do restore.
+     *
+     * <p>MEDIDO EM 20/10/2026 (ATUAL SISTEMAS, backup de 124 MB): o dump declara
+     * {@code citext}, {@code unaccent} e {@code uuid-ossp}, e 15 tabelas — entre elas a
+     * {@code cadpro} e a {@code estsal}, que a migração lê — têm coluna
+     * {@code DEFAULT public.uuid_generate_v4()}. Restaurando com {@code -n public} o
+     * pg_restore <b>pula as entradas EXTENSION</b> (extensão não pertence a schema), a função
+     * não existe e esses CREATE TABLE falham em cascata: as tabelas simplesmente não nascem, o
+     * restore segue com "erros ignorados" e a migração morre depois dizendo que a tabela não
+     * existe — um recado que não aponta para a causa.
+     *
+     * <p>A lista sai do próprio archive, não de uma constante: o que o backup pedir, o
+     * container passa a ter.
+     */
+    private void criarExtensoes(MigracaoConfig config, LogCallback log) {
+        DockerResult toc = exec(log, true, TIMEOUT_CURTO, "docker", "exec", containerName,
+            "pg_restore", "-l", "/tmp/dump.backup");
+        if (toc.exit != 0 || toc.out == null) return;
+
+        List<String> nomes = new ArrayList<>();
+        for (String linha : quebrarLinhas(toc.out)) {
+            String nome = extensaoDaLinha(linha);
+            if (nome != null && !nomes.contains(nome)) nomes.add(nome);
+        }
+        if (nomes.isEmpty()) return;
+
+        log.log("[Postgres] Extensões que o backup pede: " + String.join(", ", nomes));
+        for (String nome : nomes) {
+            DockerResult r = exec(log, true, TIMEOUT_CURTO, "docker", "exec", containerName,
+                "psql", "-U", config.getPgUsuario(), "-d", config.getPgDatabase(),
+                "-c", "CREATE EXTENSION IF NOT EXISTS \"" + nome + "\"");
+            if (r.exit != 0) {
+                log.log("[Postgres] ⚠ Não consegui criar a extensão '" + nome + "' — tabela que"
+                    + " dependa dela não vai nascer. " + (r.out == null ? "" : r.out.trim()));
+            }
+        }
+    }
+
+    /**
+     * O nome da extensão numa linha do {@code pg_restore -l}, ou {@code null}.
+     *
+     * <p>O formato é {@code "2; 3079 62336 EXTENSION - citext "}: o nome vem depois do
+     * {@code "EXTENSION - "}. A linha de COMMENT ({@code "COMMENT - EXTENSION citext"}) não
+     * conta.
+     */
+    static String extensaoDaLinha(String linha) {
+        if (linha == null) return null;
+        String l = linha.trim();
+        if (l.startsWith(";") || l.contains("COMMENT")) return null;
+        int i = l.indexOf("EXTENSION - ");
+        if (i < 0) return null;
+        String resto = l.substring(i + "EXTENSION - ".length()).trim();
+        if (resto.isEmpty()) return null;
+        // Depois do nome pode vir o owner; fica so' o primeiro token.
+        int esp = resto.indexOf(' ');
+        String nome = (esp < 0 ? resto : resto.substring(0, esp)).trim();
+        return nome.isEmpty() ? null : nome;
+    }
+
+    /** Quantos {@code CREATE TABLE} o restore deixou pelo caminho. */
+    static int contarTabelasQueNaoNasceram(String saida) {
+        if (saida == null) return 0;
+        int n = 0;
+        for (String linha : quebrarLinhas(saida)) {
+            if (linha.contains("Command was: CREATE TABLE")) n++;
+        }
+        return n;
+    }
+
+    /** Quebra a saída em linhas sem depender do fim de linha do container. */
+    static String[] quebrarLinhas(String texto) {
+        if (texto == null) return new String[0];
+        return texto.replace("\r", "").split("\n", -1);
     }
 
     /** Para e remove o container desta instância (se foi iniciado por este gerenciador). */
