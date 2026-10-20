@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Conector VELO → Migrador LC",
+  "version": "1.0.0",
+  "description": "Puxa os dados do VELO Sistemas direto para o Migrador da LC. O cliente só loga no VELO; a extensão captura e envia.",
+  "permissions": ["tabs", "scripting", "storage"],
+  "host_permissions": [
+    "https://*.velosistema.com.br/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://*.velosistema.com.br/*"],
+      "js": ["content-velo.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "http://localhost/*",
+        "https://*.vercel.app/*"
+      ],
+      "js": ["content-migrador.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["inject.js"],
+      "matches": ["https://*.velosistema.com.br/*"]
+    }
+  ],
+  "action": { "default_title": "Conector VELO → Migrador" }
+}
