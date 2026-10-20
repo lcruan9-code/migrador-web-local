@@ -57,7 +57,7 @@ public class MigracaoQuicksys implements AdaptadorMigracao {
     public void executar(Connection conn) throws Exception {
         List<MigracaoStep> steps = buildSteps();
         int total = steps.size();
-        log("[QUICKSYS] Iniciando " + total + " steps (ECO CENTAURO Firebird → lc_sistemas)...");
+        log("[QUICKSYS] Iniciando " + total + " steps (QUICKSYS dump MySQL → lc_sistemas)...");
 
         for (int i = 0; i < total; i++) {
             if (isCancelado()) throw new MigracaoException(NOME, "Cancelado no step " + (i + 1) + "/" + total);

@@ -176,7 +176,14 @@ public class GerenciadorMysqlDump {
                 // levando junto todas as tabelas seguintes (safgpr e safcve ficaram vazias no
                 // teste). O flag vale porque o data dir nasce com o container: em MySQL 5.7 a
                 // opção só é segura quando definida antes da inicialização, que é o caso.
-                "--lower-case-table-names=1");
+                "--lower-case-table-names=1",
+                // MEDIDO EM 20/10/2026 (QUICKSYS, base hidroponia de 321 MB): o dump tinha uma
+                // linha de 6,2 MB — um INSERT com o logo da empresa dentro da safemp. O padrao
+                // do mysql:5.7 e' 4 MB, entao o servidor derrubava a conexao ali ("server has
+                // gone away") e TUDO depois daquela linha ficava de fora, inclusive a saffrn
+                // que o step de fornecedor le. Dump de cliente carrega imagem em blob; 512 MB
+                // cobre com folga e so' custa memoria quando uma linha grande aparece.
+                "--max-allowed-packet=512M");
             if (run.exit == 0) { porta = p; break; }
             String o = (run.out == null ? "" : run.out.toLowerCase());
             boolean erroPorta = o.contains("ports are not available")
@@ -237,11 +244,23 @@ public class GerenciadorMysqlDump {
         DockerResult rest = exec(log, true, TIMEOUT_RESTORE, sqlFile,
             "docker", "exec", "-i", containerName,
             "sh", "-c", "{ echo 'SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0;'; sed '1s/^\\xef\\xbb\\xbf//'; } | "
-                + "mysql --force -uroot -p" + config.getMysqlOrigemSenha()
+                + "mysql --force --max-allowed-packet=512M -uroot -p" + config.getMysqlOrigemSenha()
                 + " --default-character-set=utf8mb4 "
                 + config.getMysqlOrigemDatabase());
         if (rest.exit != 0) {
             log.log("[MysqlDump] ❌ Restauração falhou (exit " + rest.exit + "): " + abbrev(rest.out));
+            return false;
+        }
+        // O --force existe para tolerar erro residual (ordem de FK, truncamento), mas ele
+        // tambem faz o cliente SAIR COM 0 depois de perder o servidor. Em 20/10/2026 um dump
+        // derrubou a conexao na linha 13.811 e o restore se declarou "com sucesso" com
+        // metade das tabelas vazias; a migracao so' morreu steps depois, com um recado que
+        // nao apontava para a causa. Perder o servidor nao e' erro residual: e' restore
+        // perdido, e tem que falhar aqui.
+        if (perdeuOServidor(rest.out)) {
+            log.log("[MysqlDump] ❌ O servidor caiu durante o restore (\"server has gone away\"):"
+                + " o dump entrou pela metade. Causa tipica: uma linha maior que o"
+                + " max_allowed_packet, ou falta de memoria no container.");
             return false;
         }
         log.log("[MysqlDump] ✅ Dump restaurado com sucesso.");
@@ -515,6 +534,18 @@ public class GerenciadorMysqlDump {
 
     private static void dormir(long ms) {
         try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    /**
+     * O restore perdeu o servidor no meio do caminho?
+     *
+     * <p>O cliente {@code mysql --force} segue adiante e sai com 0 mesmo depois de a conexao
+     * morrer, entao o codigo de saida nao serve de prova. O recado do erro 2006, sim.
+     */
+    static boolean perdeuOServidor(String saida) {
+        if (saida == null) return false;
+        String s = saida.toLowerCase();
+        return s.contains("server has gone away") || s.contains("lost connection to mysql server");
     }
 
     private static String abbrev(String s) {
