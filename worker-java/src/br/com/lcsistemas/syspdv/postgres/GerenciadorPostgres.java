@@ -306,7 +306,7 @@ public class GerenciadorPostgres {
         for (String nome : nomes) {
             DockerResult r = exec(log, true, TIMEOUT_CURTO, "docker", "exec", containerName,
                 "psql", "-U", config.getPgUsuario(), "-d", config.getPgDatabase(),
-                "-c", "CREATE EXTENSION IF NOT EXISTS \"" + nome + "\"");
+                "-c", sqlCriarExtensao(nome));
             if (r.exit != 0) {
                 log.log("[Postgres] ⚠ Não consegui criar a extensão '" + nome + "' — tabela que"
                     + " dependa dela não vai nascer. " + (r.out == null ? "" : r.out.trim()));
@@ -333,6 +333,23 @@ public class GerenciadorPostgres {
         int esp = resto.indexOf(' ');
         String nome = (esp < 0 ? resto : resto.substring(0, esp)).trim();
         return nome.isEmpty() ? null : nome;
+    }
+
+    /**
+     * O SQL que cria uma extensão <b>sem usar aspas duplas</b>.
+     *
+     * <p>MEDIDO EM 20/10/2026: o nome {@code uuid-ossp} tem hífen e precisa de aspas no
+     * Postgres, mas escrever {@code CREATE EXTENSION ... "uuid-ossp"} daqui não chega inteiro —
+     * no Windows o {@code ProcessBuilder} monta a linha de comando e <b>come as aspas duplas
+     * do argumento</b>. O psql recebia {@code uuid-ossp} pelado e respondia "syntax error at
+     * or near -"; a extensão não nascia e 16 tabelas iam junto, entre elas cadpro e estsal.
+     *
+     * <p>A saída é não ter aspa dupla nenhuma no comando: o {@code quote_ident} põe a aspa do
+     * lado do servidor, e o {@code DO $$ ... $$} só usa aspa simples, que passa inteira.
+     */
+    static String sqlCriarExtensao(String nome) {
+        return "DO $$ BEGIN EXECUTE 'CREATE EXTENSION IF NOT EXISTS ' || quote_ident('"
+             + nome.replace("'", "''") + "'); END $$;";
     }
 
     /** Quantos {@code CREATE TABLE} o restore deixou pelo caminho. */
