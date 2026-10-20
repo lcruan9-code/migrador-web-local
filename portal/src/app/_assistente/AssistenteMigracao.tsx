@@ -237,6 +237,14 @@ export default function AssistenteMigracao() {
   });
   const [abaMapa, setAbaMapa] = useState<AbaExcel>("produto");
 
+  /* ── VELO: dados que a extensão captura e devolve aqui (já chaveados pelos
+     campos do LC). Quando presentes, substituem as planilhas — o destino, o
+     LC WEB e tudo mais já estão preenchidos neste assistente. ── */
+  const [dadosVelo, setDadosVelo] = useState<Record<AbaExcel, LinhasPlanilha> | null>(null);
+  const [extensaoVeloPresente, setExtensaoVeloPresente] = useState(false);
+  const [conectandoVelo, setConectandoVelo] = useState(false);
+  const [logVelo, setLogVelo] = useState<string[]>([]);
+
   /* ── Job ── */
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<JobStatus>("idle");
@@ -481,13 +489,17 @@ export default function AssistenteMigracao() {
 
   /* ── Validação por etapa ─────────────────────────────────────────────────── */
   const planilhasCarregadas = ABAS_EXCEL.filter((a) => planilhas[a.key] !== null).map((a) => a.key);
+  const totalDadosVelo = dadosVelo
+    ? (Object.values(dadosVelo) as LinhasPlanilha[]).reduce((s, x) => s + x.length, 0) : 0;
+  // Entrada do fluxo Excel: planilha enviada OU dados capturados do VELO pela extensão.
+  const temEntradaExcel = planilhasCarregadas.length > 0 || totalDadosVelo > 0;
 
   const stepOk = (i: number): boolean => {
     if (i === 0) return !!sistema;
     if (i === 1) return !!uf && !!cidade.trim();
     if (i === 2) return isUnificar ? (!!arqMatriz && arqFiliais.length > 0)
-                 : isExcel ? planilhasCarregadas.length > 0 : !!arquivo;
-    if (i === 3) return isExcel ? planilhasCarregadas.length > 0 : grupos.size > 0;
+                 : isExcel ? temEntradaExcel : !!arquivo;
+    if (i === 3) return isExcel ? temEntradaExcel : grupos.size > 0;
     return true;
   };
 
@@ -626,7 +638,35 @@ export default function AssistenteMigracao() {
 
   /** Aplica o mapeamento e devolve as linhas no formato que o worker espera. */
   const construirLinhas = (aba: AbaExcel): LinhasPlanilha =>
-    linhasDaPlanilha(planilhas[aba], aba);
+    dadosVelo ? (dadosVelo[aba] ?? []) : linhasDaPlanilha(planilhas[aba], aba);
+
+  /* ── Conector VELO: recebe os dados da extensão (mesma origem) e os guarda
+     já no formato de linhas do LC, por aba. ── */
+  const conectarVelo = () => {
+    setConectandoVelo(true); setLogVelo([]); setDadosVelo(null);
+    window.postMessage({ __veloPage: true, tipo: "conectar" }, window.location.origin);
+  };
+  useEffect(() => {
+    function onMsg(ev: MessageEvent) {
+      if (ev.origin !== window.location.origin) return;
+      const d = ev.data as { __veloExt?: boolean; tipo?: string; msg?: unknown; payload?: Record<string, LinhasPlanilha> };
+      if (!d || d.__veloExt !== true) return;
+      if (d.tipo === "presente") setExtensaoVeloPresente(true);
+      if (d.tipo === "log") setLogVelo((l) => [...l, String(d.msg)]);
+      if (d.tipo === "dados" && d.payload) {
+        const p = d.payload;
+        setDadosVelo({
+          produto: p.produtos ?? [], cliente: p.clientes ?? [], fornecedor: p.fornecedores ?? [],
+          receber: p.receber ?? [], pagar: p.pagar ?? [],
+        });
+        setConectandoVelo(false);
+      }
+      if (d.tipo === "erro") { setConectandoVelo(false); setLogVelo((l) => [...l, "ERRO: " + String(d.msg)]); }
+    }
+    window.addEventListener("message", onMsg);
+    window.postMessage({ __veloPage: true, tipo: "ping" }, window.location.origin);
+    return () => window.removeEventListener("message", onMsg);
+  }, []);
 
   /* ── Grupos de tabelas (com dependências) ── */
   const indisponiveis = SISTEMA_GRUPOS_INDISPONIVEIS[sistema] ?? [];
@@ -1345,21 +1385,42 @@ export default function AssistenteMigracao() {
                 {isExcel && (
                   <>
                     {sistema === "velosistemas" && (
-                      <a
-                        href="/velo"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                          display: "block", textDecoration: "none", marginBottom: 12,
-                          padding: "12px 16px", borderRadius: 12, color: "#fff", fontWeight: 700,
-                          background: "linear-gradient(90deg,#7c3aed 0%,#6366f1 50%,#22d3ee 100%)",
-                        }}
-                      >
-                        ⚡ Conectar direto ao VELO — puxe os dados sem baixar planilha
-                        <span style={{ display: "block", fontWeight: 400, fontSize: 12, opacity: 0.9, marginTop: 2 }}>
-                          Você loga no VELO e escolhe o que migrar; abre em outra aba. Ou siga abaixo enviando as planilhas.
-                        </span>
-                      </a>
+                      <div style={{ marginBottom: 12, padding: "14px 16px", borderRadius: 12, color: "#fff",
+                        background: "linear-gradient(90deg,#7c3aed 0%,#6366f1 50%,#22d3ee 100%)" }}>
+                        <b>⚡ Conectar direto ao VELO — sem baixar planilha</b>
+                        {dadosVelo ? (
+                          <div style={{ fontSize: 13, marginTop: 6 }}>
+                            ✓ Capturado do VELO: {([
+                              ["produto", "produtos"], ["cliente", "clientes"], ["fornecedor", "fornecedores"],
+                              ["receber", "a receber"], ["pagar", "a pagar"],
+                            ] as const)
+                              .map(([k, rot]) => `${(dadosVelo[k as AbaExcel] ?? []).length.toLocaleString("pt-BR")} ${rot}`)
+                              .join(" · ")}. Pode continuar para o envio.
+                          </div>
+                        ) : !extensaoVeloPresente ? (
+                          <div style={{ fontSize: 13, marginTop: 6, fontWeight: 400 }}>
+                            Instale a extensão uma vez (Chrome/Edge no computador) e depois é só login no VELO.{" "}
+                            <a href="/extensao-velo.zip" download style={{ color: "#fff", fontWeight: 700 }}>Baixar extensão</a>
+                            {" · "}
+                            <a href="/velo" target="_blank" rel="noopener noreferrer" style={{ color: "#fff", textDecoration: "underline" }}>como instalar</a>.
+                            <span style={{ display: "block", opacity: 0.85, marginTop: 2 }}>No celular, use o envio por planilha abaixo.</span>
+                          </div>
+                        ) : (
+                          <div style={{ marginTop: 8 }}>
+                            <button type="button" onClick={conectarVelo} disabled={conectandoVelo}
+                              style={{ background: "#fff", color: "#5b21b6", fontWeight: 700, border: 0, borderRadius: 8,
+                                padding: "9px 16px", cursor: conectandoVelo ? "default" : "pointer", opacity: conectandoVelo ? 0.7 : 1 }}>
+                              {conectandoVelo ? "Conectando… faça o login no VELO" : "Conectar ao VELO"}
+                            </button>
+                            {(conectandoVelo || logVelo.length > 0) && (
+                              <pre style={{ marginTop: 8, maxHeight: 120, overflow: "auto", background: "rgba(0,0,0,.25)",
+                                borderRadius: 8, padding: 8, fontSize: 12, whiteSpace: "pre-wrap", color: "#fff" }}>
+                                {logVelo.join("\n") || "Abrindo o VELO…"}
+                              </pre>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     )}
                     <div className="map-note">
                       📄 Envie ao menos uma planilha. O <b>cabeçalho é encontrado sozinho</b> — relatório com logo e linhas de título em cima funciona. Aceita .xlsx, .xls e .csv.
@@ -1494,6 +1555,13 @@ export default function AssistenteMigracao() {
                       )}
                     </div>
                   </>
+                )}
+
+                {isExcel && dadosVelo && planilhasCarregadas.length === 0 && (
+                  <div className="map-note">
+                    ✓ Os dados vieram prontos do VELO ({totalDadosVelo.toLocaleString("pt-BR")} registro(s)) —
+                    já chaveados pelos campos do LC. Nada a mapear aqui; é só continuar.
+                  </div>
                 )}
 
                 {isExcel && planilhasCarregadas.length > 0 && (
