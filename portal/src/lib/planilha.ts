@@ -42,6 +42,39 @@ export function acharCabecalho(aoa: unknown[][]): number {
   return 0;
 }
 
+/**
+ * Descobre automaticamente para qual cadastro (produto, cliente, fornecedor, receber, pagar)
+ * uma planilha pertence, analisando o nome do arquivo e suas colunas.
+ */
+export function identificarAbaPlanilha(nomeArquivo: string, cabecalhos: string[]): AbaExcel | null {
+  const normNome = normalizarTexto(nomeArquivo);
+  const normHeads = cabecalhos.map(normalizarTexto);
+
+  // 1. Pelo nome do arquivo
+  if (normNome.includes("prod") || normNome.includes("item") || normNome.includes("mercadoria")) return "produto";
+  if (normNome.includes("clie")) return "cliente";
+  if (normNome.includes("forn")) return "fornecedor";
+  if (normNome.includes("receb") || normNome.includes("rec") || normNome.includes("cr") || normNome.includes("contas a receber")) return "receber";
+  if (normNome.includes("pag") || normNome.includes("desp") || normNome.includes("cp") || normNome.includes("contas a pagar")) return "pagar";
+
+  // 2. Pelas colunas características
+  // Produto
+  if (normHeads.some((h) => h.includes("codigo barras") || h.includes("cod barras") || h.includes("ean") || h.includes("gtin") || h.includes("preco venda") || h.includes("preco compra"))) return "produto";
+  // Cliente
+  if (normHeads.some((h) => h.includes("cpf") || h.includes("nascimento") || h.includes("limite credito") || h.includes("naturalidade") || h.includes("pessoa"))) return "cliente";
+  // Fornecedor
+  if (normHeads.some((h) => h.includes("fornecedores") || h.includes("fornecedor") || (h.includes("cnpj") && normHeads.some((x) => x.includes("insc"))))) return "fornecedor";
+  // Receber
+  if (normHeads.some((h) => h.includes("parcela nvenda") || (h.includes("cliente") && normHeads.some((x) => x.includes("vencimento"))))) return "receber";
+  // Pagar
+  if (normHeads.some((h) => h.includes("forndesp") || (h.includes("fornecedor") && normHeads.some((x) => x.includes("vencimento"))))) return "pagar";
+
+  // Se tem nome/descrição e grupo ou subgrupo
+  if (normHeads.some((h) => h.includes("descricao") || h.includes("grupo"))) return "produto";
+
+  return null;
+}
+
 /* ── Relatório em blocos (VELO Sistemas) ──────────────────────────────────── */
 
 /** Quantos blocos no começo do arquivo bastam para reconhecer o formato. */
