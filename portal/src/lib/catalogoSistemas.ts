@@ -503,6 +503,8 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   { key: "preco_custo",     label: "Preço de custo" },
   { key: "preco_venda",     label: "Preço de venda" },
   { key: "preco_venda2",    label: "Preço de venda 2 (atacado)" },
+  { key: "preco_venda3",    label: "Preço de venda 3" },
+  { key: "preco_venda4",    label: "Preço de venda 4" },
   { key: "estoque",         label: "Estoque (quantidade)" },
   { key: "estoque_minimo",  label: "Estoque mínimo" },
   { key: "estoque_max",     label: "Estoque máximo" },
@@ -611,7 +613,15 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     cofins_aliquota: ["aliquota cofins", "aliq cofins", "cofins"],
     preco_custo: ["preco custo", "preco de custo", "custo", "preco compra"],
     preco_venda: ["preco venda", "preco de venda", "preco 1", "preco", "venda"],
-    preco_venda2: ["preco venda 2", "preco 2", "atacado", "preco atacado", "preco venda 2"],
+    // As quatro tabelas de preço do LC (config.estoque_nome_tab_preco1..4). O sinônimo
+    // numerado precisa existir para TODAS: o passo "exato" roda antes do "contém", e é
+    // só ele que impede `preco_venda` (sinônimo "preco") de tomar a coluna "Preço 3".
+    preco_venda2: ["preco venda 2", "preco venda2", "preco 2", "preco2", "venda 2",
+                   "tabela 2", "tabela preco 2", "atacado", "preco atacado"],
+    preco_venda3: ["preco venda 3", "preco venda3", "preco 3", "preco3", "venda 3",
+                   "tabela 3", "tabela preco 3"],
+    preco_venda4: ["preco venda 4", "preco venda4", "preco 4", "preco4", "venda 4",
+                   "tabela 4", "tabela preco 4"],
     estoque: ["estoque", "quantidade em estoque", "quantidade", "qtde", "saldo"],
     // Os dois precisam de sinonimo EXATO: o auto-mapeamento casa o exato antes do "contem",
     // e sem isso "Estoque Minimo" era reivindicado por `estoque` e o minimo virava saldo.

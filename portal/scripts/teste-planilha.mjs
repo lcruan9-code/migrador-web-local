@@ -239,6 +239,33 @@ eq(linhasKm42.length, 1, "o título entra");
 eq(linhasKm42[0].valor, "403.11", "com o valor da parcela");
 eq(linhasKm42[0].vencimento, "2026-08-30", "e com o vencimento que está na planilha");
 
+/* ── As quatro tabelas de preço do LC ─────────────────────────────
+   A armadilha é o auto-mapeamento, não a leitura: `preco_venda` tem "preco" e "venda"
+   entre os sinônimos, e no passo "contém" ele tomaria a primeira coluna de preço que
+   aparecesse — a 3 ou a 4, conforme a ordem do cabeçalho. Quem segura é o passo "exato",
+   que roda antes e exige o número. */
+const hdrPrecos = ["Descrição", "Preço Venda 3", "Preço Venda", "Preço Venda 4", "Preço Venda 2", "Custo"];
+const mapPrecos = autoMapearColunas(hdrPrecos, "produto");
+eq(mapPrecos.preco_venda, "Preço Venda", "Preço Venda → preço de venda, mesmo vindo depois da 3");
+eq(mapPrecos.preco_venda2, "Preço Venda 2", "Preço Venda 2 → tabela 2");
+eq(mapPrecos.preco_venda3, "Preço Venda 3", "Preço Venda 3 → tabela 3");
+eq(mapPrecos.preco_venda4, "Preço Venda 4", "Preço Venda 4 → tabela 4");
+eq(mapPrecos.preco_custo, "Custo", "e o custo continua no lugar");
+
+const mapCurtos = autoMapearColunas(["Produto", "Preço", "Preço 2", "Preço 3", "Preço 4"], "produto");
+eq(mapCurtos.preco_venda, "Preço", "cabeçalho curto: Preço → venda");
+eq(mapCurtos.preco_venda3, "Preço 3", "cabeçalho curto: Preço 3 → tabela 3");
+eq(mapCurtos.preco_venda4, "Preço 4", "cabeçalho curto: Preço 4 → tabela 4");
+
+const linhasPrecos = linhasDaPlanilha({
+  fileName: "produtos.xlsx", headers: hdrPrecos, mapping: mapPrecos,
+  rows: [["ARROZ 5KG", "22,00", "25,90", "21,50", "23,40", "18,00"]],
+}, "produto");
+eq(linhasPrecos[0].preco_venda, "25,90", "a linha sai com o preço de venda da coluna certa");
+eq(linhasPrecos[0].preco_venda2, "23,40", "tabela 2");
+eq(linhasPrecos[0].preco_venda3, "22,00", "tabela 3");
+eq(linhasPrecos[0].preco_venda4, "21,50", "tabela 4");
+
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);
 process.exit(falhas === 0 ? 0 : 1);

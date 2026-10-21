@@ -68,8 +68,8 @@ public class ExcelProdutoStep extends StepBase {
                 "estoque_minimo, estoque_max, id_ncm, id_subcategoria, id_categoria, id_unidade, id_fabricante, " +
                 "id_fornecedor, id_cest, id_cst, id_cfop, id_empresa, ativo, " +
                 "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
-                "preco_venda2, preco_venda3, qtd_minimapv2, qtd_minimapv3, observacoes) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?)");
+                "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes) " +
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?)");
 
             for (Map<String, String> r : regs) {
                 String nome = ExcelValores.campo(r, "nome");
@@ -95,8 +95,11 @@ public class ExcelProdutoStep extends StepBase {
                 String descricao  = ExcelValores.campo(r, "descricao");
                 double precoCusto = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "preco_custo")));
                 double precoVenda = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "preco_venda")));
-                String precoVenda2Raw = ExcelValores.campo(r, "preco_venda2");
-                Double precoVenda2 = precoVenda2Raw.isEmpty() ? null : clamp(ExcelValores.parseNumero(precoVenda2Raw));
+                // As tabelas 2, 3 e 4 do LC. Coluna nao mapeada fica NULL (e nao 0): o zero
+                // seria um preco de venda de verdade na tela do PDV.
+                Double precoVenda2 = precoOpcional(r, "preco_venda2");
+                Double precoVenda3 = precoOpcional(r, "preco_venda3");
+                Double precoVenda4 = precoOpcional(r, "preco_venda4");
                 double estoque    = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque")));
                 double estoqueMin = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque_minimo")));
                 double estoqueMax = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "estoque_max")));
@@ -170,10 +173,11 @@ public class ExcelProdutoStep extends StepBase {
                     pst.setString(27, fit(cofCst, 2));           // trib_cofinssaida (CST COFINS)
                     pst.setDouble(28, cofAliq);                   // trib_cofinsaliqsaida
                     setDoubleOrNull(pst, 29, precoVenda2);       // preco_venda2 (coluna mapeada do Excel)
-                    setDoubleOrNull(pst, 30, null);              // preco_venda3
-                    setDoubleOrNull(pst, 31, null);              // qtd_minimapv2
-                    setDoubleOrNull(pst, 32, null);              // qtd_minimapv3
-                    pst.setString(33, obsBarras);                // observacoes (barras original, se tratado)
+                    setDoubleOrNull(pst, 30, precoVenda3);       // preco_venda3
+                    setDoubleOrNull(pst, 31, precoVenda4);       // preco_venda4
+                    setDoubleOrNull(pst, 32, null);              // qtd_minimapv2
+                    setDoubleOrNull(pst, 33, null);              // qtd_minimapv3
+                    pst.setString(34, obsBarras);                // observacoes (barras original, se tratado)
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -191,6 +195,16 @@ public class ExcelProdutoStep extends StepBase {
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);
+    }
+
+    /**
+     * O preço de uma tabela extra (2, 3 ou 4), ou {@code null} quando a coluna não foi
+     * mapeada na planilha — para o produto não nascer com R$ 0,00 numa tabela que a loja
+     * nem usa.
+     */
+    private static Double precoOpcional(Map<String, String> r, String campo) {
+        String bruto = ExcelValores.campo(r, campo);
+        return bruto.isEmpty() ? null : clamp(ExcelValores.parseNumero(bruto));
     }
 
     /** SIMPLES usa tabela 'B'; NORMAL usa 'A'. Espelha o LinkProProdutoStep. */
