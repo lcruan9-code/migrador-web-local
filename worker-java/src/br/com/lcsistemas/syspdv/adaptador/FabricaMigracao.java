@@ -270,6 +270,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("exata".equalsIgnoreCase(sistema)) {
+            // EXATA — origem Firebird (.fdb, ODS 12). PRODUTO / CLIENTE e FORNECEDOR (os dois na
+            // tabela PESSOA, separados por CLI='S' e FORN='S') + RECEBER (CRECEBER) e PAGAR
+            // (CPAGAR), os dois so' em aberto + lookups (UNIDADE/CATEGORIA/NCM/CEST).
+            // Isolado em br.com.lcsistemas.syspdv.exata.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.exata.MigracaoExata(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("teksistemas".equalsIgnoreCase(sistema)) {
             // TEK Sistemas — origem Firebird (.fdb, ODS 11.0), farmacia. PRODUTO (cadastro,
             // preco, tributacao e estoque na mesma linha; ate 5 codigos de barras) / CLIENTE /

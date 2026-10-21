@@ -98,6 +98,7 @@ export const SISTEMAS: Sistema[] = [
   // Farmacia. O banco tem um ROLE SYSDBA que tranca o login de mesmo nome; quem entra e'
   // o FirebirdDonoBanco, pelo dono do banco (ver MigracaoTekSistemas).
   { value: "teksistemas", grupo: "firebird", label: "TEK Sistemas / Tekcommerce", arquivo: ".FDB / .FBK", sigla: "TK" },
+  { value: "exata",    grupo: "firebird",  label: "Exata",                  arquivo: ".FDB / .FBK",    sigla: "EX" },
   // ── PostgreSQL ──
   { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },
