@@ -6,6 +6,7 @@ import br.com.lcsistemas.syspdv.adaptador.FabricaMigracao;
 import br.com.lcsistemas.syspdv.config.MigracaoConfig;
 import br.com.lcsistemas.syspdv.core.MigracaoContext;
 import br.com.lcsistemas.syspdv.core.MigracaoException;
+import br.com.lcsistemas.syspdv.firebird.FirebirdDonoBanco;
 import br.com.lcsistemas.syspdv.firebird.GerenciadorFirebird;
 import br.com.lcsistemas.syspdv.postgres.GerenciadorPostgres;
 import br.com.lcsistemas.syspdv.mssql.GerenciadorSqlServer;
@@ -579,8 +580,15 @@ public class MigracaoEngine {
         } catch (ClassNotFoundException e) {
             LOG.warning("Driver Jaybird não encontrado no classpath!");
         }
-        return DriverManager.getConnection(config.buildUrlFirebird(),
-            config.getFbUsuario(), config.getFbSenha());
+        try {
+            return DriverManager.getConnection(config.buildUrlFirebird(),
+                config.getFbUsuario(), config.getFbSenha());
+        } catch (SQLException e) {
+            // Banco com ROLE SYSDBA (TEK Sistemas, SYMAC): o login do SYSDBA e' recusado e a
+            // porta que sobra e' o dono do banco. Ver FirebirdDonoBanco.
+            if (FirebirdDonoBanco.ehColisaoDeRole(e)) return FirebirdDonoBanco.conectar(config, e);
+            throw e;
+        }
     }
 
     private Connection conectarOrigemComAutoRetry(

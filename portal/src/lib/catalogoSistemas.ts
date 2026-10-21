@@ -95,6 +95,9 @@ export const SISTEMAS: Sistema[] = [
   // Migra produto + estoque. Cliente, fornecedor e financeiro ficam bloqueados —
   // ver SISTEMA_GRUPOS_INDISPONIVEIS abaixo e o motivo lá.
   { value: "mercadinho", grupo: "firebird", label: "Mercadinho",            arquivo: ".FDB / .FBK",    sigla: "ME" },
+  // Farmacia. O banco tem um ROLE SYSDBA que tranca o login de mesmo nome; quem entra e'
+  // o FirebirdDonoBanco, pelo dono do banco (ver MigracaoTekSistemas).
+  { value: "teksistemas", grupo: "firebird", label: "TEK Sistemas / Tekcommerce", arquivo: ".FDB / .FBK", sigla: "TK" },
   // ── PostgreSQL ──
   { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },

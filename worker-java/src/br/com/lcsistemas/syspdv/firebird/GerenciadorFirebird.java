@@ -504,6 +504,15 @@ public final class GerenciadorFirebird {
      *
      * @return {@link File} da pasta encontrada, ou {@code null}.
      */
+    /**
+     * A instalação Firebird que este manager colocou no ar, ou {@code null} se nenhuma.
+     *
+     * <p>Quem precisa é o {@link FirebirdDonoBanco}: o {@code gsec} e o {@code security2.fdb}
+     * que ele mexe têm que ser os <b>do servidor que está atendendo</b>, não os de outra
+     * versão que também esteja na pasta {@code FIREBIRD/}.
+     */
+    public static FirebirdInstalacao getInstalacaoAtiva() { return instalacaoAtiva; }
+
     public static File resolverPasta(MigracaoConfig config) {
         // 1. Configuração explícita
         String pastaConf = config.getPastaFirebird();

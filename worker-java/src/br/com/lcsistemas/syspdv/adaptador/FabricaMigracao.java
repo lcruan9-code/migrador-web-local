@@ -270,6 +270,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("teksistemas".equalsIgnoreCase(sistema)) {
+            // TEK Sistemas — origem Firebird (.fdb, ODS 11.0), farmacia. PRODUTO (cadastro,
+            // preco, tributacao e estoque na mesma linha; ate 5 codigos de barras) / CLIENTE /
+            // FORNECEDOR + RECEBER (CONTASRECEBER, 'C' e venda cancelada) e PAGAR
+            // (CONTASPAGAR) + lookups (UNIDADE/CATEGORIA/SUBCATEGORIA/FABRICANTE/NCM/CEST).
+            // O banco tem ROLE SYSDBA: quem abre e' o FirebirdDonoBanco, no engine.
+            // Isolado em br.com.lcsistemas.syspdv.teksistemas.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.teksistemas.MigracaoTekSistemas(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("alterdata".equalsIgnoreCase(sistema)) {
             // ALTERDATA SHOP — origem PostgreSQL (.backup), schema wshop (o varejo, 1 dos 16
             // schemas do banco). PRODUTO (produto+detalhe+codigos, estoque do razao diario) /
