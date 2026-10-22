@@ -35,6 +35,8 @@ public class PacoteWebSmoke {
                 }
                 ps.executeBatch();
             }
+            // receber: seis titulos que cobrem o filtro e a conta do saldo (ver abaixo).
+            inserirTitulos(c);
             c.commit();
 
             Path pasta = Files.createTempDirectory("lcweb321");
@@ -75,7 +77,7 @@ public class PacoteWebSmoke {
 
             check(Files.exists(pasta.resolve("categorias_001.xml")), "categorias_001 existe (1 registro)");
             check(!Files.exists(pasta.resolve("produtos_001.xml")), "produto vazio -> sem arquivo");
-            check(!Files.exists(pasta.resolve("receber_001.xml")), "receber vazio -> sem arquivo");
+            conferirReceber(pasta);
             for (String proibido : new String[]{"ncm_001.xml","cest_001.xml","cfop_001.xml","cst_001.xml"}) {
                 check(!Files.exists(pasta.resolve(proibido)), "nao exporta " + proibido);
             }
@@ -89,6 +91,69 @@ public class PacoteWebSmoke {
                                            : "\nSMOKE FALHOU: " + falhas + " problema(s).\n");
             System.exit(falhas == 0 ? 0 : 1);
         }
+    }
+
+    /**
+     * Os titulos do smoke do receber: tres que entram e tres que o filtro do LC WEB barra.
+     *
+     * <p>Colunas: id, id_cliente, tipo, status, valor_original, valor_rec, juros_rec,
+     * multa_rec, valor_desconto.
+     */
+    private static void inserirTitulos(Connection c) throws SQLException {
+        Object[][] linhas = {
+            // ENTRAM
+            { 1, 10, "FD", "CA", 1000.00,   0.00,  0.00, 0.00,  0.00 }, // nada recebido
+            { 2, 11, "FV", "CA", 1000.00, 300.00,  0.00, 0.00, 50.00 }, // parcial + desconto
+            { 3, 12, "FD", "CA", 1000.00, 120.00, 15.00, 5.00,  0.00 }, // com juros e multa
+            // FICAM DE FORA
+            { 4, 13, "FD", "CB",  900.00,   0.00,  0.00, 0.00,  0.00 }, // status != CA (baixado)
+            { 5,  2, "FD", "CA",  700.00,   0.00,  0.00, 0.00,  0.00 }, // id_cliente <= 2
+            { 6, 14, "FP", "CA",  600.00,   0.00,  0.00, 0.00,  0.00 }, // tipo fora de FD/FV
+        };
+        String sql = "INSERT INTO lc_sistemas.receber(id,id_cliente,id_empresa,id_usuario,"
+            + "id_cobrador,id_vendedor,id_operador,id_pagamento,id_planocontas,id_contamovimento,"
+            + "id_convenio,tipo,status,documento,n_documento,lancamento,emissao,vencimento,"
+            + "parcela,valor_original,valor_rec,juros_rec,multa_rec,valor_desconto) "
+            + "VALUES (?,?,1,1,1,1,1,6,29,1,1,?,?,'00','1','2026-01-10','2026-01-10 00:00:00',"
+            + "'2026-02-10','1/1',?,?,?,?,?)";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (Object[] l : linhas) {
+                ps.setInt(1, (Integer) l[0]);
+                ps.setInt(2, (Integer) l[1]);
+                ps.setString(3, (String) l[2]);
+                ps.setString(4, (String) l[3]);
+                for (int i = 4; i < 9; i++) ps.setDouble(i + 1, (Double) l[i]);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    /**
+     * O receber do pacote web, como o LC ERP passou a mandar (atualizacao de out/2026).
+     *
+     * <p>Duas regras, as duas do {@code IEArquivo.exportarLcWeb}:
+     * <ul>
+     *   <li>so' entra {@code tipo in ('FD','FV') and status = 'CA' and id_cliente > 2};</li>
+     *   <li>cada titulo leva o {@code valorAReceber}, que e'
+     *       {@code valor_original - (valor_rec - juros_rec - multa_rec) - valor_desconto}.</li>
+     * </ul>
+     *
+     * <p>O caso 3 e' o que prova o sinal de dentro do parenteses: dos 140 recebidos, 20 eram
+     * juros e multa, que nao abatem divida. Saldo = 1000 - (120-15-5) = 900, nao 860.
+     */
+    private static void conferirReceber(Path pasta) throws Exception {
+        Path arq = pasta.resolve("receber_001.xml");
+        check(Files.exists(arq), "receber_001 existe (tem titulo em aberto)");
+        String xml = ler(arq);
+        check(contar(xml, "<receber>") == 3, "o filtro do WEB deixa 3 dos 6 titulos");
+        for (String fora : new String[]{"<id>4</id>", "<id>5</id>", "<id>6</id>"}) {
+            check(!xml.contains(fora), "ficou de fora: " + fora);
+        }
+        check(xml.contains("<valorAReceber>1000.0</valorAReceber>"), "sem baixa: saldo = original");
+        check(xml.contains("<valorAReceber>650.0</valorAReceber>"), "parcial + desconto: 1000-300-50");
+        check(xml.contains("<valorAReceber>900.0</valorAReceber>"),
+              "juros e multa recebidos NAO abatem: 1000-(120-15-5)");
     }
 
     static int falhas = 0;

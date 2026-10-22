@@ -148,6 +148,34 @@ public class XmlFileWriter {
     public XmlFileWriter(Path out, MigracaoConfig cfg) { this.out = out; this.cfg = cfg; }
 
     /**
+     * Liga os tratamentos que sao <b>so do pacote LC WEB</b>.
+     *
+     * <p>O arquivo unico (3.1) sai do {@code IEArquivo.exportar}, que manda o financeiro cru; o
+     * pacote web sai do {@code exportarLcWeb}, que filtra e calcula. O writer e o mesmo, entao
+     * quem separa os dois e esta chave.
+     */
+    private boolean pacoteWeb = false;
+
+    /**
+     * O {@code WHERE} que cada tabela leva <b>no pacote web</b>.
+     *
+     * <p>Hoje so o receber tem: {@code r.tipo in ('FD','FV') and r.status = 'CA' and
+     * r.id_cliente > 2}, copia do filtro que o LC ERP passa ao
+     * {@code ReceberDao.getListaReceber(...)}. Sao os titulos <b>em aberto</b> ('CA'), de venda
+     * ou de lancamento manual, de cliente de verdade: os ids 1 e 2 sao o balcao e o consumidor
+     * que o LC traz de fabrica.
+     *
+     * <p>Na pratica a migracao ja grava so isso, mas o filtro nao e redundante: impede que um
+     * sistema novo, que gravasse titulo ja baixado, contaminasse o pacote do WEB.
+     */
+    private static final Map<String, String> FILTRO_WEB;
+    static {
+        Map<String, String> m = new HashMap<>();
+        m.put("receber", "tipo IN ('FD','FV') AND status = 'CA' AND id_cliente > 2");
+        FILTRO_WEB = Collections.unmodifiableMap(m);
+    }
+
+    /**
      * LEGADO (LC 3.1): arquivo ÚNICO {@code exportacaoTabelas.xml} com raiz {@code <Tabelas>}.
      * Mantido porque o {@link XmlDiffHarness} usa este caminho para validar, contra a amostra
      * real, o CONTEÚDO de cada registro (que a 3.2.1 não alterou). A entrega em produção usa
@@ -204,6 +232,7 @@ public class XmlFileWriter {
      * (na ordem de geração). Não compacta — quem chama zipa a pasta.
      */
     public List<Path> escreverPacoteWeb(Path pasta, Connection h2) throws IOException, SQLException {
+        pacoteWeb = true;
         carregarRefs(h2);
         java.nio.file.Files.createDirectories(pasta);
         List<Path> gerados = new ArrayList<>();
@@ -259,8 +288,11 @@ public class XmlFileWriter {
                                   String registro, String tabela, Connection h2, List<Path> gerados)
             throws IOException, SQLException {
         Set<String> excl = EXCLUIR.getOrDefault(tabela, Collections.emptySet());
+        String filtro = FILTRO_WEB.get(tabela);
+        String sql = "SELECT * FROM lc_sistemas." + tabela
+                   + (filtro == null ? "" : " WHERE " + filtro);
         try (Statement st = h2.createStatement();
-             ResultSet rs = st.executeQuery("SELECT * FROM lc_sistemas." + tabela)) {
+             ResultSet rs = st.executeQuery(sql)) {
             ResultSetMetaData md = rs.getMetaData();
             List<Object[]> campos = camposDaTabela(md, tabela, excl);
 
@@ -503,6 +535,13 @@ public class XmlFileWriter {
     /** Adiciona campos derivados (join) e objetos aninhados, por tabela, calibrados pela amostra. */
     private void extrasDaLinha(String tabela, ResultSet rs, TreeMap<String,String> frags) throws SQLException {
         switch (tabela) {
+            case "receber": {
+                // So no pacote web: o IEArquivo.exportar (arquivo unico) manda o receber cru.
+                if (pacoteWeb) {
+                    frags.put("valorAReceber", el("valorAReceber", valorAReceber(rs)));
+                }
+                break;
+            }
             case "fornecedor": {
                 frags.put("cidade_codigocidade", el("cidade_codigocidade", cidadeIbge.getOrDefault(rs.getInt("id_cidade"), "")));
                 frags.put("estado_iduf",         el("estado_iduf",         estadoIduf.getOrDefault(rs.getInt("id_estado"), "")));
@@ -604,6 +643,31 @@ public class XmlFileWriter {
         }
         sb.append("            </").append(nome).append(">\n");
         return sb.toString();
+    }
+
+    /**
+     * O saldo em aberto do titulo, como o LC ERP calcula desde a atualizacao de out/2026:
+     *
+     * <pre>valor_original - (valor_rec - juros_rec - multa_rec) - valor_desconto</pre>
+     *
+     * <p>Repare no sinal de dentro do parenteses: o que foi recebido <b>de juros e multa</b>
+     * nao abate a divida, porque nao era divida - e acrescimo. Por isso os dois entram
+     * SOMANDO de volta, e nao subtraindo junto com o valor_rec.
+     *
+     * <p>Arredondado a 2 casas, que e o {@code Funcoes.formatoReal2} do ERP. Sai com ponto
+     * decimal, igual a todo numero deste XML.
+     */
+    static String valorAReceber(ResultSet rs) throws SQLException {
+        double saldo = num(rs, "valor_original")
+                     - (num(rs, "valor_rec") - num(rs, "juros_rec") - num(rs, "multa_rec"))
+                     - num(rs, "valor_desconto");
+        return String.valueOf(Math.round(saldo * 100.0) / 100.0);
+    }
+
+    /** O double da coluna; nulo e 0. */
+    private static double num(ResultSet rs, String col) throws SQLException {
+        double d = rs.getDouble(col);
+        return rs.wasNull() ? 0 : d;
     }
 
     private static boolean temColuna(ResultSetMetaData md, String nome) throws SQLException {
