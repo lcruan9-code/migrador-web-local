@@ -100,4 +100,4 @@ registre aqui o que faltou.
 
 ## Último ponto seguro
 
-Commit `395693b` — documentação commitada, incluindo o fechamento dos buracos do catálogo.
+Commit `6422e9b` — tudo commitado e empurrado. Sessão pode ser reiniciada sem perda.
