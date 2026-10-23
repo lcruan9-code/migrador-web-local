@@ -81,5 +81,4 @@ delegação sem o Opus reler o worker inteiro.
 
 ## Último ponto seguro
 
-Commit `d06c18d` (fix do regime LC WEB). Os arquivos desta tarefa ainda **não** foram
-commitados.
+Commit `b760448` — toda a documentação desta tarefa está commitada e empurrada.
