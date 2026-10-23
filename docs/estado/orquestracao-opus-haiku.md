@@ -51,6 +51,7 @@
 | o mesmo subagente conferiu todos os caminhos citados na cadeia | nenhum arquivo faltando | 23/10 |
 | o mesmo subagente comparou o estado com o `git status` | **achou divergência real**: `MEMORIA_MIGRACAO.md` alterado e fora da lista (corrigido) | 23/10 |
 | `CATALOGO_STEPS.md` gerado pelo Haiku, conferido por amostragem | fiel: exata sem Fabricante, raiol com, teksistemas com Subcategoria, lcweb postgres+CstCfop | 23/10 |
+| relatório do catalogador: 5 dúvidas levantadas, 4 conferidas por mim | `hotline` faltava (mora fora de `syspdv`, 24 steps, chave real na fábrica) — **corrigido**; gdoor só instancia o 5; whitelabel são 30 marcas (`grep -c '^        put('`); `gerado/` são 10 classes da MIA | 23/10 |
 
 ## Pendências e bloqueios
 
@@ -81,4 +82,4 @@ delegação sem o Opus reler o worker inteiro.
 
 ## Último ponto seguro
 
-Commit `b760448` — toda a documentação desta tarefa está commitada e empurrada.
+Commit `0e0c5fe` — documentação commitada, incluindo o fechamento dos buracos do catálogo.

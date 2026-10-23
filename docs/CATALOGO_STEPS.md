@@ -12,21 +12,21 @@
 | AjustePosMigracaoStep | Limpeza pos-migracao SYSPDV (Firebird). | 65 de 68 sistemas (sem: excel, extracao, unificador); adaptador |
 | CategoriaStep | SYSPDV (Firebird) → lc_sistemas.categoria Lê seções da tabela SECAO do | adaptador |
 | CestStep | SYSPDV (Firebird) → lc_sistemas.cest Lê CESTs únicos de PRODUTO.PROCEST no | adaptador |
-| ClienteStep | SYSPDV (Firebird) -> lc_sistemas.cliente Le CLIENTE do Firebird com blindagem | 66 de 68 sistemas (sem: extracao, mercadinho); adaptador |
-| CstCfopStep | SYSPDV (Firebird) — Pré-carrega mapas de CST/CFOP do MySQL e | 1 de 68 sistemas; adaptador |
-| FabricanteStep | SYSPDV (Firebird) → lc_sistemas.fabricante Lê fabricantes da tabela FABRICANTE do | 43 de 68 sistemas; adaptador |
-| FornecedorStep | SYSPDV (Firebird) → lc_sistemas.fornecedor Lê FORNECEDOR do Firebird. | 65 de 68 sistemas (sem: extracao, gestorpdv, mercadinho); adaptador |
+| ClienteStep | SYSPDV (Firebird) -> lc_sistemas.cliente Le CLIENTE do Firebird com blindagem | 28 de 68 sistemas; adaptador; outras pastas: gerado |
+| CstCfopStep | SYSPDV (Firebird) — Pré-carrega mapas de CST/CFOP do MySQL e | 1 de 68 sistemas (gdoor); adaptador |
+| FabricanteStep | SYSPDV (Firebird) → lc_sistemas.fabricante Lê fabricantes da tabela FABRICANTE do | 21 de 68 sistemas; adaptador |
+| FornecedorStep | SYSPDV (Firebird) → lc_sistemas.fornecedor Lê FORNECEDOR do Firebird. | 27 de 68 sistemas; adaptador; outras pastas: gerado |
 | GrupoTributacaoStep | Implementa inline a lógica exata da Stored Procedure NOVOGRUPOTRIB2. | 64 de 68 sistemas (sem: excel, extracao, gfil, unificador); adaptador |
-| GtinValidator | Validador de GTIN (código de barras) — porta fiel da | 1 de 68 sistemas; núcleo: AjusteGeralStep |
-| NcmStep | SYSPDV (Firebird) → lc_sistemas.ncm Lê NCMs únicos de PRODUTO.PRONCM no | 5 de 68 sistemas; adaptador |
-| PagarStep | SYSPDV (Firebird) -> lc_sistemas.pagar Le CONTAPAGAR do Firebird. | 2 de 68 sistemas; adaptador |
-| ProdutoStep | SYSPDV (Firebird) -> lc_sistemas.produto Le PRODUTO + TRIBUTACAO + ESTOQUE | 1 de 68 sistemas; adaptador |
-| ReceberStep | SYSPDV (Firebird) -> lc_sistemas.receber Le CONTARECEBER do Firebird. | 2 de 68 sistemas; adaptador |
+| GtinValidator | Validador de GTIN (código de barras) — porta fiel da | 1 de 68 sistemas (excel); núcleo: AjusteGeralStep |
+| NcmStep | SYSPDV (Firebird) → lc_sistemas.ncm Lê NCMs únicos de PRODUTO.PRONCM no | adaptador |
+| PagarStep | SYSPDV (Firebird) -> lc_sistemas.pagar Le CONTAPAGAR do Firebird. | adaptador |
+| ProdutoStep | SYSPDV (Firebird) -> lc_sistemas.produto Le PRODUTO + TRIBUTACAO + ESTOQUE | adaptador |
+| ReceberStep | SYSPDV (Firebird) -> lc_sistemas.receber Le CONTARECEBER do Firebird. | adaptador |
 | SaneadorTamanho | Saneamento de tamanho de campo no destino (lc_sistemas). | núcleo: SaneadorTamanhoSmoke, StepBase |
 | SaneadorTamanhoSmoke | Smoke do saneamento de tamanho de campo. | ninguém (só teste/smoke) |
-| StepBase | Classe abstrata base para todos os Steps de migração. | 66 de 68 sistemas (sem: extracao, unificador); adaptador; núcleo: AjusteBase, AjusteGeralStep, AjustePosMigracaoStep, CategoriaStep, CestStep, ClienteStep, CstCfopStep, FabricanteStep, FornecedorStep, GrupoTributacaoStep, NcmStep, PagarStep, ProdutoStep, ReceberStep, SaneadorTamanho, SubcategoriaStep, UnidadeStep |
+| StepBase | Classe abstrata base para todos os Steps de migração. | 66 de 68 sistemas (sem: extracao, unificador); adaptador; outras pastas: gerado; núcleo: AjusteBase, AjusteGeralStep, AjustePosMigracaoStep, CategoriaStep, CestStep, ClienteStep, CstCfopStep, FabricanteStep, FornecedorStep, GrupoTributacaoStep, NcmStep, PagarStep, ProdutoStep, ReceberStep, SaneadorTamanho, SubcategoriaStep, UnidadeStep |
 | SubcategoriaStep | SYSPDV (Firebird) → lc_sistemas.subcategoria Lê grupos da tabela GRUPO do | adaptador |
-| UnidadeStep | SYSPDV (Firebird) → lc_sistemas.unidade Lê unidades únicas de PRODUTO.PROUNID do | 64 de 68 sistemas (sem: extracao, farmax, unificador, vrsystem); adaptador |
+| UnidadeStep | SYSPDV (Firebird) → lc_sistemas.unidade Lê unidades únicas de PRODUTO.PROUNID do | 27 de 68 sistemas; adaptador |
 | ajuste/AjusteBase | Classe base comum a todos os steps de ajuste pós-migração. | núcleo: AjusteCategoriaStep, AjusteClienteStep, AjusteEstoqueStep, AjusteFornecedorStep, AjusteProdutoStep, AjusteUnidadeStep |
 | ajuste/AjusteCategoriaStep | Ajuste pós-inserção das tabelas categoria, subcategoria e fabricante. | adaptador |
 | ajuste/AjusteClienteStep | Ajuste pós-inserção da tabela cliente. | adaptador |
@@ -59,13 +59,14 @@
 | — | extracao | — | — | Conferencia Estoque Extracao Nivelamento Pagar Preparo Receber Tributacao |
 | farmax | farmax | firebird (padrão) | MigracaoFarmax | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria |
 | galago | galago | firebird (padrão) | MigracaoGalago | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
-| gdoor | gdoor | firebird (padrão) | MigracaoGdoor5, MigracaoGdoor6, MigracaoGdoor7 | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Unidade |
+| gdoor | gdoor | firebird (padrão) | **MigracaoGdoor5** (a fábrica só instancia este; o 6 e o 7 existem como arquivo e não são chamados) | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Unidade |
 | gestaoloja | gestaoloja | postgres | MigracaoGestaoLoja | Categoria Cliente Fiscal Fornecedor Marca Produto Receber Unidade |
 | gestores | gestores | postgres | MigracaoGestores | Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Subcategoria Unidade |
 | gestorpdv | gestorpdv | sqlite | MigracaoGestorPdv | Categoria Cliente Produto Receber Unidade |
 | gfil | gfil | firebird (padrão) | MigracaoGfil | Categoria Cest Cliente Fabricante Fornecedor GrupoTributacao Ncm Pagar Produto Receber Unidade |
 | herasistemas | hera | mysqldump | MigracaoHera | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | hiper | hiper | sqlserver | MigracaoHiper | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
+| hotline | **`host_hotline`** (fora de `syspdv`) | firebird (padrão) | MigracaoHostHotline | 24 steps próprios — pacote auto-contido, ver a pasta |
 | interage | interage | firebird (padrão) | MigracaoInterage | Cadastros Cliente Fornecedor Pagar Produto Receber |
 | jcsistemas | jc | sqlserver | MigracaoJc | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | lcweb | lcweb | postgres | MigracaoLcWeb | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
@@ -108,3 +109,17 @@
 | vrsystem | vrsystem | sqlserver | MigracaoVrSystem | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria |
 | 30 marcas (MarcaWhitelabel.contem) | whitelabel | firebird (padrão) | MigracaoWhitelabel | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | yzidro | yzidro | postgres | MigracaoYzidro | Categoria Cliente CstCfop Estado Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
+
+## Casos que a tabela não cobre sozinha
+
+- **`hotline`** mora em `br.com.lcsistemas.host_hotline`, **fora de `syspdv`** — é um pacote
+  auto-contido, com `AppWorker`, `config`, `engine` e `firebird` próprios. Entrou na tabela
+  à mão: a varredura por `syspdv/*/step` não o pega.
+- **`extracao`** e **`unificador`** não são sistemas do portal: são operações do worker
+  (`/api/unificar` e a extração). Por isso a chave é `—`, e eles não herdam `StepBase`.
+- **`whitelabel`** é um motor só para **30 marcas**: a chave não vem de um `if` na fábrica,
+  vem do mapa em `MarcaWhitelabel` (`put("agnus", …)`, 30 entradas).
+- **`clipp`/`clippro`** e **`digisat`** têm adapter alternativo — o arquivo enviado decide
+  qual roda.
+- **`syspdv/gerado/`** guarda o que a MIA gera (10 classes de step: microtech,
+  microtec_teste, paiv, paiva). Fora da tabela de propósito: não são sistemas publicados.
