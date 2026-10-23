@@ -100,6 +100,9 @@ export const SISTEMAS: Sistema[] = [
   { value: "teksistemas", grupo: "firebird", label: "TEK Sistemas / Tekcommerce", arquivo: ".FDB / .FBK", sigla: "TK" },
   { value: "exata",    grupo: "firebird",  label: "Exata",                  arquivo: ".FDB / .FBK",    sigla: "EX" },
   { value: "raiol",    grupo: "firebird",  label: "Raiol Sistemas",         arquivo: ".FDB / .FBK",    sigla: "RS" },
+  // ODS 13.1 (engine 5.0). Validado em banco real em 23/10/2026: 5.973 produtos, 184
+  // clientes, 203 fornecedores, 1.053 titulos a receber (ver docs/estado/facilsistemas.md).
+  { value: "facilsistemas", grupo: "firebird", label: "Facil Sistemas",     arquivo: ".FDB / .FBK",    sigla: "FS" },
   // ── PostgreSQL ──
   { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },

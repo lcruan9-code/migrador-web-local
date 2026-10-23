@@ -281,6 +281,19 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("facilsistemas".equalsIgnoreCase(sistema)) {
+            // FACIL SISTEMAS - origem Firebird (.fdb, ODS 13.1 -> engine 5.0). PRODUTOS (preco,
+            // tributacao e estoque na mesma linha; ICMS pela ALIQUOTAS) / CLIENTES e
+            // FORNECEDORES (tabelas separadas, cidade pelo CEP via LOCALIDADES -> IBGE) +
+            // ARECEBER e APAGAR, os dois so' em aberto pelo SALDO > 0 + lookups
+            // (UNIDADES/DEPARTAMENTOS/SUBGRUPOS/FABRICANTE-via-FORNECEDORES/NCM/CEST).
+            // O CST_ID tem 3 digitos e o 1o e' a origem da mercadoria - ver MigracaoFacilSistemas.
+            // Isolado em br.com.lcsistemas.syspdv.facilsistemas.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.facilsistemas.MigracaoFacilSistemas(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("exata".equalsIgnoreCase(sistema)) {
             // EXATA — origem Firebird (.fdb, ODS 12). PRODUTO / CLIENTE e FORNECEDOR (os dois na
             // tabela PESSOA, separados por CLI='S' e FORN='S') + RECEBER (CRECEBER) e PAGAR
