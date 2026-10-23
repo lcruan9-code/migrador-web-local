@@ -180,8 +180,16 @@ export function montarApoio(alvo: AlvoApoio, parte: ParteDePlanilha): TabelaApoi
  * referência são 1.916 dos 6.923 clientes —, ela vem do IBGE da tabela de cidades. Sem
  * isso, o cliente cairia na cidade padrão da tela mesmo tendo cidade informada.
  *
- * <p>Código que não existe na tabela **não derruba o registro**: ele fica como está e entra
- * na lista de não-resolvidos, para a tela avisar. É a regra da casa — ajustar, não rejeitar.
+ * <p>**Código que não resolve vira campo vazio**, e não o código cru. Deixar `"099"` ali
+ * faria o worker cadastrar uma *categoria chamada 099* — lixo no destino. Vazio cai no
+ * padrão que o LC já tem: o `ExcelAjusteGeralStep` põe `id_categoria = 1` (PADRÃO) quando
+ * fica nulo, e o cliente sem cidade vai para a cidade escolhida na tela. O registro **não**
+ * é descartado (regra da casa: ajustar, não rejeitar) e o código entra na lista de
+ * não-resolvidos, para a tela avisar.
+ *
+ * <p>Da tabela de apoio só se aproveita **o nome**. `CATEGORIAS.xlsx` traz `PRC_COMPRA` e
+ * `PRECO`, que ficam de fora: na base medida o preço da categoria só bate com o do produto
+ * em 36 de 193 — é referência interna do sistema antigo, não preço de venda.
  */
 export function aplicarApoio(
   registros: Record<string, string>[],
@@ -200,6 +208,7 @@ export function aplicarApoio(
       if (!achado) {
         if (!naoResolvidos.has(campo)) naoResolvidos.set(campo, new Set());
         naoResolvidos.get(campo)!.add(bruto.trim());
+        novo[campo] = "";                     // cai no padrão do destino, não vira lixo
         continue;
       }
       novo[campo] = achado.nome;

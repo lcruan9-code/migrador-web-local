@@ -60,9 +60,16 @@ padrão da tela mesmo tendo cidade informada.
   2307650; `077 BARREIRAS` traz 2301950, que é Barreira/CE, enquanto Barreiras é da Bahia;
   `019 CANIDE` é grafia de Canindé, com o código certo. **Isso não quebra a UF** (todos dão
   23 = CE), mas o nome é o que casa no worker — vale conferir com o operador.
-- Decisões pendentes do relatório de medição: o que fazer com o cliente `00028` "BALCAO
-  BALCAO…" (candidato a não migrar), as colunas de preço de `CATEGORIAS` (o `PRC_COMPRA`
-  da categoria só bate com o do produto em 36 de 193), e o estoque negativo em PRODUTOS.
+- Estoque negativo em PRODUTOS: não medido quantos. O `AjusteGeralStep` zera negativo no
+  fim, para todos os sistemas — então não trava nada, mas vale saber o tamanho.
+
+## Decisões do operador (23/10)
+
+| pergunta | resposta | o que mudou |
+|---|---|---|
+| migrar o cliente `00028` "BALCAO BALCAO…"? | **migra** — foi cadastrado à mão, é cliente de verdade | **nada**: o filtro do `ExcelClienteStep` é por igualdade exata (`"CONSUMIDOR FINAL"`, `"CONSUMIDOR"`), e esse nome não bate. Já migrava |
+| os preços de `CATEGORIAS` entram? | **não** — só o nome | `montarApoio` já lia só código+nome; virou comentário no código |
+| e quando não tem nome / não resolve? | **vai para a PADRÃO** | órfão agora vira **campo vazio**, não o código cru. O `ExcelAjusteGeralStep` já põe `id_categoria = 1` quando fica nulo |
 
 ## PRÓXIMA AÇÃO EXATA
 

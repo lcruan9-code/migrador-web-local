@@ -306,7 +306,10 @@ const res = aplicarApoio([
 ], [apoioCategorias]);
 eq(res.registros[0].categoria, "POPULAR", "o código vira o nome da categoria");
 eq(res.registros[1].categoria, "COBERTURA", "idem na segunda linha");
-eq(res.registros[2].categoria, "099", "órfão fica como está — não derruba o registro");
+// Codigo que nao resolve vira VAZIO, nao o codigo cru: "099" faria o worker cadastrar uma
+// categoria chamada 099. Vazio cai na PADRAO que o LC ja tem (ExcelAjusteGeralStep).
+eq(res.registros[2].categoria, "", "órfão vira vazio — cai na PADRAO, não vira categoria \"099\"");
+eq(res.registros[2].nome, "ITEM SOLTO", "e o registro NÃO é descartado");
 eq([...(res.naoResolvidos.get("categoria") ?? [])], ["099"], "e entra na lista de não-resolvidos");
 
 const cli = aplicarApoio([
