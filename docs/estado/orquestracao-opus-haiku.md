@@ -82,4 +82,4 @@ delegação sem o Opus reler o worker inteiro.
 
 ## Último ponto seguro
 
-Commit `0e0c5fe` — documentação commitada, incluindo o fechamento dos buracos do catálogo.
+Commit `395693b` — documentação commitada, incluindo o fechamento dos buracos do catálogo.
