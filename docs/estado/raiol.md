@@ -97,3 +97,32 @@ depois da correção, senão o cadastro duplicado continua lá.
 
 Commit `9876215`. O pacote `syspdv/raiol` está em produção desde `1c6b6fa` e **não** deve
 ser tocado por este teste.
+
+---
+
+## Custo medido: RAIOL direto × RAIOL orquestrado
+
+> Extraído do transcript da sessão (`402a1d55-….jsonl`), somando o `usage` real de cada
+> turno do assistente. **Não é maçã com maçã** — ver a ressalva no fim.
+
+| | RAIOL direto (23/10, manhã) | Teste orquestrado (23/10, tarde) |
+|---|---|---|
+| turnos do Opus | 64 | **35** |
+| output do Opus | 89.804 | **44.372** |
+| cache criado | 1.258.572 | **50.551** |
+| cache lido | 40.654.414 | **27.843.811** |
+| **total Opus** | **42.002.918** | **27.938.804** |
+| tokens no Haiku | 0 | 143.519 |
+
+Opus: **−33%** no total, **−45%** em turnos, **−51%** em output (o token mais caro).
+O trabalho que saiu do Opus foram 143.519 tokens de Haiku — modelo de preço bem menor.
+
+**A ressalva, que importa:** os dois blocos não fizeram o mesmo trabalho. O da manhã mediu
+a base, escreveu 13 arquivos, criou os testes, rodou o portão, commitou e publicou. O da
+tarde mediu a base (mais a fundo), auditou contra o implementado e corrigiu dois arquivos.
+A economia real por migração completa só aparece numa origem nova feita inteira no modelo
+novo.
+
+O que é comparável de verdade é a **medição**: na manhã foram ~8 consultas dentro do meu
+contexto; na tarde, 25 consultas fora dele, cobrindo mais chão (7 blocos + 5 perguntas de
+mapeamento) e achando 6 coisas que a implementação da manhã não tinha achado.
