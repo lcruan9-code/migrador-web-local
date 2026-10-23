@@ -282,9 +282,11 @@ public class GerenciadorMysqlDump {
         h.append("/*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;\n");
         h.append("/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;\n");
         h.append("/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;\n\n\n");
-        h.append("--\n-- Create schema ").append(BANCO_LC).append("\n--\n\n");
-        h.append("CREATE DATABASE IF NOT EXISTS ").append(BANCO_LC).append(";\n");
-        h.append("USE ").append(BANCO_LC).append(";\n\n");
+        // SEM "CREATE DATABASE" e SEM "USE": quem escolhe o banco de destino e' quem
+        // restaura. Fixar o lc_sistemas aqui tirava essa escolha - o arquivo caia sempre
+        // no mesmo banco, e exportar para um CNPJ novo exigia editar o .sql na mao.
+        // O corpo nao qualifica tabela (o mysqldump roda sem --databases), entao o script
+        // aplica no banco que estiver selecionado na hora de importar.
         java.nio.file.Files.write(destino.toPath(),
                 h.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
@@ -402,9 +404,18 @@ public class GerenciadorMysqlDump {
      * O mysqldump cru entrega um arquivo que se identifica como
      * "MySQL dump 10.13 Distrib 5.7.44, for Linux" e sem {@code CREATE DATABASE} —
      * o dump do LC é "MySQL Administrator dump 1.4", declara {@code SET NAMES utf8}
-     * e abre com {@code CREATE DATABASE IF NOT EXISTS lc_sistemas; USE lc_sistemas;}.
      * Entregar o formato do LC é o que faz o arquivo ser restaurável do jeito que o
      * pessoal já conhece, sem passo manual nenhum.
+     *
+     * <p><b>O cabeçalho NÃO traz {@code CREATE DATABASE} nem {@code USE}</b> (mudou em
+     * 23/10/2026). Trazia, para imitar o dump do LC ao pé da letra — mas isso prendia o
+     * arquivo ao banco {@code lc_sistemas}: na exportação para um CNPJ novo, ou em qualquer
+     * restauração num banco de outro nome, o operador tinha de editar o {@code .sql} à mão.
+     * Sem as duas linhas, quem escolhe o destino é quem restaura.
+     *
+     * <p>Isso só é seguro porque o corpo <b>não qualifica as tabelas</b>: o
+     * {@code mysqldump} é chamado sem {@code --databases}, com o schema como argumento
+     * posicional, e os {@code INSERT INTO `tabela`} saem sem prefixo de banco.
      *
      * O charset acompanha o cabeçalho: se o arquivo declara utf8, os dados precisam
      * sair em utf8, senão acento vira lixo na restauração.
