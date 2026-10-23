@@ -44,7 +44,8 @@ for (const f of readdirSync(saida).filter((n) => n.endsWith(".js"))) {
   writeFileSync(p, js);
 }
 
-const { acharCabecalho, valorCelula, linhasDaPlanilha, juntarPlanilhas } =
+const { acharCabecalho, valorCelula, linhasDaPlanilha, juntarPlanilhas,
+        identificarApoio, montarApoio, aplicarApoio, chaveApoio, ufDoIbge } =
   await import(pathToFileURL(join(saida, "planilha.js")).href);
 const { autoMapearColunas } =
   await import(pathToFileURL(join(saida, "catalogoSistemas.js")).href);
@@ -265,6 +266,62 @@ eq(linhasPrecos[0].preco_venda, "25,90", "a linha sai com o preço de venda da c
 eq(linhasPrecos[0].preco_venda2, "23,40", "tabela 2");
 eq(linhasPrecos[0].preco_venda3, "22,00", "tabela 3");
 eq(linhasPrecos[0].preco_venda4, "21,50", "tabela 4");
+
+/* ── Cadastro em várias planilhas: categoria e cidade por código ───────────
+   Planilhas reais do cliente (out/2026): PRODUTOS tem a coluna CATEGORIA com o código
+   ("001"), e CATEGORIAS traz CODIGO+NOME. CLIENTES tem CIDADE com código, e CIDADES traz
+   CODIGO+CIDADE+IBGE — sem UF. Na base medida os códigos fecham: 0 órfãos dos dois lados. */
+const apoioCategorias = montarApoio("categoria", {
+  fileName: "CATEGORIAS.xlsx",
+  headers: ["CODIGO", "NOME", "PRC_COMPRA", "PRECO"],
+  rows: [["001", "POPULAR", "0.5", "0.6"], ["002", "CASEIRO", "0.55", "0"],
+         ["003", "COBERTURA", "0.75", "0.8"]],
+});
+eq(apoioCategorias.porCodigo.size, 3, "a tabela de categorias carrega as 3 linhas");
+
+const apoioCidades = montarApoio("cidade", {
+  fileName: "CIDADES.xlsx",
+  headers: ["CODIGO", "CIDADE", "IBGE"],
+  rows: [["001", "FORTALEZA", "2304400"], ["002", "GUAIUBA", "2304954"]],
+});
+eq(apoioCidades.porCodigo.get("1")?.nome, "FORTALEZA", "cidade pelo código sem zero à esquerda");
+eq(apoioCidades.porCodigo.get("1")?.uf, "CE", "a UF sai do IBGE (23 = Ceará), que a planilha não traz");
+
+ok(identificarApoio("CATEGORIAS.xlsx", ["CODIGO", "NOME", "PRC_COMPRA", "PRECO"]) === "categoria",
+   "CATEGORIAS.xlsx é tabela de apoio");
+ok(identificarApoio("CIDADES.xlsx", ["CODIGO", "CIDADE", "IBGE"]) === "cidade",
+   "CIDADES.xlsx é tabela de apoio");
+// O cadastro principal TEM uma coluna CATEGORIA: nao pode ser confundido com a tabelinha.
+ok(identificarApoio("1792778156806-PRODUTOS.xlsx",
+   ["CODIGO","DESCRICAO","CATEGORIA","FABRICANTE","SERIE","UNIDADE","PESO"]) === null,
+   "PRODUTOS não é apoio, mesmo tendo coluna CATEGORIA");
+ok(identificarApoio("CLIENTES.xlsx", ["CODIGO","RAZ_SOCIAL","FANTASIA","CIDADE","UF","CEP","FONE"]) === null,
+   "CLIENTES não é apoio, mesmo tendo coluna CIDADE");
+
+const res = aplicarApoio([
+  { nome: "POP GOOD VARIADOS", categoria: "001" },
+  { nome: "COB VARIADOS",      categoria: "003" },
+  { nome: "ITEM SOLTO",        categoria: "099" },   // orfao
+  { nome: "SEM CATEGORIA",     categoria: ""    },
+], [apoioCategorias]);
+eq(res.registros[0].categoria, "POPULAR", "o código vira o nome da categoria");
+eq(res.registros[1].categoria, "COBERTURA", "idem na segunda linha");
+eq(res.registros[2].categoria, "099", "órfão fica como está — não derruba o registro");
+eq([...(res.naoResolvidos.get("categoria") ?? [])], ["099"], "e entra na lista de não-resolvidos");
+
+const cli = aplicarApoio([
+  { nome: "ELIAS CARNEIRO", cidade: "001", estado: ""   },  // UF vazia: 1.916 na base real
+  { nome: "OUTRO CLIENTE",  cidade: "001", estado: "SP" },  // UF do cadastro manda
+], [apoioCidades]);
+eq(cli.registros[0].cidade, "FORTALEZA", "a cidade vem da tabela de apoio");
+eq(cli.registros[0].estado, "CE", "e a UF vazia é preenchida pelo IBGE");
+eq(cli.registros[1].estado, "SP", "a UF que o cadastro já tinha NÃO é sobrescrita");
+
+eq(chaveApoio(" 007 "), "7", "o código casa com e sem zero à esquerda");
+eq(chaveApoio("A01"), "A01", "código que não é numérico fica inteiro");
+eq(ufDoIbge("2304400"), "CE", "IBGE de Fortaleza → CE");
+eq(ufDoIbge("3550308"), "SP", "IBGE de São Paulo → SP");
+eq(ufDoIbge("230440"), "", "IBGE curto demais não vira UF");
 
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);

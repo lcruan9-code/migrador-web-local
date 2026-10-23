@@ -75,6 +75,144 @@ export function identificarAbaPlanilha(nomeArquivo: string, cabecalhos: string[]
   return null;
 }
 
+/* ── Cadastro em várias planilhas (tabela de apoio) ───────────────────────── */
+
+/** O que uma planilha de apoio resolve dentro do cadastro principal. */
+export type AlvoApoio = "categoria" | "cidade";
+
+/** Código da origem → o que o worker precisa receber no lugar dele. */
+export type TabelaApoio = {
+  alvo: AlvoApoio;
+  /** código normalizado → valor. Ver `chaveApoio` para o que "normalizado" quer dizer. */
+  porCodigo: Map<string, { nome: string; uf?: string }>;
+  /** só para a tela: quantas linhas a planilha trouxe. */
+  total: number;
+};
+
+/**
+ * O código de ligação, normalizado.
+ *
+ * A mesma categoria aparece como `001` na tabela e `1` no produto (ou com espaço em volta,
+ * quando a célula foi digitada). Casar texto cru perderia a ligação inteira, então a chave
+ * é sem espaço, em maiúscula e sem zeros à esquerda.
+ */
+export function chaveApoio(v: unknown): string {
+  const t = String(v ?? "").trim().toUpperCase();
+  if (!t) return "";
+  return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, "") : t;
+}
+
+/** Prefixo do IBGE (2 primeiros dígitos) → sigla da UF. Tabela fechada, não muda. */
+const UF_POR_IBGE: Record<string, string> = {
+  "11": "RO", "12": "AC", "13": "AM", "14": "RR", "15": "PA", "16": "AP", "17": "TO",
+  "21": "MA", "22": "PI", "23": "CE", "24": "RN", "25": "PB", "26": "PE", "27": "AL",
+  "28": "SE", "29": "BA", "31": "MG", "32": "ES", "33": "RJ", "35": "SP",
+  "41": "PR", "42": "SC", "43": "RS", "50": "MS", "51": "MT", "52": "GO", "53": "DF",
+};
+
+/** A UF que o código IBGE carrega nos dois primeiros dígitos, ou "". */
+export function ufDoIbge(ibge: unknown): string {
+  const d = String(ibge ?? "").replace(/[^0-9]/g, "");
+  return d.length === 7 ? (UF_POR_IBGE[d.slice(0, 2)] ?? "") : "";
+}
+
+/**
+ * Reconhece uma planilha **de apoio**: a tabelinha de códigos que o cadastro principal
+ * referencia (CATEGORIAS, CIDADES), em vez de um cadastro por si.
+ *
+ * <p>Tem que ser chamada **antes** de {@link identificarAbaPlanilha}: hoje as duas caem em
+ * `null` ali, então não há conflito, mas a ordem importa se os critérios crescerem.
+ *
+ * <p>O teste é duplo de propósito — nome do arquivo **e** formato de tabela de apoio (poucas
+ * colunas, com código). Só o nome confundiria `PRODUTOS.xlsx`, que tem uma coluna chamada
+ * CATEGORIA; só as colunas confundiria qualquer cadastro que tenha CODIGO e NOME.
+ */
+export function identificarApoio(nomeArquivo: string, cabecalhos: string[]): AlvoApoio | null {
+  const nome = normalizarTexto(nomeArquivo);
+  const heads = cabecalhos.map(normalizarTexto);
+  const tem = (...alvos: string[]) => heads.some((h) => alvos.some((a) => h === a));
+
+  // Tabela de apoio é curta. Um cadastro de verdade traz dezenas de colunas.
+  if (cabecalhos.length > 6) return null;
+  if (!tem("codigo", "cod", "id")) return null;
+
+  if (/categoria|grupo|secao|departamento|familia/.test(nome) && tem("nome", "descricao")) {
+    return "categoria";
+  }
+  if (/cidade|municipio/.test(nome) && tem("cidade", "municipio", "nome")) {
+    return "cidade";
+  }
+  return null;
+}
+
+/** Monta a tabela de apoio a partir das linhas lidas da planilha. */
+export function montarApoio(alvo: AlvoApoio, parte: ParteDePlanilha): TabelaApoio {
+  const idx = (...alvos: string[]) =>
+    parte.headers.findIndex((h) => alvos.includes(normalizarTexto(h)));
+  const iCod = idx("codigo", "cod", "id");
+  const iNome = alvo === "cidade" ? idx("cidade", "municipio", "nome") : idx("nome", "descricao");
+  const iIbge = idx("ibge", "codigo ibge", "cod ibge");
+  const iUf = idx("uf", "estado");
+
+  const porCodigo = new Map<string, { nome: string; uf?: string }>();
+  for (const row of parte.rows) {
+    const cod = chaveApoio(row[iCod]);
+    const nome = String(row[iNome] ?? "").trim();
+    if (!cod || !nome || porCodigo.has(cod)) continue;
+    // A UF vem da coluna própria; faltando ela, dos 2 primeiros dígitos do IBGE.
+    const uf = (iUf >= 0 ? String(row[iUf] ?? "").trim().toUpperCase() : "")
+            || (iIbge >= 0 ? ufDoIbge(row[iIbge]) : "");
+    porCodigo.set(cod, uf ? { nome, uf } : { nome });
+  }
+  return { alvo, porCodigo, total: parte.rows.length };
+}
+
+/**
+ * Troca os códigos pelos valores, nos registros já projetados pelo
+ * {@link linhasDaPlanilha}.
+ *
+ * <p>**Por que no portal e não no worker:** o worker já consome o *nome* — o
+ * `ExcelCategoriaStep` cria a categoria pelo nome e o `ExcelClienteStep` resolve a cidade
+ * por nome + UF. Resolvendo aqui, nada muda no Java e o operador vê o resultado (e os
+ * órfãos) antes de enviar.
+ *
+ * <p>**A UF entra junto com a cidade.** Quando o cadastro não tem UF — na base de
+ * referência são 1.916 dos 6.923 clientes —, ela vem do IBGE da tabela de cidades. Sem
+ * isso, o cliente cairia na cidade padrão da tela mesmo tendo cidade informada.
+ *
+ * <p>Código que não existe na tabela **não derruba o registro**: ele fica como está e entra
+ * na lista de não-resolvidos, para a tela avisar. É a regra da casa — ajustar, não rejeitar.
+ */
+export function aplicarApoio(
+  registros: Record<string, string>[],
+  apoios: TabelaApoio[],
+): { registros: Record<string, string>[]; naoResolvidos: Map<AlvoApoio, Set<string>> } {
+  const naoResolvidos = new Map<AlvoApoio, Set<string>>();
+  if (!apoios.length) return { registros, naoResolvidos };
+
+  const saida = registros.map((reg) => {
+    const novo = { ...reg };
+    for (const apoio of apoios) {
+      const campo = apoio.alvo;               // "categoria" | "cidade"
+      const bruto = novo[campo];
+      if (!bruto || !bruto.trim()) continue;
+      const achado = apoio.porCodigo.get(chaveApoio(bruto));
+      if (!achado) {
+        if (!naoResolvidos.has(campo)) naoResolvidos.set(campo, new Set());
+        naoResolvidos.get(campo)!.add(bruto.trim());
+        continue;
+      }
+      novo[campo] = achado.nome;
+      // A UF só entra se o cadastro não trouxe a dele: o dado do próprio registro manda.
+      if (campo === "cidade" && achado.uf && !(novo.estado ?? "").trim()) {
+        novo.estado = achado.uf;
+      }
+    }
+    return novo;
+  });
+  return { registros: saida, naoResolvidos };
+}
+
 /* ── Relatório em blocos (VELO Sistemas) ──────────────────────────────────── */
 
 /** Quantos blocos no começo do arquivo bastam para reconhecer o formato. */

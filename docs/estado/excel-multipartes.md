@@ -4,7 +4,7 @@
   separada**, ligados por código: `CATEGORIAS.xlsx` ↔ produto, `CIDADES.xlsx` ↔ cliente.
 - **Origem:** 4 planilhas do cliente, em `C:\Users\ruanl\Downloads\`.
 - **Escopo:** importador Excel (portal). **Sem tocar no worker** — ver desenho.
-- **Etapa atual:** medição delegada; desenho definido, aguardando os números
+- **Etapa atual:** lib pronta e testada; falta a interface das duas telas
 - **Atualizado:** 2026-10-23
 
 ## Desenho (decidido antes de medir, confirmado no código)
@@ -33,20 +33,43 @@ O que **não** serve: `juntarPlanilhas` (já existe) junta colunas de dois relat
 | Função nova na lib compartilhada | serve `/excel` e `/assistente` sem duplicar | `planilha.ts` já é compartilhada |
 | Órfão não trava a importação | regra da casa: ajustar, não rejeitar | `CONTRATO_MIGRACAO.md` §5 |
 
+## Números medidos nas planilhas do cliente
+
+| planilha | linhas | ligação |
+|---|---|---|
+| PRODUTOS | 193 | coluna `CATEGORIA`, preenchida em 193/193, 15 códigos distintos |
+| CATEGORIAS | 15 | `CODIGO` + `NOME` |
+| CLIENTES | 6.923 | coluna `CIDADE`, preenchida em 6.923/6.923, 15 códigos distintos |
+| CIDADES | 20 | `CODIGO` + `CIDADE` + `IBGE` (**sem UF**) |
+
+**Os códigos fecham: 0 órfãos nos dois lados.** O código da cidade é interno (001…077), não
+o IBGE — o IBGE vem em coluna separada, 7 dígitos, todos começando em 23 (CE).
+
+Daí a decisão da UF: `CIDADES.xlsx` não tem coluna de UF, e **1.916 dos 6.923 clientes
+(27,7%) estão com UF vazia**. A UF é derivada dos 2 primeiros dígitos do IBGE da cidade, e
+só entra quando o cadastro não trouxe a dele. Sem isso, esses 1.916 cairiam na cidade
+padrão da tela mesmo tendo cidade informada.
+
 ## Pendências e bloqueios
 
-- Falta saber se os códigos **fecham** entre produto×categoria e cliente×cidade. Se houver
-  muito órfão, o desenho continua, mas a tela precisa avisar bem.
-- Falta decidir se `CIDADES.xlsx` traz IBGE. Se trouxer, dá para casar por IBGE em vez de
-  nome — mais exato. O worker hoje só casa por nome no Excel; mudar isso **seria** mexer no
-  Java, então fica como pergunta ao operador.
+- **Interface ainda não feita.** A lib resolve; falta as telas (`/excel` e `/assistente`)
+  aceitarem as planilhas de apoio e mostrarem os não-resolvidos.
+- **Três IBGEs suspeitos** na planilha do cliente, achados na conferência contra o
+  `cidades.csv` do repositório (não contra a tabela oficial): `003 MARACANAU` traz
+  2307700, que é de Maranguape (o `007` da mesma planilha) — pelo CSV, Maracanaú é
+  2307650; `077 BARREIRAS` traz 2301950, que é Barreira/CE, enquanto Barreiras é da Bahia;
+  `019 CANIDE` é grafia de Canindé, com o código certo. **Isso não quebra a UF** (todos dão
+  23 = CE), mas o nome é o que casa no worker — vale conferir com o operador.
+- Decisões pendentes do relatório de medição: o que fazer com o cliente `00028` "BALCAO
+  BALCAO…" (candidato a não migrar), as colunas de preço de `CATEGORIAS` (o `PRC_COMPRA`
+  da categoria só bate com o do produto em 36 de 193), e o estoque negativo em PRODUTOS.
 
 ## PRÓXIMA AÇÃO EXATA
 
-Ler o relatório da medição das 4 planilhas e, com os nomes reais das colunas, escrever a
-função de junção em `portal/src/lib/planilha.ts` + o teste em
-`portal/scripts/teste-planilha.mjs`.
+Ligar a lib nas telas: `/excel` e `/assistente` passam a chamar `identificarApoio` **antes**
+de `identificarAbaPlanilha` ao carregar cada arquivo, guardam as tabelas de apoio e chamam
+`aplicarApoio` ao montar o JSON. A tela precisa mostrar quantos códigos não resolveram.
 
 ## Último ponto seguro
 
-Commit `1bf4f50`.
+Commit `ee3e0ba` — lib e testes commitados; interface ainda não.
