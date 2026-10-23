@@ -10,9 +10,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * LC WEB — pré-carrega os mapas de CST do destino (lc_sistemas.cst).
- * O SCRIPT resolve por tabela 'A' (NORMAL) e depois 'B' (SIMPLES, prevalece);
- * CFOP direto no ProdutoStep (355=ST quando 60/500, senão 289).
+ * LC WEB — pré-carrega os mapas de CST do destino (lc_sistemas.cst), um por tabela: 'A'
+ * (CST, regime NORMAL) e 'B' (CSOSN, regime SIMPLES).
+ *
+ * <p>Os dois são carregados sempre; <b>quem escolhe é o {@link LcWebProdutoStep}</b>, pelo
+ * regime marcado no portal. O CFOP sai junto, lá (355 = ST quando 60/500, senão 289).
  */
 public class LcWebCstCfopStep extends StepBase {
 

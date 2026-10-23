@@ -14,7 +14,8 @@ import java.util.Map;
  *
  * <p>FKs resolvidas pelos steps anteriores:
  * grupo→categoria (mapaGrupoProdo), unidade (UPPER), ncm, cest, fk_marca→fabricante (mapaMarcaProdo),
- * e CST/CFOP a partir de CSOSN (SIMPLES, tabela B) ou CSTICMS (NORMAL, tabela A) — NORMAL prevalece.
+ * e CST/CFOP a partir de CSOSN (SIMPLES, tabela B) ou CSTICMS (NORMAL, tabela A) — quem decide
+ * é o regime escolhido no portal.
  * id_cfop é direto: 355 (ST, quando 60/500) ou 289 (venda).
  */
 @SuppressWarnings("unchecked")

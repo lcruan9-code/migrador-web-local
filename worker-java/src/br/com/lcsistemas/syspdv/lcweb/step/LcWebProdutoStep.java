@@ -16,7 +16,8 @@ import java.util.Map;
  * produto_variacao → _estoque(saldo)/_preco(compra/custo/venda); tributos de
  * produto_tributacao → grupo_tributacao_saida(pis_saida/cofins_saida/ipi_cst + alíquotas)
  * e ncm/cest/cst/cfop por código. FKs cat/sub/fab/unid resolvidas pelos mapas PG-id→lc-id.
- * CST: tabela A (NORMAL) e depois B (SIMPLES, prevalece) — conforme SCRIPT.
+ * <p><b>CST pelo regime escolhido no portal</b>: SIMPLES usa a tabela 'B' (CSOSN) e NORMAL
+ * usa a 'A' (CST). Regra fixa da casa, nunca heurística — ver reference_tributacao_regime.
  */
 @SuppressWarnings("unchecked")
 public class LcWebProdutoStep extends StepBase {
@@ -51,6 +52,11 @@ public class LcWebProdutoStep extends StepBase {
         if (mapaUnid == null) mapaUnid = new HashMap<>();
         if (mapaCstA == null) mapaCstA = new HashMap<>();
         if (mapaCstB == null) mapaCstB = new HashMap<>();
+
+        // Regime do portal decide a tabela de tributacao (nunca heuristica): SIMPLES -> 'B'
+        // (CSOSN), NORMAL -> 'A' (CST). Ver reference_tributacao_regime.
+        boolean simples = ehSimples(ctx.getConfig().getRegimeTributario());
+        LOG.info("[LcWebProdutoStep] regime=" + (simples ? "SIMPLES" : "NORMAL"));
 
         int ins = 0, err = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
@@ -117,13 +123,11 @@ public class LcWebProdutoStep extends StepBase {
                 Integer idNcm  = (ncm.length() == 8 && !ncm.equals("00000000")) ? mapaNcm.get(ncm) : null;
                 Integer idCest = cest.length() == 7 ? mapaCest.get(cest) : null;
 
-                // CST: NORMAL (tabela A) e depois SIMPLES (tabela B, prevalece) — conforme SCRIPT
+                // O regime do portal decide a tabela; o CFOP segue o mesmo codigo.
                 Integer idCst = null; int idCfop = CFOP_VENDA;
                 if (!cst.isEmpty()) {
-                    Integer a = mapaCstA.get(codTribNormal(cst)); if (a == null) a = mapaCstA.get("00");
-                    if (a != null) { idCst = a; idCfop = stCfop(cst); }
-                    Integer b = mapaCstB.get(codTribSimples(cst)); if (b == null) b = mapaCstB.get("102");
-                    if (b != null) { idCst = b; idCfop = stCfop(cst); }
+                    idCst = resolverCst(cst, simples, mapaCstA, mapaCstB);
+                    idCfop = stCfop(cst);
                 }
 
                 try {
@@ -171,6 +175,33 @@ public class LcWebProdutoStep extends StepBase {
         } finally { close(rs); close(st); close(pst); }
 
         contarInseridos(ctx, ins); contarErros(ctx, err);
+    }
+
+    /**
+     * O {@code id_cst} do destino para o código que veio do LC WEB, na tabela do regime.
+     *
+     * <p>A origem guarda <b>um código só</b> ({@code public.cst.codigo}), que pode ser um CSOSN
+     * do SIMPLES (102, 500…) ou um CST do NORMAL (00, 40…) — depende de como a loja estava
+     * cadastrada no LC WEB. Quem diz para onde converter é o <b>regime escolhido no portal</b>,
+     * e cada lado tem o seu de-para.
+     *
+     * <p>Sem casar na tabela do regime, cai no código neutro dela: {@code 00} no NORMAL,
+     * {@code 102} no SIMPLES.
+     */
+    static Integer resolverCst(String cst, boolean simples,
+                               Map<String, Integer> mapaCstA, Map<String, Integer> mapaCstB) {
+        if (simples) {
+            Integer b = mapaCstB.get(codTribSimples(cst));
+            return b != null ? b : mapaCstB.get("102");
+        }
+        Integer a = mapaCstA.get(codTribNormal(cst));
+        return a != null ? a : mapaCstA.get("00");
+    }
+
+    /** Sem regime escolhido o padrão é SIMPLES, como no resto do worker. */
+    static boolean ehSimples(String regime) {
+        return regime == null || regime.trim().isEmpty()
+            || regime.trim().toUpperCase().startsWith("SIMPLES");
     }
 
     private static int stCfop(String cst) {
