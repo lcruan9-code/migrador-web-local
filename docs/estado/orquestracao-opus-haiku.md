@@ -5,7 +5,7 @@
 - **Origem:** não se aplica (tarefa de infraestrutura, não de migração).
 - **Escopo confirmado:** auditoria · contrato · catálogo · estado · subagente · protocolo de
   recuperação · teste de recuperação.
-- **Etapa atual:** entregue; falta commit e os itens da seção Pendências
+- **Etapa atual:** entregue e commitada; falta o teste do fluxo ponta a ponta em sessão nova
 - **Atualizado:** 2026-10-23
 
 ## Decisões confirmadas (com evidência)
@@ -68,17 +68,35 @@
   automaticamente no contexto dele, então ele não precisou abri-lo. O teste prova que a
   cadeia de documentos leva à retomada correta; não prova que alguém **sem** o `CLAUDE.md`
   em contexto acharia o caminho. Na prática o Claude Code sempre o injeta.
-- **Duplicata a resolver:** a skill `migrador` (744 linhas) repete as regras que agora
-  moram no `CONTRATO_MIGRACAO.md` (31 ocorrências de `fit`/`limparTelefone`/`ID_EMPRESA`/
-  `validar_colunas`). Não mexi nela nesta entrega para não misturar riscos. Enquanto as
-  duas existirem, **o contrato manda** — a skill é o passo a passo, o contrato é a regra.
+- **Duplicata ainda de pé:** a skill `migrador` repete ~31 regras que agora moram no
+  `CONTRATO_MIGRACAO.md`. Em 23/10 o operador optou por **não** enxugar a skill; só entrou
+  um cabeçalho dizendo que **o contrato manda** quando discordarem, e mandando delegar a
+  medição ao `migracao-executor`. Enxugar de verdade fica para quando a skill incomodar.
+- **O fluxo "manda o banco → gera os steps" ainda não foi testado com delegação.** O que
+  está provado é a delegação em si (catálogo) e a retomada por documento. Falta uma
+  migração real em que o Opus delegue a medição e a implementação ao Haiku.
+
+## Skills (decisão de 23/10)
+
+| skill | situação |
+|---|---|
+| `/migrador` | **viva** — cria o sistema no worker. Ganhou cabeçalho apontando contrato + executor |
+| `/orquestrador-migracao` | **viva** — executa e valida a migração. Não conflita com a de cima |
+| `/criador-migracao` | **apagada** — gerava projeto NetBeans standalone (modelo pré-worker). Arquivada em `docs/legado/skill-criador-migracao.md` |
 
 ## PRÓXIMA AÇÃO EXATA
 
-Abrir uma **sessão nova** no repositório e pedir "retome a tarefa orquestracao-opus-haiku".
-Conferir que a retomada sai deste arquivo, que o subagente `migracao-executor` aparece em
-`claude agents` (nesta sessão ele ainda não carregava) e que a próxima migração real usa a
-delegação sem o Opus reler o worker inteiro.
+**Abrir sessão nova** e, nela, mandar o `.fdb`/backup de um sistema novo com o `.txt` do
+setor, pedindo a análise como sempre. É o teste de ponta a ponta do modelo:
+
+1. o `migracao-executor` tem que aparecer (nesta sessão ele não carregava — só é lido na
+   inicialização);
+2. o Opus deve ler contrato + catálogo em vez de varrer o worker;
+3. a **medição do banco** e o **portão** devem ir para o Haiku, com brief autocontido;
+4. o Opus decide o mapeamento, revisa a evidência e atualiza `docs/estado/<sistema>.md`.
+
+Se em algum desses passos o Opus fizer o trabalho braçal sozinho, o modelo não pegou —
+registre aqui o que faltou.
 
 ## Último ponto seguro
 
