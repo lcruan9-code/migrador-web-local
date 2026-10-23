@@ -4,7 +4,7 @@
   separada**, ligados por código: `CATEGORIAS.xlsx` ↔ produto, `CIDADES.xlsx` ↔ cliente.
 - **Origem:** 4 planilhas do cliente, em `C:\Users\ruanl\Downloads\`.
 - **Escopo:** importador Excel (portal). **Sem tocar no worker** — ver desenho.
-- **Etapa atual:** lib pronta e testada; falta a interface das duas telas
+- **Etapa atual:** pronto no `/assistente` — lib, interface e testes. Falta rodar com as planilhas reais na tela
 - **Atualizado:** 2026-10-23
 
 ## Desenho (decidido antes de medir, confirmado no código)
@@ -52,8 +52,10 @@ padrão da tela mesmo tendo cidade informada.
 
 ## Pendências e bloqueios
 
-- **Interface ainda não feita.** A lib resolve; falta as telas (`/excel` e `/assistente`)
-  aceitarem as planilhas de apoio e mostrarem os não-resolvidos.
+- **Falta a prova na tela:** subir as 4 planilhas de verdade no `/assistente` e conferir que
+  produto sai com `POPULAR` e cliente com `FORTALEZA`/`CE`. Os testes cobrem a lógica, não o
+  clique.
+- A tela `/excel` **não foi tocada** — está descontinuada (decisão do operador em 23/10).
 - **Três IBGEs suspeitos** na planilha do cliente, achados na conferência contra o
   `cidades.csv` do repositório (não contra a tabela oficial): `003 MARACANAU` traz
   2307700, que é de Maranguape (o `007` da mesma planilha) — pelo CSV, Maracanaú é
@@ -73,10 +75,11 @@ padrão da tela mesmo tendo cidade informada.
 
 ## PRÓXIMA AÇÃO EXATA
 
-Ligar a lib nas telas: `/excel` e `/assistente` passam a chamar `identificarApoio` **antes**
-de `identificarAbaPlanilha` ao carregar cada arquivo, guardam as tabelas de apoio e chamam
-`aplicarApoio` ao montar o JSON. A tela precisa mostrar quantos códigos não resolveram.
+Subir as 4 planilhas no `/assistente` (blocos **Categorias (de-para)** e **Cidades
+(de-para)**, os dois últimos) e conferir na prévia: produto com `POPULAR`, cliente com
+`FORTALEZA` e UF `CE`. Se aparecer o aviso laranja de códigos sem correspondência, algo
+está errado — na base medida são 0 órfãos.
 
 ## Último ponto seguro
 
-Commit `ee3e0ba` — lib e testes commitados; interface ainda não.
+Commit `b1ad83c` — lib, interface e testes.

@@ -47,7 +47,7 @@ for (const f of readdirSync(saida).filter((n) => n.endsWith(".js"))) {
 const { acharCabecalho, valorCelula, linhasDaPlanilha, juntarPlanilhas,
         identificarApoio, montarApoio, aplicarApoio, chaveApoio, ufDoIbge } =
   await import(pathToFileURL(join(saida, "planilha.js")).href);
-const { autoMapearColunas } =
+const { autoMapearColunas, ABAS_EXCEL, ehAbaApoio } =
   await import(pathToFileURL(join(saida, "catalogoSistemas.js")).href);
 
 let falhas = 0;
@@ -325,6 +325,18 @@ eq(chaveApoio("A01"), "A01", "código que não é numérico fica inteiro");
 eq(ufDoIbge("2304400"), "CE", "IBGE de Fortaleza → CE");
 eq(ufDoIbge("3550308"), "SP", "IBGE de São Paulo → SP");
 eq(ufDoIbge("230440"), "", "IBGE curto demais não vira UF");
+
+/* ── A aba de apoio nao vira entidade no JSON ───────────────────────────
+   A tela mostra 7 blocos de upload, mas so' 5 viram lista no JSON que vai ao worker.
+   Se "categoria" ou "cidade" vazasse para o payload, o LeitorPlanilha ignoraria em
+   silencio e o operador acharia que migrou. */
+const abasApoio = ABAS_EXCEL.filter((a) => ehAbaApoio(a.key)).map((a) => a.key);
+eq(abasApoio, ["categoria", "cidade"], "as duas abas de apoio estao no catalogo");
+eq(ABAS_EXCEL.length, 7, "a tela passa a ter 7 blocos de upload");
+ok(ABAS_EXCEL.filter((a) => !ehAbaApoio(a.key)).length === 5,
+   "e 5 continuam sendo cadastro de verdade");
+ok(!abasApoio.some((k) => ["produto","cliente","fornecedor","receber","pagar"].includes(k)),
+   "nenhuma aba de cadastro foi marcada como apoio por engano");
 
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);

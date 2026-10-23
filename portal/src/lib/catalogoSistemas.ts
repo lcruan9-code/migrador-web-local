@@ -588,7 +588,34 @@ export const CAMPOS_PAGAR: CampoExcel[] = [
   { key: "obs",               label: "Observação" },
 ];
 
-export type AbaExcel = "produto" | "cliente" | "fornecedor" | "receber" | "pagar";
+/**
+ * As tabelinhas de apoio: não são cadastro, são o de-para que o cadastro referencia por
+ * código. Entram na tela como mais dois blocos de upload, mas **não viram entidade no
+ * JSON** — são resolvidas no portal (ver `aplicarApoio` em `lib/planilha.ts`).
+ */
+export const ABAS_APOIO = ["categoria", "cidade"] as const;
+
+export type AbaExcel = "produto" | "cliente" | "fornecedor" | "receber" | "pagar"
+                     | (typeof ABAS_APOIO)[number];
+
+/** A aba é tabela de apoio (e não um cadastro que vira registros)? */
+export function ehAbaApoio(aba: AbaExcel): boolean {
+  return (ABAS_APOIO as readonly string[]).includes(aba);
+}
+
+/* Campos das tabelas de apoio: só o que a ligação precisa. O resto da planilha é ignorado
+   — CATEGORIAS costuma trazer preço, que não entra (é referência interna da origem). */
+export const CAMPOS_CATEGORIA: CampoExcel[] = [
+  { key: "codigo", label: "Código (o que o produto referencia)", req: true },
+  { key: "nome",   label: "Nome da categoria", req: true },
+];
+
+export const CAMPOS_CIDADE: CampoExcel[] = [
+  { key: "codigo", label: "Código (o que o cliente referencia)", req: true },
+  { key: "nome",   label: "Nome da cidade", req: true },
+  { key: "ibge",   label: "Código IBGE (de onde sai a UF, se não houver coluna de UF)" },
+  { key: "uf",     label: "UF" },
+];
 
 export const ABAS_EXCEL: { key: AbaExcel; label: string; emoji: string; campos: CampoExcel[]; obrigatoria: boolean }[] = [
   { key: "produto", label: "Produtos",          emoji: "🧴", campos: CAMPOS_PRODUTO, obrigatoria: true  },
@@ -596,10 +623,23 @@ export const ABAS_EXCEL: { key: AbaExcel; label: string; emoji: string; campos: 
   { key: "fornecedor", label: "Fornecedores",   emoji: "🚚", campos: CAMPOS_FORNECEDOR, obrigatoria: false },
   { key: "receber", label: "Contas a receber",  emoji: "💰", campos: CAMPOS_RECEBER, obrigatoria: false },
   { key: "pagar",   label: "Contas a pagar",    emoji: "🧾", campos: CAMPOS_PAGAR,   obrigatoria: false },
+  // ── Tabelas de apoio: o cadastro acima referencia estas por código ──
+  { key: "categoria", label: "Categorias (de-para)", emoji: "🏷️", campos: CAMPOS_CATEGORIA, obrigatoria: false },
+  { key: "cidade",    label: "Cidades (de-para)",    emoji: "📍", campos: CAMPOS_CIDADE,    obrigatoria: false },
 ];
 
 /* Sinônimos de cabeçalho para o auto-mapeamento das colunas da planilha. */
 export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
+  categoria: {
+    codigo: ["codigo", "cod", "id", "codigo categoria", "cod categoria"],
+    nome:   ["nome", "descricao", "categoria", "grupo", "nome categoria"],
+  },
+  cidade: {
+    codigo: ["codigo", "cod", "id", "codigo cidade", "cod cidade"],
+    nome:   ["cidade", "municipio", "nome", "descricao", "nome cidade"],
+    ibge:   ["ibge", "codigo ibge", "cod ibge", "cod municipio ibge"],
+    uf:     ["uf", "estado", "sigla uf"],
+  },
   produto: {
     nome: ["nome", "descricao", "produto", "descricao do produto"],
     codigo: ["codigo", "cod", "cod interno", "codigo interno"],

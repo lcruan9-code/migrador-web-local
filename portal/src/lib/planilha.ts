@@ -191,19 +191,19 @@ export function montarApoio(alvo: AlvoApoio, parte: ParteDePlanilha): TabelaApoi
  * `PRECO`, que ficam de fora: na base medida o preço da categoria só bate com o do produto
  * em 36 de 193 — é referência interna do sistema antigo, não preço de venda.
  */
-export function aplicarApoio(
-  registros: Record<string, string>[],
+export function aplicarApoio<T extends Record<string, unknown>>(
+  registros: T[],
   apoios: TabelaApoio[],
-): { registros: Record<string, string>[]; naoResolvidos: Map<AlvoApoio, Set<string>> } {
+): { registros: T[]; naoResolvidos: Map<AlvoApoio, Set<string>> } {
   const naoResolvidos = new Map<AlvoApoio, Set<string>>();
   if (!apoios.length) return { registros, naoResolvidos };
 
   const saida = registros.map((reg) => {
-    const novo = { ...reg };
+    const novo = { ...reg } as Record<string, unknown>;
     for (const apoio of apoios) {
       const campo = apoio.alvo;               // "categoria" | "cidade"
-      const bruto = novo[campo];
-      if (!bruto || !bruto.trim()) continue;
+      const bruto = String(novo[campo] ?? "");
+      if (!bruto.trim()) continue;
       const achado = apoio.porCodigo.get(chaveApoio(bruto));
       if (!achado) {
         if (!naoResolvidos.has(campo)) naoResolvidos.set(campo, new Set());
@@ -213,11 +213,11 @@ export function aplicarApoio(
       }
       novo[campo] = achado.nome;
       // A UF só entra se o cadastro não trouxe a dele: o dado do próprio registro manda.
-      if (campo === "cidade" && achado.uf && !(novo.estado ?? "").trim()) {
+      if (campo === "cidade" && achado.uf && !String(novo.estado ?? "").trim()) {
         novo.estado = achado.uf;
       }
     }
-    return novo;
+    return novo as T;
   });
   return { registros: saida, naoResolvidos };
 }

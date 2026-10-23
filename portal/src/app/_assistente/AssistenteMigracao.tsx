@@ -19,7 +19,7 @@ import "./assistente.css";
 
 import {
   SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
-  SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, SISTEMAS_PLANILHA, SISTEMAS_PLANILHA_OPCIONAL,
+  SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, ehAbaApoio, SISTEMAS_PLANILHA, SISTEMAS_PLANILHA_OPCIONAL,
   ARQUIVOS_DO_PACOTE,
   aceitaMultiplos, accitaExtensoes,
   autoMapearColunas, tabelasDosGrupos, ESTADOS_DEFAULT,
@@ -40,7 +40,8 @@ import {
 
 import { acharCabecalho, ehRelatorioEmBlocos, expandirRelatorioEmBlocos,
          juntarPlanilhas, linhasDaPlanilha, valorCelula, identificarAbaPlanilha,
-  type ParteDePlanilha } from "@/lib/planilha";
+         identificarApoio, montarApoio, aplicarApoio,
+  type ParteDePlanilha, type AlvoApoio } from "@/lib/planilha";
 
 import SeletorCidade from "./SeletorCidade";
 
@@ -234,6 +235,7 @@ export default function AssistenteMigracao() {
   /* ── Planilhas (fluxo Excel) ── */
   const [planilhas, setPlanilhas] = useState<Record<AbaExcel, Planilha | null>>({
     produto: null, cliente: null, fornecedor: null, receber: null, pagar: null,
+    categoria: null, cidade: null,
   });
   const [abaMapa, setAbaMapa] = useState<AbaExcel>("produto");
 
@@ -526,7 +528,8 @@ export default function AssistenteMigracao() {
     if (SISTEMAS_PLANILHA.has(valor) !== eraExcel) {
       setMaxEtapa((m) => Math.min(m, 1));
       setArquivo(null); setArquivoLdf(null);
-      setPlanilhas({ produto: null, cliente: null, fornecedor: null, receber: null, pagar: null });
+      setPlanilhas({ produto: null, cliente: null, fornecedor: null, receber: null, pagar: null,
+                     categoria: null, cidade: null });
     }
   };
 
@@ -536,7 +539,8 @@ export default function AssistenteMigracao() {
     setErro(null);
     setMaxEtapa((x) => Math.min(x, 1));
     setArquivo(null); setArquivoLdf(null);
-    setPlanilhas({ produto: null, cliente: null, fornecedor: null, receber: null, pagar: null });
+    setPlanilhas({ produto: null, cliente: null, fornecedor: null, receber: null, pagar: null,
+                     categoria: null, cidade: null });
   };
 
   /* ── Cartão de sistema + tarja de situação ──
@@ -636,9 +640,42 @@ export default function AssistenteMigracao() {
     });
   };
 
+  /**
+   * As tabelas de apoio que o operador carregou, prontas para resolver os códigos.
+   *
+   * <p>São os dois blocos de baixo da tela (Categorias, Cidades). Não viram entidade no
+   * JSON: servem para trocar o código pelo nome ANTES de enviar, porque o worker consome o
+   * nome (ver `aplicarApoio`).
+   */
+  const apoiosCarregados = ABAS_EXCEL
+    .filter((a) => ehAbaApoio(a.key) && planilhas[a.key])
+    .map((a) => montarApoio(a.key as AlvoApoio, {
+      fileName: planilhas[a.key]!.fileName,
+      headers:  planilhas[a.key]!.headers,
+      rows:     planilhas[a.key]!.rows,
+    }));
+
   /** Aplica o mapeamento e devolve as linhas no formato que o worker espera. */
-  const construirLinhas = (aba: AbaExcel): LinhasPlanilha =>
-    dadosVelo ? (dadosVelo[aba] ?? []) : linhasDaPlanilha(planilhas[aba], aba);
+  const construirLinhas = (aba: AbaExcel): LinhasPlanilha => {
+    const cruas = dadosVelo ? (dadosVelo[aba] ?? []) : linhasDaPlanilha(planilhas[aba], aba);
+    if (ehAbaApoio(aba) || !apoiosCarregados.length) return cruas;
+    return aplicarApoio(cruas, apoiosCarregados).registros;
+  };
+
+  /** Códigos que a tabela de apoio não soube resolver, por campo — para avisar na tela. */
+  const naoResolvidos = (() => {
+    if (!apoiosCarregados.length) return [] as { campo: string; codigos: string[] }[];
+    const junta = new Map<string, Set<string>>();
+    for (const aba of ["produto", "cliente"] as AbaExcel[]) {
+      const cruas = dadosVelo ? (dadosVelo[aba] ?? []) : linhasDaPlanilha(planilhas[aba], aba);
+      if (!cruas.length) continue;
+      for (const [campo, cods] of aplicarApoio(cruas, apoiosCarregados).naoResolvidos) {
+        if (!junta.has(campo)) junta.set(campo, new Set());
+        cods.forEach((c) => junta.get(campo)!.add(c));
+      }
+    }
+    return [...junta].map(([campo, set]) => ({ campo, codigos: [...set] }));
+  })();
 
   /* ── Conector VELO: recebe os dados da extensão (mesma origem) e os guarda
      já no formato de linhas do LC, por aba. ── */
@@ -658,6 +695,8 @@ export default function AssistenteMigracao() {
         setDadosVelo({
           produto: p.produtos ?? [], cliente: p.clientes ?? [], fornecedor: p.fornecedores ?? [],
           receber: p.receber ?? [], pagar: p.pagar ?? [],
+          // O VELO nao manda tabela de apoio: ele ja' entrega a categoria por extenso.
+          categoria: [], cidade: [],
         });
         setConectandoVelo(false);
       }
@@ -1425,6 +1464,7 @@ export default function AssistenteMigracao() {
                     <div className="map-note">
                       📄 Envie ao menos uma planilha. O <b>cabeçalho é encontrado sozinho</b> — relatório com logo e linhas de título em cima funciona. Aceita .xlsx, .xls e .csv.
                       {" "}Quando o mesmo cadastro vem repartido em dois relatórios, <b>selecione os dois de uma vez</b>: eles são casados pela coluna de código.
+                      {" "}Os <b>dois últimos blocos são de-para</b>: use quando o produto trouxer o <i>código</i> da categoria e o cliente o <i>código</i> da cidade, em vez do nome.
                     </div>
                     <div className="excel-slots">
                       {ABAS_EXCEL.map((a) => {
@@ -1445,6 +1485,22 @@ export default function AssistenteMigracao() {
                         );
                       })}
                     </div>
+                    {/* Os dois ultimos blocos sao de-para. Se algum codigo do cadastro nao
+                        estiver na tabelinha, o registro entra do mesmo jeito e cai no padrao
+                        — mas o operador precisa saber, senao a perda passa despercebida. */}
+                    {naoResolvidos.length > 0 && (
+                      <div className="map-note" style={{ borderLeft: "3px solid #d97706" }}>
+                        <b>Códigos sem correspondência na tabela de de-para.</b> Os registros
+                        entram assim mesmo e caem no padrão do LC (categoria PADRÃO, cidade
+                        escolhida na etapa anterior). Confira se faltou linha na planilha:
+                        {naoResolvidos.map((n) => (
+                          <span key={n.campo} style={{ display: "block", marginTop: 4 }}>
+                            <b>{n.campo}</b>: {n.codigos.slice(0, 12).join(", ")}
+                            {n.codigos.length > 12 ? ` … (+${n.codigos.length - 12})` : ""}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </section>
