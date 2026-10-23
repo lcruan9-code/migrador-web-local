@@ -184,8 +184,26 @@ Se o resumo, a documentacao e o codigo discordarem, **investigue e registre a di
 
 ## Delegacao (Opus orquestra, Haiku executa)
 
-O subagente `migracao-executor` (em `C:/PROJETOS/.claude/agents/`, modelo haiku) faz o
-trabalho operacional: inventariar origem, catalogar, implementar step ja mapeado, rodar o
-portao. Toda tarefa delegada e **autocontida** — objetivo, arquivos de referencia, o que
-pode mudar, restricoes, criterio de aceite e formato do relatorio. O executor nao depende
-do historico da conversa.
+**GATILHO — vale sem o usuario pedir.** Quando a mensagem trouxer um **banco de origem**
+(`.fdb`, `.gdb`, `.bak`, `.backup`, `.tar`, `.sql`, pasta `.dbf`/`.DB`, dump) e pedir
+analise, mapeamento ou um sistema novo:
+
+1. **NAO meca o banco voce mesmo.** Delegue ao subagente `migracao-executor` (Agent tool,
+   `subagent_type: "migracao-executor"`), que roda em haiku.
+2. Antes de delegar, leia `docs/CONTRATO_MIGRACAO.md` e procure um sistema parecido em
+   `docs/CATALOGO_STEPS.md`. Nao varra o `worker-java` atras da arquitetura.
+3. Abra `docs/estado/<sistema>.md` a partir de `docs/estado/_MODELO.md`.
+4. Delegue tambem **o portao** (`build.bat`, `run-tests.bat`, `validar_colunas.ps1`, smokes).
+5. Fique com: decidir o mapeamento, revisar a evidencia, escrever os steps que exigirem
+   julgamento, e atualizar o estado.
+
+A tarefa delegada e sempre **autocontida**: objetivo, arquivos de referencia, o que pode
+mudar, restricoes, criterio de aceite e formato do relatorio. O executor nao tem acesso ao
+historico da conversa — se o brief nao disser, ele nao sabe.
+
+Se o `migracao-executor` nao aparecer na lista de agentes (ele so' carrega no inicio da
+sessao), use `general-purpose` com `model: haiku` e repita no brief as regras do arquivo
+`C:/PROJETOS/.claude/agents/migracao-executor.md`.
+
+**Nao delegue** o que exige decisao de negocio: qual coluna vira qual campo, o que fazer
+com dado ambiguo, se um defeito da origem se corrige ou se migra como esta.
