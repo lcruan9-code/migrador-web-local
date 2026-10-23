@@ -57,7 +57,7 @@ abstract class RsPessoaStep extends StepBase {
                 ctx.getConfig().getCidadeDefaultId(), ctx.getConfig().getEstadoDefaultId());
 
         Map<String, Integer> mapa = new LinkedHashMap<String, Integer>();
-        int ins = 0, ign = 0, err = 0;
+        int ins = 0, ign = 0, err = 0, balcao = 0;
         PreparedStatement pst = null;
         Statement st = null; ResultSet rs = null;
         try {
@@ -72,7 +72,12 @@ abstract class RsPessoaStep extends StepBase {
 
             while (rs.next()) {
                 // Regra do script: where length(razao) >= 1.
-                if (RsUtil.upper(rs, "RAZAO").isEmpty()) { ign++; continue; }
+                String razaoBruta = RsUtil.upper(rs, "RAZAO");
+                if (razaoBruta.isEmpty()) { ign++; continue; }
+                // O balcao da origem nao entra: o LC ja traz o seu (contrato secao 5).
+                // Confere o nome FANTASIA tambem porque ha base que so' preenche um dos dois.
+                if (RsUtil.ehBalcao(razaoBruta)
+                        || RsUtil.ehBalcao(RsUtil.upper(rs, "FANTASIA"))) { balcao++; ign++; continue; }
                 String chave = RsUtil.txt(rs, "CODIGO");
                 int[] cid = cidades.resolver(RsUtil.txt(rs, "CODMUN"),
                                              RsUtil.txt(rs, "MUNICIPIO"), RsUtil.txt(rs, "UF"));
@@ -97,6 +102,9 @@ abstract class RsPessoaStep extends StepBase {
                 + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
+        if (balcao > 0) {
+            LOG.info("[" + getNome() + "] " + balcao + " cadastro(s) de balcao de fora: o LC ja tem o seu.");
+        }
         ctx.put(chaveMapa(), mapa);
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);

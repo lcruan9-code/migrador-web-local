@@ -112,6 +112,30 @@ final class ExUtil {
         return s;
     }
 
+    /**
+     * O cadastro genérico de balcão, que <b>não</b> entra no LC.
+     *
+     * <p>Regra fixa da casa (contrato seção 5): o LC já traz o seu consumidor de fábrica, e
+     * migrar o da origem deixa o cadastro duplicado. Também vale para a pessoa que é
+     * fornecedor: o "CONSUMIDOR FINAL" da origem não é fornecedor de nada.
+     *
+     * <p>Comparando o <b>nome</b> e não o código porque o código muda de loja para loja; o nome
+     * é sempre uma destas formas.
+     */
+    static boolean ehBalcao(String nome) {
+        String n = (nome == null ? "" : nome).trim().toUpperCase().replaceAll("\s+", " ");
+        if (n.isEmpty()) return true;
+        // Palavra inteira, nao prefixo: "CONSUMIDORA DE ALIMENTOS LTDA" e um cliente de
+        // verdade e um startsWith("CONSUMIDOR") a descartaria em silencio.
+        for (String g : new String[]{ "BALCAO", "BALCAO LOJA", "CONSUMIDOR",
+                                      "CONSUMIDOR FINAL", "CONSUMIDOR PADRAO",
+                                      "CLIENTE FINAL", "CLIENTE PADRAO",
+                                      "A VISTA", "AVISTA", "PADRAO" }) {
+            if (n.equals(g)) return true;
+        }
+        return false;
+    }
+
     /** O que já existe numa tabela de cadastro do destino, por nome em maiúscula. */
     static Map<String, Integer> jaExistem(Connection my, String tabela, String coluna) {
         Map<String, Integer> m = new LinkedHashMap<String, Integer>();

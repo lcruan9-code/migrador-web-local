@@ -116,6 +116,21 @@ class RsRegrasTest {
     }
 
     @Test
+    void o_balcao_da_origem_nao_entra() {
+        // O LC ja traz o seu consumidor de fabrica; migrar o da origem duplica o cadastro
+        // (contrato secao 5). Na base da Fruteira Regis e' a pessoa de codigo 1,
+        // "CONSUMIDOR FINAL" — e ela esta marcada como CLI e como FORN.
+        assertTrue(RsUtil.ehBalcao("CONSUMIDOR FINAL"));
+        assertTrue(RsUtil.ehBalcao("Consumidor"));
+        assertTrue(RsUtil.ehBalcao("BALCAO"));
+        assertTrue(RsUtil.ehBalcao(" a vista "));
+        assertTrue(RsUtil.ehBalcao(""));
+        assertTrue(RsUtil.ehBalcao(null));
+        assertFalse(RsUtil.ehBalcao("CONSUMIDORA DE ALIMENTOS LTDA"));
+        assertFalse(RsUtil.ehBalcao("FRUTEIRA REGIS"));
+    }
+
+    @Test
     void a_pessoa_juridica_sai_do_documento_antes_do_tipo() {
         assertTrue(RsPessoaStep.juridica("FISICA", "40109800000160"));
         assertFalse(RsPessoaStep.juridica("", "02457657270"));
