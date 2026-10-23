@@ -270,6 +270,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("raiol".equalsIgnoreCase(sistema)) {
+            // RAIOL SISTEMAS - origem Firebird (.fdb, ODS 12), mesma familia do EXATA. PRODUTO
+            // (codigo vindo do PREFIXO_BALANCA) / CLIENTE e FORNECEDOR (os dois na tabela
+            // PESSOA, por CLI='S' e FORN='S') + RECEBER (CRECEBER) e PAGAR (CPAGAR), os dois so'
+            // em aberto e pelo VL_RESTANTE + lookups (UNIDADE/CATEGORIA/FABRICANTE/NCM/CEST).
+            // Isolado em br.com.lcsistemas.syspdv.raiol.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.raiol.MigracaoRaiol(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("exata".equalsIgnoreCase(sistema)) {
             // EXATA — origem Firebird (.fdb, ODS 12). PRODUTO / CLIENTE e FORNECEDOR (os dois na
             // tabela PESSOA, separados por CLI='S' e FORN='S') + RECEBER (CRECEBER) e PAGAR

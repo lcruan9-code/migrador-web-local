@@ -99,6 +99,7 @@ export const SISTEMAS: Sistema[] = [
   // o FirebirdDonoBanco, pelo dono do banco (ver MigracaoTekSistemas).
   { value: "teksistemas", grupo: "firebird", label: "TEK Sistemas / Tekcommerce", arquivo: ".FDB / .FBK", sigla: "TK" },
   { value: "exata",    grupo: "firebird",  label: "Exata",                  arquivo: ".FDB / .FBK",    sigla: "EX" },
+  { value: "raiol",    grupo: "firebird",  label: "Raiol Sistemas",         arquivo: ".FDB / .FBK",    sigla: "RS" },
   // ── PostgreSQL ──
   { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },
