@@ -137,3 +137,55 @@ rtk init --global       # Add RTK to ~/.claude/CLAUDE.md
 
 Overall average: **60-90% token reduction** on common development operations.
 <!-- /rtk-instructions -->
+
+---
+
+# migrador-web-local
+
+SaaS de migracao de dados para o LC Sistemas: **portal** Next.js (Vercel) + **worker** Java
+(nativo no Windows, exposto por tunel Cloudflare). O worker le o banco do sistema antigo do
+cliente e escreve num H2 em modo MySQL, que vira o `.sql` que o cliente importa.
+
+## Ordem de leitura antes de implementar
+
+Nao investigue o projeto do zero. Leia nesta ordem, e so o que a tarefa exigir:
+
+| arquivo | para que |
+|---|---|
+| `docs/CONTRATO_MIGRACAO.md` | **as regras invariaveis do destino.** Fonte de verdade |
+| `docs/CATALOGO_STEPS.md` | o que ja existe e da para reusar (68 sistemas) |
+| `docs/estado/<tarefa>.md` | o estado da migracao em andamento, se houver |
+| `docs/MEMORIA_MIGRACAO.md` | licoes por sistema e comandos do dia a dia |
+| `docs/gabaritos/<sistema>.md` | inventario ja medido daquela origem |
+
+Para **criar** um sistema novo existe a skill `/migrador`; para **executar e validar** uma
+migracao existe a `/orquestrador-migracao`.
+
+## Depois de uma compactacao, ou numa sessao nova
+
+O resumo da conversa e um indice, nao a fonte de verdade. Antes de continuar:
+
+1. Leia este arquivo e siga as referencias acima.
+2. Leia `docs/estado/<tarefa>.md` — e la que esta a **proxima acao exata**.
+3. Confira o estado real do repositorio: `git status --short` e `git log --oneline -5`.
+4. Confirme que as evidencias registradas no estado batem com os arquivos de hoje.
+5. Retome da proxima acao pendente. **Nao repita etapa ja validada.**
+
+Se o resumo, a documentacao e o codigo discordarem, **investigue e registre a divergencia**
+— nao escolha um no palpite.
+
+## Regras que valem sempre
+
+- **Nada e "pronto" sem o portao** (`docs/CONTRATO_MIGRACAO.md` secao 7) e sem prova contra
+  a base real (secao 8). Teste nao rodado nao e teste aprovado — registre a limitacao.
+- **Porta 3306 e producao.** Nunca teste nela.
+- O push atualiza **so o worker**. O portal precisa de
+  `powershell -File deploy/Publicar-Producao.ps1 -Forcar`.
+
+## Delegacao (Opus orquestra, Haiku executa)
+
+O subagente `migracao-executor` (em `C:/PROJETOS/.claude/agents/`, modelo haiku) faz o
+trabalho operacional: inventariar origem, catalogar, implementar step ja mapeado, rodar o
+portao. Toda tarefa delegada e **autocontida** — objetivo, arquivos de referencia, o que
+pode mudar, restricoes, criterio de aceite e formato do relatorio. O executor nao depende
+do historico da conversa.

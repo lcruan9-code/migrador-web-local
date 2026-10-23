@@ -1,10 +1,16 @@
 # Memória operacional — criar e validar um sistema de migração
 
-> Leia este arquivo **antes** de investigar o projeto. Ele existe para evitar que cada
-> sessão redescubra as mesmas coisas gastando tokens. Se você aprender algo novo que
-> valeria para a próxima migração, acrescente aqui.
+> **Este arquivo é o diário**: lições de sistemas específicos e comandos do dia a dia.
+> As **regras invariáveis do destino** saíram daqui e moram em
+> [`CONTRATO_MIGRACAO.md`](CONTRATO_MIGRACAO.md) — é lá que se lê primeiro. A arquitetura
+> dos steps está em [`CATALOGO_STEPS.md`](CATALOGO_STEPS.md); o estado de uma migração em
+> andamento, em `estado/<sistema>.md`. O ponto de entrada de tudo é o `CLAUDE.md` da raiz.
 >
-> Atualizado: 2026-09-09
+> Acrescente aqui o que aprender sobre **um** sistema. O que valer para **todos** vai para o
+> contrato.
+>
+> Atualizado: 2026-10-23 (as seções abaixo têm numeração repetida — são do histórico, não
+> reordene: há links e lembranças apontando para elas)
 
 ---
 
