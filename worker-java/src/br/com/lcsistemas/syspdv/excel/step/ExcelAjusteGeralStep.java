@@ -593,24 +593,20 @@ public class ExcelAjusteGeralStep extends StepBase {
             double margem4 = safeDbl(p.get("margem_lucro4"));
             if (margem4 < 0) p.put("margem_lucro4", 0.0);
 
-            // Preços duplicados
-            pv2 = safeDbl(p.get("preco_venda2"));
-            pv3 = safeDbl(p.get("preco_venda3"));
-            pv4 = safeDbl(p.get("preco_venda4"));
-            precoVenda = safeDbl(p.get("preco_venda"));
-
-            if (pv2 == precoVenda) {
-                p.put("preco_venda2", 0.0);
-                p.put("margem_lucro2", 0.0);
-            }
-            if (pv3 == precoVenda || pv3 == pv2) {
-                p.put("preco_venda3", 0.0);
-                p.put("margem_lucro3", 0.0);
-            }
-            if (pv4 == precoVenda || pv4 == pv3 || pv4 == pv2) {
-                p.put("preco_venda4", 0.0);
-                p.put("margem_lucro4", 0.0);
-            }
+            // PRECO REPETIDO NAO E' ERRO AQUI (mudou em 26/10/2026).
+            //
+            // Havia um bloco que zerava preco_venda2/3/4 quando o valor era igual ao
+            // preco_venda ou a outra tabela. A ideia veio da migracao de BANCO, onde muitos
+            // sistemas preenchem as quatro tabelas com o mesmo numero por padrao, e aceitar
+            // isso criaria quatro tabelas de preco identicas sem o operador ter pedido.
+            //
+            // No modo PLANILHA o dado e' deliberado: a coluna "Preco de venda 2" so' chega
+            // aqui porque o operador MAPEOU aquela coluna na tela. Zerar por ser igual ao
+            // preco 1 fazia o preco sumir sem aviso - o sintoma relatado era "subo quatro
+            // precos e o 2 nao vai, so' o 3", que e' exatamente o caso pv2 == preco_venda.
+            //
+            // Este step e' exclusivo do Excel (excel/step/), entao a mudanca nao toca a
+            // migracao de banco, onde a deduplicacao continua valendo.
 
             // Reset unidade atacado se preco = 0
             if (safeDbl(p.get("preco_venda2")) == 0) {
@@ -1166,10 +1162,9 @@ public class ExcelAjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET margem_lucro3 = '0.000' WHERE margem_lucro3 IS NULL OR margem_lucro3 < 0", t);
         execIgnore(c, "UPDATE "+t+" SET margem_lucro4 = '0.000' WHERE margem_lucro4 IS NULL OR margem_lucro4 < 0", t);
 
-        // Preços duplicados
-        execIgnore(c, "UPDATE "+t+" SET preco_venda2 = 0, margem_lucro2 = 0 WHERE preco_venda2 = preco_venda", t);
-        execIgnore(c, "UPDATE "+t+" SET preco_venda3 = 0, margem_lucro3 = 0 WHERE preco_venda3 = preco_venda  OR preco_venda3 = preco_venda2", t);
-        execIgnore(c, "UPDATE "+t+" SET preco_venda4 = 0, margem_lucro4 = 0 WHERE preco_venda4 = preco_venda  OR preco_venda4 = preco_venda3 OR preco_venda4 = preco_venda2", t);
+        // Os tres UPDATE que zeravam preco_venda2/3/4 "repetido" sairam em 26/10/2026 - ver
+        // a explicacao no bloco em memoria, acima. Eram a copia em SQL da mesma regra, e
+        // eram ELES que rodavam de fato: tirar so' o lado Java nao mudou nada no destino.
         execIgnore(c, "UPDATE "+t+" SET qtd_minimapv2 = 0.000 WHERE preco_venda2 = 0.000", t);
         execIgnore(c, "UPDATE "+t+" SET id_unidadeatacado2 = 0 WHERE preco_venda2 = 0.000", t);
         execIgnore(c, "UPDATE "+t+" SET id_unidadeatacado3 = 0 WHERE preco_venda3 = 0.000", t);
