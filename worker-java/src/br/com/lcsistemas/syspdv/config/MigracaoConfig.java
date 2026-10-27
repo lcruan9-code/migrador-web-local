@@ -188,6 +188,13 @@ public class MigracaoConfig {
     public boolean isOrigemDbf()              { return "dbf".equalsIgnoreCase(tipoOrigem); }
     public boolean isOrigemParadox()          { return "paradox".equalsIgnoreCase(tipoOrigem); }
 
+    /**
+     * Origem = banco Access ({@code .mdb} / {@code .accdb}), carregado num H2 em memória pelo
+     * {@code GerenciadorAccess} e entregue aos steps como conexão JDBC (sistema BST SYSTEM).
+     * O arquivo do cliente pode chegar com qualquer nome: quem decide é a assinatura.
+     */
+    public boolean isOrigemAccess()           { return "access".equalsIgnoreCase(tipoOrigem); }
+
     // ── Origem MySQL (DIGISAT) ────────────────────────────────────────────────
     public String getMysqlBackupPath()           { return mysqlBackupPath; }
     public void   setMysqlBackupPath(String v)   { this.mysqlBackupPath = (v == null) ? "" : v; }

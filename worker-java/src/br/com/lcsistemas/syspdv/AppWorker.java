@@ -1964,6 +1964,15 @@ public class AppWorker {
             c.setMysqlBackupPath(fdbPath);       // o arquivo recebido é o dump .sql (mysqldump)
             c.setMysqlOrigemDatabase(origem.database);
             job.addLog("[Config] Origem=MySQL (dump) | db=" + origem.database + " | sql=" + fdbPath);
+        } else if (c.isOrigemAccess()) {
+            // O BST SYSTEM entrega o backup com nome .sql e conteúdo Access. Quem decide o
+            // formato é a assinatura do cabeçalho, não a extensão — por isso aqui não há
+            // nenhuma checagem de nome de arquivo.
+            c.setMysqlOrigemDatabase(origem.database);   // o schema onde as tabelas vão nascer
+            boolean ehAccess = br.com.lcsistemas.syspdv.access.GerenciadorAccess
+                    .ehArquivoAccess(new java.io.File(fdbPath));
+            job.addLog("[Config] Origem=Access | schema=" + origem.database + " | arquivo=" + fdbPath
+                + (ehAccess ? "" : " | ATENÇÃO: a assinatura do arquivo não é de banco Access"));
         }
 
         // Pasta com as instalações bundled do Firebird (gbak, fbserver, etc.)

@@ -670,6 +670,19 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("bstsystem".equalsIgnoreCase(sistema)) {
+            // BST SYSTEM — origem ACCESS (.mdb / Jet 3). O backup do cliente chega com nome
+            // ".sql" e conteudo Access; o GerenciadorAccess confere a assinatura, carrega as
+            // tabelas num H2 em memoria sob o schema "bst" e entrega a conexao. PRODUTO
+            // (mercadorias ⋈ mercadorias2 por codun) + lookups (NCM, CEST, Unidade por
+            // tipoun, Categoria por grupo, Subcategoria por setor), FORNECEDOR e CLIENTE
+            // (clientes ⋈ clientes2). Sem receber/pagar: as tabelas existem e estao vazias.
+            // Parente do SUPERMARKET (Sam System). Isolado em ...syspdv.bst.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.bst.MigracaoBst(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("siac".equalsIgnoreCase(sistema)) {
             // SIAC — origem DBF (FoxPro/dBase): a pasta com os .DBF e' o banco, sem servidor
             // nem driver (leitor em br.com.lcsistemas.syspdv.dbf). SACMERC (produto, ate' 4

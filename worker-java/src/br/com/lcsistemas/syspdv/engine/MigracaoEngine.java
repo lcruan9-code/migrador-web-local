@@ -293,6 +293,19 @@ public class MigracaoEngine {
                 origemConn = conectarMysqlOrigem();
                 origemConn.setAutoCommit(true);
                 log("      Origem OK: " + config.buildUrlMysqlOrigem());
+            } else if (config.isOrigemAccess()) {
+                // ── Origem Access (.mdb/.accdb): carregada num H2 em memoria ───
+                // O Access nao tem driver JDBC aqui. Em vez de um jeito novo de ler origem, o
+                // GerenciadorAccess copia as tabelas para um H2 em modo MySQL e devolve a
+                // conexao — dali em diante o step escreve SQL como faria contra um dump.
+                log("[2/5] Origem Access — carregando o .mdb num banco de trabalho...");
+                java.io.File mdb = new java.io.File(config.getFbArquivo());
+                origemConn = br.com.lcsistemas.syspdv.access.GerenciadorAccess
+                        .abrirComoH2(mdb, config.getMysqlOrigemDatabase(),
+                                     br.com.lcsistemas.syspdv.access.GerenciadorAccess.tabelasDoBst());
+                origemConn.setAutoCommit(true);
+                log("[3/5] Access carregado: " + mdb.getName() + " -> schema "
+                    + config.getMysqlOrigemDatabase());
             } else if (config.isOrigemMysqlDump()) {
                 // ── Origem MySQL via dump .sql (container Docker efêmero) ──────
                 log("[2/5] Origem MySQL (dump) — preparando instância Docker...");
@@ -391,7 +404,8 @@ public class MigracaoEngine {
             // ── Detectar versão do Firebird em execução ───────────────────────
             VersaoFirebird versao;
             if (origemConn != null && !config.isOrigemPostgres() && !config.isOrigemSqlServer()
-                    && !config.isOrigemMysql() && !config.isOrigemMysqlDump()) {
+                    && !config.isOrigemMysql() && !config.isOrigemMysqlDump()
+                    && !config.isOrigemAccess()) {
                 log("[PRÉ] Detectando versão do Firebird...");
                 versao = DetectorFirebird.detectar(origemConn);
                 log("      Versão detectada: " + versao);
@@ -401,6 +415,7 @@ public class MigracaoEngine {
                     : config.isOrigemSqlServer() ? "SQL Server"
                     : config.isOrigemMysql() ? "MySQL (DIGISAT)"
                     : config.isOrigemMysqlDump() ? "MySQL (dump)"
+                    : config.isOrigemAccess() ? "Access (.mdb)"
                     : config.isOrigemExcel() ? "Excel (planilha)" : "SQL Output";
                 log("[PRÉ] Origem " + origemLbl + " — versão Firebird: DESCONHECIDA (roteada pelo sistema)");
             }

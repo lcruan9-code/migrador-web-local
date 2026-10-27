@@ -134,6 +134,8 @@ export const SISTEMAS: Sistema[] = [
   { value: "quicksys", grupo: "mysql",     label: "Quicksys",               arquivo: ".sql",           sigla: "QS" },
   { value: "sysonpdv", grupo: "mysql",     label: "SYSON PDV",              arquivo: ".sql",           sigla: "SY" },
   { value: "herasistemas", grupo: "mysql", label: "HERA Sistemas / Gestão Fácil", arquivo: ".sql",   sigla: "HR" },
+  // ── Access (o banco é um arquivo .mdb só, sem servidor) ──
+  { value: "bstsystem", grupo: "access", label: "BST System",           arquivo: ".MDB (às vezes nomeado .sql)", sigla: "BS" },
   // ── SQLite (o banco é um arquivo só, sem servidor) ──
   { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
   { value: "gestorpdv", grupo: "sqlite",  label: "Gestor PDV",             arquivo: ".db",            sigla: "GP" },
@@ -291,6 +293,15 @@ export const SISTEMAS_DBF = new Set(["siac"]);
  */
 export const SISTEMAS_PARADOX = new Set(["sic"]);
 /**
+ * Origem é um banco Access (.mdb / Jet 3) de arquivo único. O worker carrega as tabelas num
+ * banco de trabalho e migra dali.
+ *
+ * O BST System entrega o backup com o nome terminando em **.sql**, apesar de o conteúdo ser
+ * Access — por isso essa extensão também é aceita. Quem decide o formato é a assinatura do
+ * cabeçalho do arquivo, no worker, não o nome.
+ */
+export const SISTEMAS_ACCESS = new Set(["bstsystem"]);
+/**
  * TORGE: o ZIP leva o SQLite do PDV MAIS os relatórios do sistema online (contas a receber e
  * custo em .csv, fornecedores em .pdf) — nenhum deles existe dentro do banco.
  */
@@ -361,6 +372,8 @@ export function accitaExtensoes(sistema: string): string {
   // SIAC: a origem e' a pasta com os .DBF inteira — so' compactada da' para enviar.
   if (SISTEMAS_DBF.has(sistema)) return ".zip,.rar";
   if (SISTEMAS_PARADOX.has(sistema)) return ".zip,.rar";
+  // BST System: o backup e' Access, mas sai do sistema do cliente com nome .sql.
+  if (SISTEMAS_ACCESS.has(sistema)) return ".mdb,.accdb,.sql,.zip,.rar";
   // TORGE: o .db sozinho nao basta — tem de vir compactado com os relatorios ao lado.
   if (SISTEMAS_ZIP_COM_RELATORIOS.has(sistema)) return ".zip,.rar";
   // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.

@@ -18,7 +18,7 @@ public final class RegistroSistemas {
 
     /** Metadados de origem de um sistema. */
     public static final class Origem {
-        /** "firebird" (default), "postgres" ou "sqlserver". */
+        /** "firebird" (default), "postgres", "sqlserver", "mysqldump", "dbf", "access"... */
         public final String tipo;
         /** Schema das tabelas: Postgres ex "public"; SQL Server ex "dbo". */
         public final String schema;
@@ -224,6 +224,13 @@ public final class RegistroSistemas {
         // worker le' os .DB direto, com o memo no .MB ao lado. Leitor em
         // br.com.lcsistemas.syspdv.paradox, sistema isolado em ...syspdv.sic.
         MAP.put("sic", new Origem("paradox", "", ""));
+
+        // ── Origem ACCESS (.mdb/.accdb) ───────────────────────────────────────
+        // BST SYSTEM: o backup sai do sistema do cliente com nome ".sql" e conteudo Access
+        // (Jet 3 / Access 97) — o operador renomeava a mao. Aqui a extensao nao decide nada:
+        // o GerenciadorAccess confere a assinatura do cabecalho, carrega as tabelas num H2 em
+        // memoria sob o schema abaixo e entrega a conexao. Isolado em ...syspdv.bst.
+        MAP.put("bstsystem", new Origem("access", "", "bst"));
 
         // TOTAL CONTROL / CONTROL PDV: Firebird, mas ODS 10 (Firebird 1.x/InterBase) — o
         // engine 2.5 recusa e nem diz que e' ODS. Quem roteia e' o EngineEmbedded, que ganhou

@@ -45,6 +45,7 @@
 | arpa | arpa | postgres | MigracaoArpa | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | atualsistemas | atualsistemas | postgres | MigracaoAtualSistemas | Cadastro Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Unidade |
 | better | better | sqlserver | MigracaoBetter | Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Unidade |
+| bstsystem | bst | access | MigracaoBst | Categoria Cest Cliente Fornecedor Ncm Produto Subcategoria Unidade |
 | clipp (alt: clipppro) | clipp | firebird (padrão) | MigracaoClipp | Categoria Cest Cliente CstCfop Fornecedor Ncm Produto Subcategoria Unidade |
 | clippro (alt: clipp) | clipppro | firebird (padrão) | MigracaoClipPro | Categoria Cest Cliente CstCfop Fornecedor Lote Ncm Pagar Produto Receber Subcategoria Unidade |
 | cmmsistemas | cmm | sqlserver | MigracaoCmm | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
