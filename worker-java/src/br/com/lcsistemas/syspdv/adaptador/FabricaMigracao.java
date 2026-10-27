@@ -521,6 +521,23 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("gigatron".equalsIgnoreCase(sistema)) {
+            // GIGATRON / GIGAERP Firebird (.FDB, ODS 11 -> engine 2.5), 506 tabelas. O
+            // produto do LC e' o PAR (COD_PRODUTO, COD_GRADE): preco, custo, saldo,
+            // unidade, codigo de barras e referencia tem a grade na chave primaria, e o
+            // preco muda de verdade entre as grades. PRODUTO (Produtos x Produtos_Grade,
+            // so' FLAG_ATIVO=1 nas duas pontas) / CLIENTE e FORNECEDOR (Pessoas, pelas
+            // flags de papel, sem o "VENDA A CONSUMIDOR") + lookups (CATEGORIA=
+            // Grupos_Produto, UNIDADE=Produtos_Grade_Und, NCM=Cod_Class, CEST=Cod_Cest) +
+            // RECEBER (Faturas_Receber_Parcelas com Data_Recebimento nula e saldo > 0).
+            // Sem subcategoria (a origem nao tem subgrupo) e sem PAGAR (as sete tabelas
+            // Faturas_Pagar* estao vazias). Texto lido em OCTETS: a base tem byte que o
+            // Firebird recusa transliterar. Isolado em br...syspdv.gigatron.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.gigatron.MigracaoGigatron(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("pontti".equalsIgnoreCase(sistema)) {
             // PONTTI (dump MySQL sem schema declarado) — PRODUTO (produto) / FORNECEDOR /
             // CLIENTE + lookups (categoria_produto, unidade pela Medida, NCM, CEST). Cidade por

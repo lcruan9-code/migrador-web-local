@@ -64,6 +64,7 @@
 | gestaoloja | gestaoloja | postgres | MigracaoGestaoLoja | Categoria Cliente Fiscal Fornecedor Marca Produto Receber Unidade |
 | gestores | gestores | postgres | MigracaoGestores | Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Subcategoria Unidade |
 | gestorpdv | gestorpdv | sqlite | MigracaoGestorPdv | Categoria Cliente Produto Receber Unidade |
+| gigatron | gigatron | firebird (padrao) | MigracaoGigatron | Categoria Cest Cliente Fornecedor Ncm Produto Receber Unidade |
 | gfil | gfil | firebird (padrão) | MigracaoGfil | Categoria Cest Cliente Fabricante Fornecedor GrupoTributacao Ncm Pagar Produto Receber Unidade |
 | herasistemas | hera | mysqldump | MigracaoHera | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | hiper | hiper | sqlserver | MigracaoHiper | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
