@@ -10,7 +10,8 @@
   migrações; o script do setor **nunca esteve** no repositório).
 - **Escopo:** produto, categoria, subcategoria, unidade, cliente, fornecedor, **receber e
   pagar**. Sem NCM, CEST e fabricante — a origem não tem.
-- **Etapa atual:** entregue — steps escritos, portão rodado e migração provada contra a base real.
+- **Etapa atual:** **no ar** — steps escritos, portão rodado, migração provada contra a base
+  real, commit empurrado e portal republicado em 27/10/2026.
 - **Atualizado:** 2026-10-27
 
 ## O que este sistema é
@@ -150,4 +151,8 @@ tem período recente.
 
 ## Último ponto seguro
 
-Commit do SS RESTRO (ver `git log`); `02233b3` era o anterior (BST).
+Commit `f25efc9` (SS RESTRO), empurrado para `backup/main` em 27/10/2026; `02233b3` era o
+anterior (BST). O workflow **Deploy do worker** passou (compilar → smokes → publicar e
+reiniciar), as 11 classes `Ssrestro*` estão em `C:/migrador-worker/bin` e o worker responde
+na 8080. O portal foi republicado pelo `deploy\Publicar-Producao.ps1 -Forcar` (deployment
+`dpl_D6C3nafa5fLygim8SfkuBGCUQBqc`) e o sistema já aparece como **SS Restro** no site.
