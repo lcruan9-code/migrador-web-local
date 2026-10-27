@@ -506,6 +506,21 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("ssrestro".equalsIgnoreCase(sistema)) {
+            // SS RESTRO SQL Server (.BAK, schema dbo) — sistema de restaurante. PRODUTO
+            // (Produtos + saldo do ultimo periodo de Produtos_Inventarios) / FORNECEDOR
+            // (Fornecedores, que e' tambem o cadastro de funcionario) / CLIENTE (Clientes,
+            // sem o "(GERAL)", que e' o balcao) + lookups (CATEGORIA=Categorias,
+            // SUBCATEGORIA=Setores, UNIDADE=Produtos.UNA) + RECEBER e PAGAR, os dois da
+            // MESMA tabela Contas, separados pela natureza do Historicos e filtrados por
+            // SALDO em aberto (a coluna Status da origem e' zero em tudo). Sem NCM, CEST,
+            // CST nem CSOSN na origem: a tributacao sai so' do regime do portal. Isolado em
+            // pacote proprio br...syspdv.ssrestro.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.ssrestro.MigracaoSsrestro(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("pontti".equalsIgnoreCase(sistema)) {
             // PONTTI (dump MySQL sem schema declarado) — PRODUTO (produto) / FORNECEDOR /
             // CLIENTE + lookups (categoria_produto, unidade pela Medida, NCM, CEST). Cidade por

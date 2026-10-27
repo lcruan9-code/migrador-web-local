@@ -191,6 +191,14 @@ public final class RegistroSistemas {
         // (Grupos, Marca, unidade/NCM/CEST dentro do produto) + receber e pagar (CadContas,
         // coluna D5). Isolado em br...syspdv.jc.
         MAP.put("jcsistemas", new Origem("sqlserver", "dbo", "Agenda"));
+        // SS RESTRO: .BAK (SQL Server), schema dbo, banco restaurado com o nome de origem
+        // (na base de referencia, "RECANTO"). Sistema de restaurante: PRODUTO (Produtos +
+        // saldo do ultimo Produtos_Inventarios) / CLIENTE (Clientes, sem o "(GERAL)") /
+        // FORNECEDOR (Fornecedores, que e' tambem o cadastro de funcionario) + lookups
+        // (Categorias, Setores, Produtos.UNA) + RECEBER e PAGAR, os dois da mesma tabela
+        // Contas, separados pela natureza do Historicos. Sem NCM/CEST/CST na origem —
+        // tributacao so' pelo regime. Isolado em br...syspdv.ssrestro.
+        MAP.put("ssrestro", new Origem("sqlserver", "dbo", "ssrestro"));
         // (novos sistemas SQL Server entram aqui)
 
         // ── Sistemas SQLite (arquivo .db lido direto, sem servidor) ────────────
