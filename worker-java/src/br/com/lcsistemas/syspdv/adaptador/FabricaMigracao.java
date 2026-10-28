@@ -521,6 +521,22 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("lsinsgestor".equalsIgnoreCase(sistema)) {
+            // LSI NS GESTOR Firebird (.FDB, ODS 11 -> engine 2.5), 593 tabelas. PRODUTO /
+            // CLIENTE / FORNECEDOR + lookups (CATEGORIA=Grupo_Produto,
+            // SUBCATEGORIA=Subgrupo_Produto, UNIDADE=Unidade_Produto so' as usadas,
+            // NCM e CEST do proprio produto) + RECEBER e PAGAR, os dois de
+            // Contas_Detalhe x Contas_Parcelas separados pelo TIPO (R/P).
+            // ARMADILHA: Contas_Parcelas.ID_PESSOA aponta para a ponte
+            // IDCLIENTEFORNECEDOR, nao para o cliente — e o titulo cruza de lado, entao
+            // quem tem titulo do lado que nao e' o seu ganha o cadastro correspondente.
+            // A origem nao tem CST aproveitavel: a tributacao sai do regime do portal.
+            // Isolado em br...syspdv.lsinsgestor.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.lsinsgestor.MigracaoNsGestor(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("gigatron".equalsIgnoreCase(sistema)) {
             // GIGATRON / GIGAERP Firebird (.FDB, ODS 11 -> engine 2.5), 506 tabelas. O
             // produto do LC e' o PAR (COD_PRODUTO, COD_GRADE): preco, custo, saldo,

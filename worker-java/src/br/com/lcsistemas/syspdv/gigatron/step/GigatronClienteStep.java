@@ -68,14 +68,14 @@ public class GigatronClienteStep extends StepBase {
             st = fb.createStatement();
             rs = st.executeQuery(GigatronPessoas.sql("p.FLAG_CLIENTE = 1"));
 
+            // id_clientecanal e' NOT NULL sem default no destino: sem ele o H2 recusa a
+            // linha inteira com "NULL not allowed" (achado na prova contra a base real).
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.cliente("
               + "nome, razao_social, cpf_cnpj, ie, ie_indicador, im, rg, isuf, tipo, "
               + "endereco, numero, referencia, bairro, cep, "
               + "telefone, tel_comercial, fax, email_adi, obs, numero_cartao, "
               + "data_cadastro, datahora_alteracao, ativo, "
-              // id_clientecanal e' NOT NULL sem default no destino: sem ele o H2 recusa a
-              // linha inteira com "NULL not allowed" (achado na prova contra a base real).
               + "id_clientecanal, id_cidade, id_estado, id_cidade2, id_estado2, id_pais, id_empresa) "
               + "VALUES (?,?,?,?,?,?,?,?,?,"
               + "?,?,?,?,?,"
