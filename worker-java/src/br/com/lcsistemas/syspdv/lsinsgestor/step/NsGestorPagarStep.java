@@ -20,10 +20,11 @@ import java.util.Map;
  * <p><b>O script do setor não migra o pagar</b> — o catálogo do portal registrava isso
  * como a lacuna deste sistema. É a mesma estrutura do receber, com {@code TIPO = 'P'}.
  *
- * <p>Na base de referência são <b>80 parcelas, R$ 422.435,92</b>, vencendo de 2022-08-10 a
- * 2025-03-10. A maior parte não é de fornecedor: 29 dos 38 títulos (R$ 306.351,67) são de
- * pessoas que a ponte diz serem clientes, e por isso o {@link NsGestorFornecedorStep} dá
- * ficha de fornecedor a elas. Sem isso, três quartos do contas a pagar seriam descartados.
+ * <p>Na base Firebird de referência são <b>80 parcelas, R$ 422.435,92</b>, vencendo de
+ * 2022-08-10 a 2025-03-10; na SQL Server, 150 parcelas e R$ 136.761,52.
+ *
+ * <p><b>O fornecedor é o próprio {@code ID_PESSOA}</b> — ver a prova em
+ * {@link NsGestorPessoas}.
  *
  * <p>Este step apaga e repovoa <b>só a tabela {@code pagar}</b> — conferir isso é regra da
  * casa desde o EXATA, onde o PagarStep copiado apagava o {@code receber}.
@@ -40,19 +41,18 @@ public class NsGestorPagarStep extends StepBase {
         exec(my, "DELETE FROM lc_sistemas.pagar");
         execIgnore(my, "ALTER TABLE lc_sistemas.pagar AUTO_INCREMENT = 1", "reset AI pagar");
 
-        Map<String, Integer> mapaFornecedor =
-            NsGestorReceberStep.mapaTexto(ctx, NsGestorFornecedorStep.MAPA);
+        Map<Integer, Integer> mapaFornecedor =
+            NsGestorReceberStep.mapaDeInteiros(ctx, NsGestorFornecedorStep.MAPA);
         if (mapaFornecedor.isEmpty()) {
             LOG.warning("[" + getNome() + "] mapa de fornecedor vazio - nenhum titulo vai entrar");
         }
 
-        Map<Integer, String>  ponte;
         Map<Integer, Integer> totalParcelas;
         try {
-            ponte = NsGestorPessoas.ponte(fb);
             totalParcelas = NsGestorPessoas.totalDeParcelas(fb);
         } catch (SQLException e) {
-            throw new MigracaoException(getNome(), "Erro lendo a ponte de pessoa: " + e.getMessage(), e);
+            throw new MigracaoException(getNome(),
+                "Erro contando parcelas: " + e.getMessage(), e);
         }
 
         int ins = 0, ign = 0, err = 0;
@@ -85,10 +85,9 @@ public class NsGestorPagarStep extends StepBase {
 
             while (rs.next()) {
                 Integer idPessoa = toIntOrNull(rs.getString("ID_PESSOA"));
-                String  chave = idPessoa == null ? null : ponte.get(idPessoa);
-                if (chave == null) { semPessoa++; ign++; continue; }
+                if (idPessoa == null) { semPessoa++; ign++; continue; }
 
-                Integer idFornecedor = mapaFornecedor.get(chave);
+                Integer idFornecedor = mapaFornecedor.get(idPessoa);
                 if (idFornecedor == null) { semCadastro++; ign++; continue; }
 
                 double valor = numBR(rs, "VALOR");
@@ -132,8 +131,8 @@ public class NsGestorPagarStep extends StepBase {
         LOG.info("[" + getNome() + "] em aberto=" + ins
                + " soma=" + String.format(java.util.Locale.US, "%.2f", Double.valueOf(soma))
                + " | descartados: ja baixados por valor=" + baixados
-               + " sem linha na ponte=" + semPessoa
-               + " sem cadastro no destino=" + semCadastro);
+               + " sem ID_PESSOA=" + semPessoa
+               + " sem fornecedor no destino=" + semCadastro);
 
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);

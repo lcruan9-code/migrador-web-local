@@ -14,25 +14,12 @@ import java.util.Set;
 /**
  * LSI NS GESTOR — as regras que não dependem de banco, num lugar só.
  *
- * <h3>A ponte de pessoa</h3>
- *
- * <p>O título financeiro desta origem não aponta para cliente nem para fornecedor: aponta
- * para {@code IDCLIENTEFORNECEDOR}, uma tabela-ponte em que cada linha é <b>cliente OU
- * fornecedor</b>. Por isso toda chave de pessoa neste pacote é um texto com prefixo —
- * {@code "C:12"} para o cliente 12, {@code "F:5"} para o fornecedor 5 — e a mesma chave
- * serve para procurar nos dois mapas de destino.
- *
- * <p><b>Isto é o que o script do setor erra.</b> Ele faz {@code id_cliente = id_pessoa}
- * direto, mas na base de referência só 2 dos 369 lançamentos a receber em aberto têm
- * {@code ID_PESSOA} igual ao id do cliente: nos outros o título ia para a ficha de outra
- * pessoa.
+ * <p>O título financeiro aponta direto para o cadastro: {@code CONTAS_PARCELAS.ID_PESSOA} é
+ * o {@code CLIENTE.ID} no tipo {@code R} e o {@code FORNECEDOR.ID} no tipo {@code P}. A
+ * prova está em {@link NsGestorPessoas} — e lá também está por que a tabela
+ * {@code IDCLIENTEFORNECEDOR} <b>não</b> serve de ponte, apesar do nome.
  */
 final class NsGestorUtil {
-
-    /** Prefixo da chave de pessoa quando ela é cliente na origem. */
-    static final String CLIENTE = "C:";
-    /** Prefixo da chave de pessoa quando ela é fornecedor na origem. */
-    static final String FORNECEDOR = "F:";
 
     /**
      * O grupo e o subgrupo de id 1 são o "PADRÃO" que o próprio NS GESTOR cria. Não viram
@@ -61,10 +48,6 @@ final class NsGestorUtil {
         return s(rs.getString(col));
     }
 
-    /** A chave de pessoa usada nos dois mapas de destino. */
-    static String chaveCliente(int idCliente)       { return CLIENTE + idCliente; }
-    static String chaveFornecedor(int idFornecedor) { return FORNECEDOR + idFornecedor; }
-
     static String soDigitos(String v) {
         String t = s(v);
         StringBuilder sb = new StringBuilder(t.length());
@@ -90,6 +73,18 @@ final class NsGestorUtil {
         String d = soDigitos(v);
         if (d.length() != 11 && d.length() != 14) return "";
         return soZeros(d) ? "" : d;
+    }
+
+    /**
+     * Telefone só de zeros não é telefone.
+     *
+     * <p>{@code limparTelefone} do {@code StepBase} tira o que não é dígito, e zero é
+     * dígito: o {@code '0000000000'} de um cadastro da base SQL Server passava inteiro e
+     * ia parar no campo de telefone do LC. Recebe o valor <b>já limpo</b>.
+     */
+    static String telefone(String limpo) {
+        String t = s(limpo);
+        return (t.isEmpty() || soZeros(soDigitos(t))) ? "" : t;
     }
 
     /**

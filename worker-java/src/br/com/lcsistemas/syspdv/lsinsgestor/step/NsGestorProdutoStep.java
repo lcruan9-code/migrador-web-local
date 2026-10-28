@@ -90,7 +90,7 @@ public class NsGestorProdutoStep extends StepBase {
         Map<Integer, Integer> mapaUnidade      = mapaInt(ctx, NsGestorUnidadeStep.MAPA);
         Map<String, Integer>  mapaNcm          = mapaTexto(ctx, NsGestorNcmStep.MAPA);
         Map<String, Integer>  mapaCest         = mapaTexto(ctx, NsGestorCestStep.MAPA);
-        Map<String, Integer>  mapaFornecedor   = mapaTexto(ctx, NsGestorFornecedorStep.MAPA);
+        Map<Integer, Integer> mapaFornecedor   = mapaInt(ctx, NsGestorFornecedorStep.MAPA);
 
         Map<Integer, String> cstPis    = codigosDe(fb, "CSTPIS_PRODUTO");
         Map<Integer, String> cstCofins = codigosDe(fb, "CSTCOFINS_PRODUTO");
@@ -161,8 +161,7 @@ public class NsGestorProdutoStep extends StepBase {
                 if (idSubcategoria == null) idSubcategoria = Integer.valueOf(SUBCATEGORIA_PADRAO);
 
                 Integer forn = toIntOrNull(rs.getString("ID_FORNECEDOR"));
-                Integer idFornecedor = forn == null ? null
-                    : mapaFornecedor.get(NsGestorUtil.chaveFornecedor(forn.intValue()));
+                Integer idFornecedor = forn == null ? null : mapaFornecedor.get(forn);
                 if (idFornecedor == null) semFornecedor++;
 
                 double venda = numBR(rs, "VALOR_VENDA");

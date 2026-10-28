@@ -5,43 +5,50 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 /**
- * LSI NS GESTOR — a ponte de pessoa e as consultas que dependem dela.
+ * LSI NS GESTOR — as consultas de pessoa e de financeiro.
  *
- * <h3>Por que existe uma ponte</h3>
+ * <h3>Para quem o título aponta (conferido no próprio banco)</h3>
  *
- * <p>{@code CONTAS_PARCELAS.ID_PESSOA} não aponta para {@code CLIENTE} nem para
- * {@code FORNECEDOR}: aponta para {@code IDCLIENTEFORNECEDOR}, onde cada linha tem
- * {@code ID_CLIENTE} <b>ou</b> {@code ID_FORNECEDOR}. Na base de referência são 358 linhas
- * — 340 de cliente e 18 de fornecedor, nenhuma com os dois.
+ * <p>{@code CONTAS_PARCELAS.ID_PESSOA} é o <b>{@code CLIENTE.ID} quando {@code TIPO = 'R'}</b>
+ * e o <b>{@code FORNECEDOR.ID} quando {@code TIPO = 'P'}</b>. Direto, sem intermediário.
  *
- * <p>As sequências não coincidem ({@code CLIENTE.ID} vai a 340, {@code FORNECEDOR.ID} a 17
- * e a ponte a 358), então tratar {@code ID_PESSOA} como id de cliente — que é o que o
- * script do setor faz — pendura o título na ficha errada: só 2 dos 369 lançamentos a
- * receber em aberto casam por coincidência.
+ * <p>Quem diz isso é o próprio sistema, nas views que ele usa para listar as contas — iguais
+ * nas duas versões do produto:
  *
- * <h3>Quem recebe cadastro do outro lado</h3>
+ * <pre>
+ *   VW_LST_CONTAS_RECEBER ... WHERE C.TIPO = 'R'
+ *       INNER JOIN CLIENTE CL ON CL.ID = C.ID_PESSOA
+ *   VW_LST_CONTAS_PAGAR   ... WHERE C.TIPO = 'P'
+ *       INNER JOIN FORNECEDOR F ON F.ID = C.ID_PESSOA
+ * </pre>
  *
- * <p>No LC o {@code receber} exige cliente e o {@code pagar} exige fornecedor, mas nesta
- * origem o título cruza: na base de referência 9 títulos <b>a receber</b> (R$ 33.650,00)
- * são de quem a ponte diz ser fornecedor, e 29 títulos <b>a pagar</b> (R$ 306.351,67) são
- * de quem a ponte diz ser cliente — 24 deles de uma pessoa só.
+ * <p>E a nota fiscal confirma: ligando a parcela à sua nota por {@code ID_MOVIMENTACAO},
+ * {@code NOTA_FISCAL_CABECALHO.ID_CLIENTE} é igual ao {@code ID_PESSOA} em 65 de 65 títulos
+ * a receber em aberto da base Firebird (275 de 280 no total) e em 11.330 de 11.341 da base
+ * SQL Server.
  *
- * <p>Por isso quem tem título em aberto do lado que não é o seu <b>ganha o cadastro
- * correspondente</b>: o fornecedor com título a receber vira também cliente, o cliente com
- * título a pagar vira também fornecedor. Descartar esses títulos jogaria fora a maior parte
- * do contas a pagar.
+ * <h3>A tabela IDCLIENTEFORNECEDOR NÃO serve para isto</h3>
+ *
+ * <p>Existe uma tabela com esse nome, e é tentador usá-la como ponte — foi o erro da
+ * primeira versão deste pacote. Ela <b>não</b> é referenciada por nenhuma view, procedure
+ * ou chave estrangeira do banco (nas duas versões o único módulo que a cita é uma trigger
+ * de log sobre ela mesma), e o cliente que ela indica <b>nunca</b> bate com o da nota
+ * fiscal: 0 de 65 na base Firebird, 0 de 11.341 na SQL Server.
+ *
+ * <p>Na base SQL Server o erro fica evidente: 10.165 parcelas a receber têm
+ * {@code ID_PESSOA = 1}, que é o "CLIENTE CONSUMIDOR" — o balcão de uma loja, como se
+ * espera. Pela ponte elas apontariam para o cliente 3, <b>que não existe</b>.
+ *
+ * <p><b>Não reintroduza a ponte sem refazer esta prova.</b>
  */
 final class NsGestorPessoas {
 
     static final String TABELA_CLIENTE    = "CLIENTE";
     static final String TABELA_FORNECEDOR = "FORNECEDOR";
     static final String TABELA_CIDADE     = "CIDADE";
-    static final String TABELA_PONTE      = "IDCLIENTEFORNECEDOR";
     static final String TABELA_PARCELAS   = "CONTAS_PARCELAS";
     static final String TABELA_DETALHE    = "CONTAS_DETALHE";
 
@@ -50,76 +57,28 @@ final class NsGestorPessoas {
 
     private NsGestorPessoas() { }
 
-    /** {@code IDCLIENTEFORNECEDOR.ID} → chave de pessoa ({@code "C:12"} / {@code "F:5"}). */
-    static Map<Integer, String> ponte(Connection fb) throws SQLException {
-        Map<Integer, String> mapa = new HashMap<Integer, String>();
-        Statement st = null; ResultSet rs = null;
-        try {
-            st = fb.createStatement();
-            rs = st.executeQuery(
-                "SELECT ID, ID_CLIENTE, ID_FORNECEDOR FROM " + TABELA_PONTE);
-            while (rs.next()) {
-                int id = rs.getInt("ID");
-                int cli = rs.getInt("ID_CLIENTE");
-                if (rs.wasNull()) cli = 0;
-                int forn = rs.getInt("ID_FORNECEDOR");
-                if (rs.wasNull()) forn = 0;
-
-                if (forn > 0)      mapa.put(Integer.valueOf(id), NsGestorUtil.chaveFornecedor(forn));
-                else if (cli > 0)  mapa.put(Integer.valueOf(id), NsGestorUtil.chaveCliente(cli));
-            }
-        } finally {
-            if (rs != null) try { rs.close(); } catch (SQLException ignored) { }
-            if (st != null) try { st.close(); } catch (SQLException ignored) { }
-        }
-        return mapa;
-    }
-
-    /**
-     * As chaves de pessoa que têm título em aberto do tipo pedido.
-     *
-     * <p>Serve para o {@code ClienteStep} saber quais fornecedores precisam de ficha de
-     * cliente, e para o {@code FornecedorStep} saber quais clientes precisam de ficha de
-     * fornecedor.
-     */
-    static Set<String> chavesComTituloAberto(Connection fb, Map<Integer, String> ponte,
-                                             String tipo) throws SQLException {
-        Set<String> chaves = new HashSet<String>();
-        Statement st = null; ResultSet rs = null;
-        try {
-            st = fb.createStatement();
-            rs = st.executeQuery(
-                "SELECT DISTINCT p.ID_PESSOA FROM " + TABELA_DETALHE + " d"
-              + " INNER JOIN " + TABELA_PARCELAS + " p ON p.ID = d.ID_CONTAS_PARCELAS"
-              + " WHERE " + filtroAberto("d") + " AND p.TIPO = '" + tipo + "'");
-            while (rs.next()) {
-                int idPessoa = rs.getInt(1);
-                String chave = ponte.get(Integer.valueOf(idPessoa));
-                if (chave != null) chaves.add(chave);
-            }
-        } finally {
-            if (rs != null) try { rs.close(); } catch (SQLException ignored) { }
-            if (st != null) try { st.close(); } catch (SQLException ignored) { }
-        }
-        return chaves;
-    }
-
     /**
      * O que esta origem chama de título em aberto.
      *
      * <p>{@code SITUACAO_PARCELA} tem 4 linhas: 1 EM ABERTO, 2 PAGO, 3 CANCELADO, 4
      * RENEGOCIADO. O status mora no <b>detalhe</b>, não na parcela (na parcela a coluna
-     * existe e é NULL nas 349 linhas). Na base de referência a situação 1 sempre vem com
-     * {@code DATA_PAGAMENTO} nula e as situações 2 e 3 sempre com data preenchida, então os
-     * dois testes concordam — mas valem os dois, porque é a situação que diz o que o
-     * sistema pensa e a data que diz o que aconteceu.
+     * existe e vem NULL). Valem os dois testes — a situação diz o que o sistema pensa e a
+     * data diz o que aconteceu. Nas duas bases medidas eles concordam, e a situação 3
+     * (CANCELADO) fica de fora de propósito: na base SQL Server há 2 detalhes cancelados
+     * sem data de pagamento, que não são dívida.
      */
     static String filtroAberto(String alias) {
         return alias + ".DATA_PAGAMENTO IS NULL"
              + " AND " + alias + ".ID_SITUACAO_PARCELA IN (" + NsGestorUtil.SITUACOES_ABERTAS + ")";
     }
 
-    /** O SELECT dos lançamentos em aberto de um tipo ({@code R} ou {@code P}). */
+    /**
+     * O SELECT dos lançamentos em aberto de um tipo.
+     *
+     * <p>O {@code TIPO} filtra na parcela. Além de {@code R} e {@code P}, a base SQL Server
+     * traz 6 parcelas de tipo {@code C}, sem significado conhecido — elas não entram em
+     * nenhum dos dois steps justamente porque o filtro é por igualdade.
+     */
     static String sqlContasAbertas(String tipo) {
         return "SELECT d.ID, d.VALOR, d.VALOR_PAGO, d.DATA_VENCIMENTO, d.NUMERO_PARCELA, "
              + "d.ID_CONTAS_PARCELAS, "
@@ -182,14 +141,10 @@ final class NsGestorPessoas {
      * <p>Os telefones <b>não</b> entram aqui: eles vão nos campos próprios do LC, como
      * manda o contrato. O script do setor joga todos na obs e deixa as colunas vazias.
      */
-    static String observacao(String contato, String complemento, String extra) {
+    static String observacao(String contato, String complemento) {
         StringBuilder sb = new StringBuilder();
         junta(sb, "CONTATO", contato);
         junta(sb, "COMPL", complemento);
-        if (NsGestorUtil.s(extra).length() > 0) {
-            if (sb.length() > 0) sb.append(" | ");
-            sb.append(NsGestorUtil.s(extra));
-        }
         return sb.toString();
     }
 

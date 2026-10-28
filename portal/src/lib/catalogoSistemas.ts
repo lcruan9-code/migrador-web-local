@@ -144,7 +144,8 @@ export const SISTEMAS: Sistema[] = [
   { value: "datacaixatopmaster", grupo: "firebird", label: "Datacaixa TOP Master", arquivo: ".FDB / .FBK", sigla: "DT" },
   { value: "solucaomendes", grupo: "firebird", label: "Solução Mendes",       arquivo: ".GDB / .FDB / .FBK", sigla: "SM" },
   { value: "gigatron", grupo: "firebird", label: "Gigatron",                  arquivo: ".FDB / .FBK", sigla: "GI" },
-  { value: "lsinsgestor", grupo: "firebird", label: "LSI Nsgestor / NS Gestor", arquivo: ".FDB / .FBK", sigla: "LN" },
+  // Vendido em duas versoes: .FDB num cliente, .MDF/.BAK noutro. Ver SISTEMAS_DOIS_BANCOS.
+  { value: "lsinsgestor", grupo: "firebird", label: "LSI Nsgestor / NS Gestor", arquivo: ".FDB / .FBK · .BAK / .MDF", sigla: "LN" },
   // ── NexusDB (a origem e' uma pasta com um arquivo por tabela) ──
   { value: "nex",      grupo: "nexusdb",   label: "NEX",                    arquivo: ".zip · .rar (pasta Dados)", sigla: "NX" },
   // ── Planilha (origem não é banco) ──
@@ -275,6 +276,14 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata", "atualsistemas"]);
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
+
+/**
+ * Sistemas vendidos em DUAS versões de banco: o mesmo produto roda em Firebird num cliente e
+ * em SQL Server noutro. Quem decide não é o nome do sistema, é o arquivo que o operador
+ * envia — no worker isso sai por `RegistroSistemas.VARIANTES`. Aqui a tela precisa aceitar
+ * as extensões das duas pontas, senão o operador não consegue nem subir o arquivo.
+ */
+export const SISTEMAS_DOIS_BANCOS = new Set(["lsinsgestor"]);
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
@@ -382,6 +391,8 @@ export function accitaExtensoes(sistema: string): string {
   // ECO CENTAURO entrega o banco com a extensao .ECO — e' um Firebird comum com outro nome.
   if (sistema === "ecocentauro") return ".eco,.fdb,.fbk,.zip,.rar";
   // Sistemas implementados: comportamento idêntico ao de sempre (contrato).
+  // Firebird E SQL Server no mesmo sistema: a tela aceita as duas pontas.
+  if (SISTEMAS_DOIS_BANCOS.has(sistema)) return ".fdb,.fbk,.gdb,.bak,.mdf,.ldf,.zip,.rar";
   if (SISTEMAS_SQLSERVER.has(sistema)) return ".bak,.mdf,.ldf,.zip,.rar";
   if (SISTEMAS_POSTGRES.has(sistema))  return ".backup,.dump,.sql,.zip,.rar";
   if (SISTEMAS_MYSQLDUMP.has(sistema)) return ".sql,.zip,.rar";
@@ -395,6 +406,7 @@ export function accitaExtensoes(sistema: string): string {
 /** SQL Server aceita par .MDF + .LDF (upload de 2 arquivos). */
 export const aceitaMultiplos = (sistema: string) =>
   SISTEMAS_SQLSERVER.has(sistema)
+  || SISTEMAS_DOIS_BANCOS.has(sistema)
   || (SISTEMA_POR_VALUE[sistema]?.status !== "ok"
       && SISTEMA_POR_VALUE[sistema]?.grupo === "sqlserver");
 

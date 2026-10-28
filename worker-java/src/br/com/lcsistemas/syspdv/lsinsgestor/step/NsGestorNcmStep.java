@@ -45,9 +45,12 @@ public class NsGestorNcmStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
+            // tamTexto/trimSql: o mesmo step atende a origem Firebird e a SQL Server, e só
+            // as funções de texto mudam de dialeto (ver StepBase e o padrão do SYSPDV).
             rs = st.executeQuery(
                 "SELECT DISTINCT NCM FROM " + NsGestorProdutoStep.TABELA
-              + " WHERE NCM IS NOT NULL AND CHAR_LENGTH(TRIM(NCM)) = 8");
+              + " WHERE NCM IS NOT NULL AND "
+              + tamTexto(ctx, trimSql(ctx, "NCM")) + " = 8");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, "

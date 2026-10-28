@@ -44,9 +44,11 @@ public class NsGestorCestStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
+            // tamTexto/trimSql: o mesmo step atende Firebird e SQL Server (ver StepBase).
             rs = st.executeQuery(
                 "SELECT DISTINCT CEST FROM " + NsGestorProdutoStep.TABELA
-              + " WHERE CEST IS NOT NULL AND CHAR_LENGTH(TRIM(CEST)) = 7");
+              + " WHERE CEST IS NOT NULL AND "
+              + tamTexto(ctx, trimSql(ctx, "CEST")) + " = 7");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')",

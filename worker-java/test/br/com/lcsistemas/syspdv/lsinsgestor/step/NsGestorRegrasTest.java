@@ -17,13 +17,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NsGestorRegrasTest {
 
     @Test
-    void a_chave_de_pessoa_separa_cliente_de_fornecedor() {
-        // O titulo aponta para a ponte IDCLIENTEFORNECEDOR, e a mesma ponte devolve ora um
-        // cliente, ora um fornecedor. Sem o prefixo, o cliente 5 e o fornecedor 5 seriam a
-        // mesma chave e um sobrescreveria o outro no mapa de destino.
-        assertEquals("C:5", NsGestorUtil.chaveCliente(5));
-        assertEquals("F:5", NsGestorUtil.chaveFornecedor(5));
-        assertFalse(NsGestorUtil.chaveCliente(5).equals(NsGestorUtil.chaveFornecedor(5)));
+    void o_titulo_aponta_direto_para_o_cadastro_e_nunca_para_a_ponte() {
+        // ID_PESSOA e' o CLIENTE.ID no tipo R e o FORNECEDOR.ID no tipo P. Quem diz isso sao
+        // as views do proprio sistema (VW_LST_CONTAS_RECEBER faz INNER JOIN CLIENTE ON
+        // CL.ID = C.ID_PESSOA; a de pagar faz o mesmo com FORNECEDOR) e a nota fiscal, que
+        // confirma o cliente em 65 de 65 titulos abertos da base Firebird e em 11.330 de
+        // 11.341 da SQL Server — e a ponte, em ZERO.
+        //
+        // A primeira versao deste pacote usou IDCLIENTEFORNECEDOR como ponte e pendurou os
+        // titulos nas pessoas erradas. Esta trava existe para isso nao voltar.
+        String receber = NsGestorPessoas.sqlContasAbertas(NsGestorPessoas.TIPO_RECEBER);
+        String pagar   = NsGestorPessoas.sqlContasAbertas(NsGestorPessoas.TIPO_PAGAR);
+
+        assertFalse(receber.toUpperCase().contains("IDCLIENTEFORNECEDOR"));
+        assertFalse(pagar.toUpperCase().contains("IDCLIENTEFORNECEDOR"));
+        assertTrue(receber.contains("p.TIPO = 'R'"));
+        assertTrue(pagar.contains("p.TIPO = 'P'"));
+        // O ID_PESSOA tem de vir na projecao: e' ele que acha o cadastro.
+        assertTrue(receber.contains("p.ID_PESSOA"));
+        assertTrue(pagar.contains("p.ID_PESSOA"));
     }
 
     @Test
@@ -102,12 +114,11 @@ class NsGestorRegrasTest {
     void o_telefone_nao_vai_para_a_observacao() {
         // O script do setor monta a obs com FONE-1, FONE-2, FAX, CELULAR e CONTATO e deixa
         // as colunas proprias vazias. Aqui a obs leva so' o que nao tem coluna no destino.
-        String obs = NsGestorPessoas.observacao("FALAR COM JOAO", "SALA 2", "");
+        String obs = NsGestorPessoas.observacao("FALAR COM JOAO", "SALA 2");
         assertEquals("CONTATO: FALAR COM JOAO | COMPL: SALA 2", obs);
         assertFalse(obs.contains("FONE"));
-        assertEquals("", NsGestorPessoas.observacao("", "", ""));
-        assertEquals("CADASTRO DE CLIENTE 2 COM CONTA A PAGAR",
-                     NsGestorPessoas.observacao("", "", "CADASTRO DE CLIENTE 2 COM CONTA A PAGAR"));
+        assertEquals("", NsGestorPessoas.observacao("", ""));
+        assertEquals("CONTATO: FALAR COM JOAO", NsGestorPessoas.observacao("FALAR COM JOAO", ""));
     }
 
     @Test
@@ -117,6 +128,18 @@ class NsGestorRegrasTest {
         String filtro = NsGestorPessoas.filtroAberto("d");
         assertTrue(filtro.contains("d.DATA_PAGAMENTO IS NULL"));
         assertTrue(filtro.contains("d.ID_SITUACAO_PARCELA IN (1, 4)"));
+    }
+
+    @Test
+    void telefone_so_de_zeros_nao_e_telefone() {
+        // limparTelefone tira o que nao e' digito, e zero e' digito: o '0000000000' de um
+        // cadastro da base SQL Server ia inteiro para o campo de telefone do LC.
+        assertEquals("", NsGestorUtil.telefone("0000000000"));
+        assertEquals("", NsGestorUtil.telefone("00"));
+        assertEquals("", NsGestorUtil.telefone(""));
+        assertEquals("", NsGestorUtil.telefone(null));
+        assertEquals("9881127278", NsGestorUtil.telefone("9881127278"));
+        assertEquals("4007 2565", NsGestorUtil.telefone("4007 2565"));
     }
 
     @Test

@@ -59,6 +59,28 @@ for (const s of exigem) {
     + " — o worker vai tentar abrir o arquivo do cliente como banco Firebird");
 }
 
+/**
+ * Sistema de DUAS origens (o mesmo produto em Firebird num cliente e em SQL Server noutro).
+ * A tela passa a aceitar as duas extensoes; se o worker nao tiver a variante registrada, ele
+ * recebe um .MDF e tenta abrir como Firebird — exatamente a falha silenciosa que este teste
+ * existe para pegar, so' que pela outra ponta.
+ */
+const doisBancos = new Set(
+  [...(catalogo.match(/SISTEMAS_DOIS_BANCOS = new Set\(\[([^\]]*)\]/)?.[1] ?? "")
+    .matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+const comVariante = new Set(
+  [...registro.matchAll(/VARIANTES\.put\("([^"]+)"/g)].map((m) => m[1]));
+
+for (const s of doisBancos) {
+  if (comVariante.has(s)) continue;
+  falhas++;
+  console.log(`FALHA  ${s}: esta' em SISTEMAS_DOIS_BANCOS mas nao tem VARIANTES.put no`
+    + " RegistroSistemas — a tela aceita o arquivo da segunda origem e o worker nao sabe dela");
+}
+if (doisBancos.size > 0) {
+  console.log(`${doisBancos.size} sistema(s) de duas origens conferido(s) contra VARIANTES`);
+}
+
 console.log(falhas === 0
   ? "\nTESTE OK — toda origem não-Firebird da tela está registrada no worker.\n"
   : `\nTESTE FALHOU: ${falhas} sistema(s) sem registro no worker.\n`);

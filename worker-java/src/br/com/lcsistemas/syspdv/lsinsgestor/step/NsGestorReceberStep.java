@@ -24,12 +24,13 @@ import java.util.Map;
  * (ver {@link NsGestorPessoas#filtroAberto}), com a conferência do valor por cima:
  * {@code VALOR − VALOR_PAGO} tem de sobrar positivo.
  *
- * <p>Na base de referência são <b>369 parcelas, R$ 226.165,84</b>, vencendo de 2023-02-27 a
- * 2025-08-06, e nenhuma delas tem valor pago lançado.
+ * <p>Na base Firebird de referência são <b>369 parcelas, R$ 226.165,84</b>, vencendo de
+ * 2023-02-27 a 2025-08-06, e nenhuma delas tem valor pago lançado. Na base SQL Server não
+ * há <b>nenhum</b> título a receber em aberto: as 11.341 parcelas estão todas pagas.
  *
- * <p><b>O cliente sai da ponte, não do {@code ID_PESSOA}.</b> Ver {@link NsGestorPessoas}:
- * tratar {@code ID_PESSOA} como id de cliente — o que o script do setor faz — pendura o
- * título na ficha de outra pessoa.
+ * <p><b>O cliente é o próprio {@code ID_PESSOA}</b> — ver a prova em
+ * {@link NsGestorPessoas}, incluindo por que a tabela {@code IDCLIENTEFORNECEDOR} não entra
+ * nessa conta.
  */
 public class NsGestorReceberStep extends StepBase {
 
@@ -43,18 +44,17 @@ public class NsGestorReceberStep extends StepBase {
         exec(my, "DELETE FROM lc_sistemas.receber");
         execIgnore(my, "ALTER TABLE lc_sistemas.receber AUTO_INCREMENT = 1", "reset AI receber");
 
-        Map<String, Integer> mapaCliente = mapaTexto(ctx, NsGestorClienteStep.MAPA);
+        Map<Integer, Integer> mapaCliente = mapaDeInteiros(ctx, NsGestorClienteStep.MAPA);
         if (mapaCliente.isEmpty()) {
             LOG.warning("[" + getNome() + "] mapa de cliente vazio - nenhum titulo vai entrar");
         }
 
-        Map<Integer, String>  ponte;
         Map<Integer, Integer> totalParcelas;
         try {
-            ponte = NsGestorPessoas.ponte(fb);
             totalParcelas = NsGestorPessoas.totalDeParcelas(fb);
         } catch (SQLException e) {
-            throw new MigracaoException(getNome(), "Erro lendo a ponte de pessoa: " + e.getMessage(), e);
+            throw new MigracaoException(getNome(),
+                "Erro contando parcelas: " + e.getMessage(), e);
         }
 
         int ins = 0, ign = 0, err = 0;
@@ -87,10 +87,11 @@ public class NsGestorReceberStep extends StepBase {
 
             while (rs.next()) {
                 Integer idPessoa = toIntOrNull(rs.getString("ID_PESSOA"));
-                String  chave = idPessoa == null ? null : ponte.get(idPessoa);
-                if (chave == null) { semPessoa++; ign++; continue; }
+                if (idPessoa == null) { semPessoa++; ign++; continue; }
 
-                Integer idCliente = mapaCliente.get(chave);
+                // O balcao nao e' migrado, entao o titulo dele some junto (contrato, secao 5)
+                // — e e' por aqui que ele some, por nao achar cadastro no destino.
+                Integer idCliente = mapaCliente.get(idPessoa);
                 if (idCliente == null) { semCadastro++; ign++; continue; }
 
                 double valor = numBR(rs, "VALOR");
@@ -133,8 +134,8 @@ public class NsGestorReceberStep extends StepBase {
         LOG.info("[" + getNome() + "] em aberto=" + ins
                + " soma=" + String.format(java.util.Locale.US, "%.2f", Double.valueOf(soma))
                + " | descartados: ja baixados por valor=" + baixados
-               + " sem linha na ponte=" + semPessoa
-               + " sem cadastro no destino=" + semCadastro);
+               + " sem ID_PESSOA=" + semPessoa
+               + " sem cliente no destino (balcao e inativos)=" + semCadastro);
 
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
@@ -158,9 +159,9 @@ public class NsGestorReceberStep extends StepBase {
     }
 
     @SuppressWarnings("unchecked")
-    static Map<String, Integer> mapaTexto(MigracaoContext ctx, String chave) {
+    static Map<Integer, Integer> mapaDeInteiros(MigracaoContext ctx, String chave) {
         Object o = ctx.get(chave);
-        return o instanceof Map ? (Map<String, Integer>) o : new HashMap<String, Integer>();
+        return o instanceof Map ? (Map<Integer, Integer>) o : new HashMap<Integer, Integer>();
     }
 
     @Override public void rollback(MigracaoContext ctx) {

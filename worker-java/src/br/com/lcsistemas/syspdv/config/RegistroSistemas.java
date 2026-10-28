@@ -303,6 +303,14 @@ public final class RegistroSistemas {
         syspdv.put("sqlserver", new Origem("sqlserver", "dbo", "syspdv"));
         VARIANTES.put("syspdv", syspdv);
 
+        // LSI NS GESTOR também é vendido em duas versões. A base de referência do mapeamento
+        // é Firebird (default do registro); em out/2026 apareceu outro cliente com a mesma
+        // instalação em SQL Server (.MDF + .LDF). Mesmas tabelas e colunas, só o dialeto das
+        // funções de texto muda — e isso já sai por StepBase.tamTexto/trimSql.
+        Map<String, Origem> nsgestor = new HashMap<>();
+        nsgestor.put("sqlserver", new Origem("sqlserver", "dbo", "nsgestor"));
+        VARIANTES.put("lsinsgestor", nsgestor);
+
         // DIGISAT entrega de duas formas: o banco inteiro (dump, restaurado em MySQL) e a
         // exportacao so' de produtos — dois relatorios .xlsx que o portal junta e manda como
         // planilha.json. Quem decide e' o arquivo; os dois caminhos convivem no mesmo sistema
