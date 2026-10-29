@@ -180,6 +180,54 @@ final class I9Util {
         return ehSubstituicao(codigoTributario) ? 355 : 289;
     }
 
+    // ── Código de balança ───────────────────────────────────────────────────────────────
+
+    /** Não mexe no código (padrão: nem todo cliente do I9 tem balança). */
+    static final String BALANCA_NENHUM  = "NENHUM";
+    /** Completa para o tamanho válido mais próximo: até 4 vira 4, 5 ou 6 vira 6. */
+    static final String BALANCA_PROXIMO = "PROXIMO";
+    /** Completa sempre para 6 dígitos. */
+    static final String BALANCA_SEIS    = "SEIS";
+    /** Completa sempre para 4 dígitos. */
+    static final String BALANCA_QUATRO  = "QUATRO";
+
+    /**
+     * Completa com zero à esquerda o código que vai para {@code produto.codigo}, para a
+     * balança do cliente conseguir ler.
+     *
+     * <p>Quem escolhe o modo é o <b>operador, no portal</b>, porque depende de como a
+     * balança daquele cliente está configurada — e errar o tamanho faz a balança
+     * simplesmente não achar o produto.
+     *
+     * <p>Duas coisas que a experiência do SYSPDV deixou (13/10/2026):
+     * <ul>
+     *   <li><b>Só zero à esquerda.</b> O operador descreveu uma regra com zero à direita
+     *       também, foi implementada, e o cliente desistiu no mesmo dia.</li>
+     *   <li><b>Código que já passou do tamanho fica intacto.</b> Completar um código de 7
+     *       dígitos daria 8 ou 9, que a balança também não lê — e cortar mudaria o
+     *       produto.</li>
+     * </ul>
+     *
+     * <p>Código com letra não é mexido: balança lê número.
+     */
+    static String codigoBalanca(String codigo, String modo) {
+        String c = s(codigo);
+        String m = s(modo).toUpperCase();
+        if (c.isEmpty() || m.isEmpty() || BALANCA_NENHUM.equals(m)) return c;
+        if (!c.equals(soDigitos(c))) return c;
+
+        int alvo;
+        if (BALANCA_QUATRO.equals(m))      alvo = 4;
+        else if (BALANCA_SEIS.equals(m))   alvo = 6;
+        else if (BALANCA_PROXIMO.equals(m)) alvo = c.length() <= 4 ? 4 : 6;
+        else return c;
+
+        if (c.length() >= alvo) return c;
+        StringBuilder sb = new StringBuilder();
+        for (int i = c.length(); i < alvo; i++) sb.append('0');
+        return sb.append(c).toString();
+    }
+
     // ── Telefone ────────────────────────────────────────────────────────────────────────
 
     /**

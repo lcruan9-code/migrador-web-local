@@ -36,6 +36,13 @@ public class MigracaoConfig {
      */
     private String tipoOrigem = "firebird";
 
+    /**
+     * Como completar o codigo de balanca do produto: NENHUM (padrao), PROXIMO (ate 4 vira
+     * 4, 5 ou 6 vira 6), SEIS ou QUATRO. Escolhido pelo operador no portal, porque depende
+     * de como a balanca daquele cliente esta configurada.
+     */
+    private String codigoBalanca = "NENHUM";
+
     // ── Banco de Origem (PostgreSQL — restaurado em container Docker) ──────────
     /** Caminho do arquivo de backup PostgreSQL (.backup/.dump custom format). */
     private String pgBackupPath   = "";
@@ -165,6 +172,9 @@ public class MigracaoConfig {
     public void   setPastaFirebird(String v)  { this.pastaFirebird = (v == null) ? "" : v.trim(); }
 
     // ── Origem: tipo + Postgres ───────────────────────────────────────────────
+    public String  getCodigoBalanca()         { return codigoBalanca; }
+    public void    setCodigoBalanca(String v) { this.codigoBalanca = (v == null || v.trim().isEmpty())
+                                                  ? "NENHUM" : v.trim().toUpperCase(); }
     public String  getTipoOrigem()            { return tipoOrigem; }
     public void    setTipoOrigem(String v)    { this.tipoOrigem = (v == null || v.trim().isEmpty()) ? "firebird" : v.trim().toLowerCase(); }
     public boolean isOrigemPostgres()         { return "postgres".equalsIgnoreCase(tipoOrigem); }

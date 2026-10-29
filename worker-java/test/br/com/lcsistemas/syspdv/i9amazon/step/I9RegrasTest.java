@@ -126,6 +126,40 @@ class I9RegrasTest {
     }
 
     @Test
+    void o_codigo_de_balanca_completa_com_zero_a_esquerda_no_modo_escolhido() {
+        // O cliente a'ougue le' o produto pelo codigo, e a balanca so' acha se o tamanho
+        // bater. Quem escolhe o modo e' o operador no portal, porque depende de como a
+        // balanca daquele cliente esta' configurada.
+        assertEquals("0017",   I9Util.codigoBalanca("17",    I9Util.BALANCA_PROXIMO));
+        assertEquals("1234",   I9Util.codigoBalanca("1234",  I9Util.BALANCA_PROXIMO));
+        assertEquals("012345", I9Util.codigoBalanca("12345", I9Util.BALANCA_PROXIMO));
+        assertEquals("123456", I9Util.codigoBalanca("123456", I9Util.BALANCA_PROXIMO));
+
+        assertEquals("000017", I9Util.codigoBalanca("17",    I9Util.BALANCA_SEIS));
+        assertEquals("001234", I9Util.codigoBalanca("1234",  I9Util.BALANCA_SEIS));
+
+        assertEquals("0017",   I9Util.codigoBalanca("17",    I9Util.BALANCA_QUATRO));
+        assertEquals("1234",   I9Util.codigoBalanca("1234",  I9Util.BALANCA_QUATRO));
+    }
+
+    @Test
+    void o_codigo_que_ja_passou_do_tamanho_fica_intacto() {
+        // Completar um codigo de 7 digitos daria 8 ou 9, que a balanca tambem nao le; e
+        // cortar mudaria o produto. Licao do SYSPDV em 13/10/2026.
+        assertEquals("1234567", I9Util.codigoBalanca("1234567", I9Util.BALANCA_PROXIMO));
+        assertEquals("1234567", I9Util.codigoBalanca("1234567", I9Util.BALANCA_SEIS));
+        assertEquals("12345",   I9Util.codigoBalanca("12345",   I9Util.BALANCA_QUATRO));
+        // Codigo com letra nao e' mexido: balanca le' numero.
+        assertEquals("AB12", I9Util.codigoBalanca("AB12", I9Util.BALANCA_SEIS));
+        // Sem modo escolhido, nada muda — nem todo cliente do I9 tem balanca.
+        assertEquals("17", I9Util.codigoBalanca("17", I9Util.BALANCA_NENHUM));
+        assertEquals("17", I9Util.codigoBalanca("17", ""));
+        assertEquals("17", I9Util.codigoBalanca("17", null));
+        assertEquals("", I9Util.codigoBalanca("", I9Util.BALANCA_SEIS));
+        assertEquals("", I9Util.codigoBalanca(null, I9Util.BALANCA_SEIS));
+    }
+
+    @Test
     void o_ddd_que_falta_vem_do_estado_do_cliente() {
         // O script do setor fixava 91 (Belem), que era do cliente daquela migracao. Aqui o
         // DDD sai do estado que o portal informa. E' a capital de proposito: um estado tem

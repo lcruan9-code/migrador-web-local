@@ -207,7 +207,35 @@ export type OpcoesBanco = DadosEmpresa & {
    * querer o cadastro inteiro de clientes e só os produtos que ainda se vende.
    */
   somenteClientesAtivos?: boolean;
+
+  /**
+   * Como completar o código de balança do produto, com zero à esquerda.
+   *
+   * A balança do cliente só acha o produto se o código tiver o tamanho que ela espera, e
+   * isso muda de cliente para cliente — por isso é escolha do operador, não regra fixa.
+   * Ausente/`NENHUM` não mexe em nada, que é o que todo sistema sempre fez.
+   */
+  codigoBalanca?: CodigoBalanca;
 };
+
+/** Modos de completar o código de balança. Espelha o `MigracaoConfig` do worker. */
+export type CodigoBalanca = "NENHUM" | "PROXIMO" | "SEIS" | "QUATRO";
+
+/** Os modos na ordem em que a tela mostra, com o texto que o operador lê. */
+export const MODOS_CODIGO_BALANCA: ReadonlyArray<{ valor: CodigoBalanca; rotulo: string; ajuda: string }> = [
+  { valor: "NENHUM",  rotulo: "Não completar",        ajuda: "O código vai como está na origem." },
+  { valor: "PROXIMO", rotulo: "4 ou 6 (o mais perto)", ajuda: "Até 4 dígitos vira 4; 5 ou 6 vira 6. Ex.: 17 → 0017, 12345 → 012345." },
+  { valor: "SEIS",    rotulo: "Sempre 6 dígitos",      ajuda: "Ex.: 17 → 000017." },
+  { valor: "QUATRO",  rotulo: "Sempre 4 dígitos",      ajuda: "Ex.: 17 → 0017." },
+];
+
+/**
+ * Sistemas cuja tela oferece a escolha do código de balança.
+ *
+ * Fica numa lista porque é pergunta que só faz sentido para quem vende por peso — num
+ * sistema sem balança ela só atrapalharia o operador.
+ */
+export const SISTEMAS_CODIGO_BALANCA = new Set<string>(["i9amazon"]);
 
 /** Sentinela de "somar todos os locais" no campo {@link OpcoesBanco.localEstoque}. */
 export const LOCAL_ESTOQUE_TODOS = -1;
@@ -300,6 +328,7 @@ export function montarCorpoFinalize(o: OpcoesBanco, filename: string): Record<st
     ...(o.somenteAtivos != null ? { somenteAtivos: o.somenteAtivos } : {}),
     ...(o.somenteComEstoque != null ? { somenteComEstoque: o.somenteComEstoque } : {}),
     ...(o.somenteClientesAtivos != null ? { somenteClientesAtivos: o.somenteClientesAtivos } : {}),
+    ...(o.codigoBalanca && o.codigoBalanca !== "NENHUM" ? { codigoBalanca: o.codigoBalanca } : {}),
   };
 }
 
@@ -325,6 +354,7 @@ export function montarFormData(o: OpcoesBanco, arquivo: File): FormData {
   if (o.somenteAtivos != null) fd.append("somenteAtivos", String(o.somenteAtivos));
   if (o.somenteComEstoque != null) fd.append("somenteComEstoque", String(o.somenteComEstoque));
   if (o.somenteClientesAtivos != null) fd.append("somenteClientesAtivos", String(o.somenteClientesAtivos));
+  if (o.codigoBalanca && o.codigoBalanca !== "NENHUM") fd.append("codigoBalanca", o.codigoBalanca);
   return fd;
 }
 

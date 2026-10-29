@@ -34,6 +34,7 @@ import {
   type Cidade, type Estado, type JobStatus, type LinhasPlanilha,
   buscarLocaisEstoque, LOCAL_ESTOQUE_TODOS, SISTEMAS_COM_LOCAL_ESTOQUE,
   SISTEMAS_COM_FILTRO_PRODUTO, SISTEMAS_COM_FILTRO_CLIENTE, filtrosPadrao,
+  SISTEMAS_CODIGO_BALANCA, MODOS_CODIGO_BALANCA, type CodigoBalanca,
   type InspecaoUnificacao, type AlocacaoProposta, type ResultadoUnificacao,
   type ResultadoExtracao, type LocalEstoque,
 } from "@/lib/migracaoApi";
@@ -219,6 +220,7 @@ export default function AssistenteMigracao() {
      perder produto por causa de um padrao novo que nao escolheu. */
   const [somenteAtivos, setSomenteAtivos] = useState(false);
   const [somenteClientesAtivos, setSomenteClientesAtivos] = useState(false);
+  const [codigoBalanca, setCodigoBalanca] = useState<CodigoBalanca>("NENHUM");
   const [somenteComEstoque, setSomenteComEstoque] = useState(false);
 
   /** Ligado enquanto o upload terminou e o job aguarda a escolha do local. */
@@ -721,6 +723,8 @@ export default function AssistenteMigracao() {
      seria pedir uma decisao sem efeito. */
   const filtraProduto = SISTEMAS_COM_FILTRO_PRODUTO.has(sistema) && grupos.has("produto");
   const filtraCliente = SISTEMAS_COM_FILTRO_CLIENTE.has(sistema) && grupos.has("cliente");
+  // So' quem vende por peso ve' a pergunta do codigo de balanca.
+  const pedeCodigoBalanca = SISTEMAS_CODIGO_BALANCA.has(sistema) && grupos.has("produto");
   /* O painel DEPOIS do upload existe so' para o que nao da' para perguntar antes: a
      lista de locais vive dentro do backup. Ativo/inativo e' escolha pura e ficou na
      Revisao — obrigar o operador a esperar 600 MB subirem para responder isso era
@@ -916,6 +920,7 @@ export default function AssistenteMigracao() {
             // Escolhidos na Revisao: sao decisoes puras, nao dependem de ler o backup.
             ...(filtraProduto ? { somenteAtivos } : {}),
             ...(filtraCliente ? { somenteClientesAtivos } : {}),
+            ...(pedeCodigoBalanca ? { codigoBalanca } : {}),
           },
           arquivo, arquivoLdf,
           antesDeFinalizar: abrePainel ? antesDeFinalizar : undefined,
@@ -1739,6 +1744,28 @@ export default function AssistenteMigracao() {
                   {!isExcel && <div className="rev-item"><small>Tabelas</small><b>{tabelasEfetivas.length} selecionada(s)</b></div>}
                   <div className="rev-item"><small>Saída LC WEB (.rar)</small><b>{gerarLcWeb ? "Sim" : "Não"}</b></div>
                 </div>
+
+                {pedeCodigoBalanca && (
+                  <div className="filtros-base">
+                    <p className="filtros-titulo">Código de balança</p>
+                    <fieldset className="filtro-grupo">
+                      <legend>Completar o código do produto</legend>
+                      {MODOS_CODIGO_BALANCA.map((m) => (
+                        <label className="filtro-op" key={m.valor}>
+                          <input type="radio" name="rBalanca" checked={codigoBalanca === m.valor}
+                            onChange={() => setCodigoBalanca(m.valor)} />
+                          <span><b>{m.rotulo}</b> — {m.ajuda}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                    <p className="filtro-nota">
+                      A balança só acha o produto se o código tiver o tamanho que ela espera, e
+                      isso muda de cliente para cliente — por isso a escolha é sua. Só completa
+                      com zero à esquerda, e só nos produtos que a origem marca como balança;
+                      código que já passou do tamanho fica como está.
+                    </p>
+                  </div>
+                )}
 
                 {(filtraProduto || filtraCliente) && (
                   <div className="filtros-base">

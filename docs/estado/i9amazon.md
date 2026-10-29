@@ -146,6 +146,58 @@ CFOP: **355** quando o código é 60 ou 500, **289** no resto — que é a regra
   mais de um (o Pará tem 91 e 93) e a origem não diz a região. Número que já vem com DDD
   não é tocado.
 
+## O cliente açougue: código de balança
+
+O próximo cliente em prospecção é **açougue**, e aí o `produto.codigo` do LC deixa de ser
+cadastro e vira o que a balança lê. Três exigências, e **parte já está no script**:
+
+1. o código precisa ter **4 ou 6 dígitos**;
+2. `pode_balanca = 'S'`;
+3. `pode_fracionado = 'S'`.
+
+### A escolha é do operador, na tela
+
+O tamanho que a balança espera **muda de cliente para cliente**, e errar faz a balança
+simplesmente não achar o produto. Por isso virou opção no portal, e não regra fixa — o
+assistente mostra quatro escolhas na Revisão, e só para quem vende por peso
+(`SISTEMAS_CODIGO_BALANCA`):
+
+| modo | o que faz | exemplo |
+|---|---|---|
+| `NENHUM` (padrão) | não mexe | `17` → `17` |
+| `PROXIMO` | até 4 vira 4; 5 ou 6 vira 6 | `17` → `0017`; `12345` → `012345` |
+| `SEIS` | completa para 6 | `17` → `000017` |
+| `QUATRO` | completa para 4 | `17` → `0017` |
+
+Duas travas vieram da experiência do SYSPDV (13/10/2026, ver
+`reference_syspdv_dois_bancos`):
+
+- **Só zero à esquerda.** Lá o operador descreveu uma regra com zero à direita também, foi
+  implementada ao pé da letra, e o cliente desistiu no mesmo dia.
+- **Código que já passou do tamanho fica intacto.** Completar um de 7 dígitos daria 8 ou 9,
+  que a balança também não lê; e cortar mudaria o produto. Código com letra também não é
+  tocado — balança lê número.
+
+### A quem se aplica
+
+**Só aos produtos que a origem marca como balança** (`adi_pode_balanca = 1`), decisão do
+operador em 29/10/2026. Esses recebem as duas flags em `'S'` e o código completado; o resto
+do açougue — carvão, tempero, enlatado — mantém o que a origem diz. O script já traz as
+flags de `adi_pode_balanca` e `adi_pode_fracionado`, então essa parte é só respeitar a
+origem e forçar `'S'` no subconjunto certo.
+
+### Uma interação que some sozinha
+
+O script preenchia `cod_referencia` com um GTIN quando ela vinha vazia — e o
+`cod_referencia` é justamente o que vira `produto.codigo`. Num açougue isso daria **um
+código de barras de 13 dígitos como código de balança**, que a balança nunca leria. Como os
+GTINs que sobram agora viram produtos próprios (decisão 2), esse caminho deixa de existir:
+o `codigo` fica só com o código do próprio I9.
+
+> **A medir quando a base chegar:** quantos itens de balança têm `cod_referencia` vazio. Um
+> item de balança sem código é um item que a balança não acha, e nenhuma regra de
+> completar resolve isso.
+
 ## Decisões do operador (29/10/2026)
 
 As seis perguntas foram respondidas. Nada mais está em aberto no mapeamento.

@@ -79,6 +79,31 @@ console.log("\n[5] Polling");
 const pollAntigo = num(paginaAntiga, /\}\s*,\s*(2000)\s*\)/);
 check(pollAntigo === "2000", `tela antiga usa ${pollAntigo}ms`);
 
+/* 6) Upload unico e upload fatiado tem de mandar os MESMOS campos opcionais.
+ *
+ * O upload direto monta FormData e o fatiado manda JSON no finalize. Um campo que entra
+ * so' num dos dois some em silencio para metade das migracoes — e ninguem nota, porque o
+ * job conclui normalmente, so' que sem a opcao que o operador escolheu. */
+console.log("\n[6] Os dois caminhos de envio carregam o mesmo contrato");
+const corpoDe = (nome) => {
+  const i = libNova.indexOf(`export function ${nome}`);
+  if (i < 0) return "";
+  const fim = libNova.indexOf("\n}", i);
+  return libNova.slice(i, fim < 0 ? libNova.length : fim);
+};
+const corpoForm = corpoDe("montarFormData");
+const corpoJson = corpoDe("montarCorpoFinalize");
+const camposForm = new Set([...corpoForm.matchAll(/fd\.append\("([a-zA-Z]+)"/g)].map((m) => m[1]));
+const camposJson = new Set([...corpoJson.matchAll(/([a-zA-Z]+):\s*o\./g)].map((m) => m[1]));
+for (const m of corpoJson.matchAll(/\{\s*([a-zA-Z]+):/g)) camposJson.add(m[1]);
+
+// "arquivo" so' existe no FormData: no fatiado o binario vai em chunks, nao no finalize.
+const soDoFormData = new Set(["arquivo", "arquivoLdf"]);
+for (const campo of camposForm) {
+  if (soDoFormData.has(campo)) continue;
+  check(camposJson.has(campo), `"${campo}" viaja nos dois caminhos de envio`);
+}
+
 console.log(
   falhas === 0
     ? "\nRESULTADO: contrato PRESERVADO (todas as verificações passaram).\n"

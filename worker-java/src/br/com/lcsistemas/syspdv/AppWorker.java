@@ -1991,6 +1991,7 @@ public class AppWorker {
         c.setSomenteAtivos(data.somenteAtivos);
         c.setSomenteComEstoque(data.somenteComEstoque);
         c.setSomenteClientesAtivos(data.somenteClientesAtivos);
+        c.setCodigoBalanca(data.codigoBalanca);
 
         // Resolve id_estado pelo UF
         int idEstado = ReferenceData.getEstadoId(uf);
@@ -2026,6 +2027,8 @@ public class AppWorker {
 
         job.addLog("[Config] UF=" + uf + " | Cidade=" + cidade + " | Regime=" + regime
             + " | id_estado=" + c.getEstadoDefaultId() + " | id_cidade=" + c.getCidadeDefaultId());
+        if (!"NENHUM".equals(c.getCodigoBalanca()))
+            job.addLog("[Config] Codigo de balanca=" + c.getCodigoBalanca());
         job.addLog("[Config] Sistema=" + sistema + " | Arquivo=" + fdbPath
             + " | pastaFB=" + c.getPastaFirebird());
         if (!cnpjDestino.isEmpty())
@@ -2398,6 +2401,7 @@ public class AppWorker {
                 data.regime       = regime;
                 data.filename     = filename;
                 data.cnpjDestino  = body.has("cnpjDestino")  ? body.get("cnpjDestino").asText()  : "";
+                data.codigoBalanca = body.has("codigoBalanca") ? body.get("codigoBalanca").asText() : "";
                 data.gerarLcWeb   = body.has("gerarLcWeb") && (
                         body.get("gerarLcWeb").asBoolean(false)
                         || body.get("gerarLcWeb").asText("").equalsIgnoreCase("true")
@@ -2494,6 +2498,7 @@ public class AppWorker {
         boolean somenteAtivos     = false; // radio do portal; false = trazer TODOS
         boolean somenteComEstoque = false; // radio do portal; false = trazer TODOS
         boolean somenteClientesAtivos = false; // radio do portal; false = trazer TODOS
+        String codigoBalanca; // combo do portal; vazio/NENHUM = nao completa o codigo
     }
 
     /**
@@ -2544,6 +2549,7 @@ public class AppWorker {
                         case "regime":       result.regime       = value; break;
                         case "cnpjDestino":  result.cnpjDestino  = value; break;
                         case "tabelas":      result.tabelas      = value; break;
+                        case "codigoBalanca": result.codigoBalanca = value; break;
                         case "somenteAtivos":
                             result.somenteAtivos = Boolean.parseBoolean(value.trim());
                             break;
