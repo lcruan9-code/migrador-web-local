@@ -180,6 +180,42 @@ final class I9Util {
         return ehSubstituicao(codigoTributario) ? 355 : 289;
     }
 
+    // ── Telefone ────────────────────────────────────────────────────────────────────────
+
+    /**
+     * DDD da capital de cada estado, para completar telefone que veio sem DDD.
+     *
+     * <p>O script do setor usava {@code formatar_telefone(fone, 91)} — o 91 é Belém, do
+     * cliente daquela migração. Aqui o DDD sai do <b>estado do cliente</b>, que o portal já
+     * informa, em vez de ficar fixo.
+     *
+     * <p>É a capital de propósito: um estado tem mais de um DDD (o Pará tem 91 e 93, São
+     * Paulo vai do 11 ao 19) e a origem não diz a região. Quando o número já vem com DDD,
+     * nada disto é usado — ver {@link br.com.lcsistemas.syspdv.step.StepBase#formatarTelefone}.
+     *
+     * <p>Se outro sistema precisar da mesma tabela, ela sobe para o {@code StepBase}; por
+     * ora fica aqui, como manda a regra de isolamento por sistema.
+     */
+    private static final java.util.Map<String, Integer> DDD_DA_CAPITAL = criarDddDaCapital();
+
+    private static java.util.Map<String, Integer> criarDddDaCapital() {
+        java.util.Map<String, Integer> m = new java.util.HashMap<String, Integer>();
+        m.put("AC", 68); m.put("AL", 82); m.put("AP", 96); m.put("AM", 92);
+        m.put("BA", 71); m.put("CE", 85); m.put("DF", 61); m.put("ES", 27);
+        m.put("GO", 62); m.put("MA", 98); m.put("MT", 65); m.put("MS", 67);
+        m.put("MG", 31); m.put("PA", 91); m.put("PB", 83); m.put("PR", 41);
+        m.put("PE", 81); m.put("PI", 86); m.put("RJ", 21); m.put("RN", 84);
+        m.put("RS", 51); m.put("RO", 69); m.put("RR", 95); m.put("SC", 48);
+        m.put("SP", 11); m.put("SE", 79); m.put("TO", 63);
+        return m;
+    }
+
+    /** DDD padrão do estado, ou {@code 0} quando a UF não diz nada (aí não completa nada). */
+    static int dddDaUf(String uf) {
+        Integer ddd = DDD_DA_CAPITAL.get(nome(uf));
+        return ddd == null ? 0 : ddd.intValue();
+    }
+
     /** Guarda o {@code double(12,4)} do destino de um valor absurdo da origem. */
     static double clamp(double v) {
         if (Double.isNaN(v) || Double.isInfinite(v)) return 0.0;

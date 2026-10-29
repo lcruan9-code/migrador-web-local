@@ -1,9 +1,9 @@
 # I9 AMAZON / I9 EMPRESA — estado
 
 - **Objetivo:** levar o I9 do script manual para um pacote de migração no worker.
-- **Origem:** **dump MySQL** do schema `i9erp` (o catálogo do portal registra `.sql / .zip`,
-  grupo `mysql`). No worker isso é o tipo de origem **`mysqldump`**, o mesmo de STI3, SYSON,
-  HERA e PONTTI.
+- **Origem:** **dump do MariaDB, gerado pelo HeidiSQL**, do schema `i9erp` (confirmado pelo
+  operador em 29/10/2026). No worker é o tipo **`mysqldump`**, o mesmo de STI3, SYSON, HERA
+  e PONTTI.
 - **Escopo do script do setor:** produto (com farmácia/SNGPC), categoria, subcategoria,
   unidade, NCM, CEST, fabricante, fornecedor, cliente, receber e pagar — cobertura
   completa.
@@ -73,7 +73,24 @@ fim, **gera uma planilha dos códigos que sobraram** para mandar junto com a mig
 > **Isto não cabe no destino como está.** O script faz
 > `alter table lc_sistemas.produto modify column referencia varchar(150)`, e o worker não
 > pode alterar o schema — o destino é H2 montado do `banco_novo.sql`, onde `referencia` é
-> `varchar(50)`. Decisão necessária (ver Perguntas).
+> `varchar(50)`.
+
+**Decisão do operador (29/10/2026): o que sobrar vira produto novo, como grade.** É o padrão
+da casa — cada código de barras adicional vira um produto no LC, igual ao VELO e ao NEOPDV.
+Some a concatenação, some a planilha de sobras, e nenhum código se perde.
+
+Como isso sai:
+
+| | produto principal | produtos extras (um por código que sobrar) |
+|---|---|---|
+| `codigo_barras` | 1º GTIN | o GTIN daquele produto |
+| `codigo` / `referencia` | `cod_referencia` / `cod_fabricante` | **vazios** — o código do LC não se repete |
+| `estoque` | `est_qtd` | **0** |
+| resto (nome, preços, fiscal, categoria) | da origem | igual ao principal |
+
+> **O estoque só no primeiro** não é detalhe: no SYSPDV, repetir o saldo nas linhas extras
+> pôs 619.578 unidades fantasma no LC. Ver `reference_syspdv_dois_bancos` e
+> `reference_velo_grade` na memória.
 
 ### 3. CST e CFOP
 
@@ -112,8 +129,10 @@ CFOP: **355** quando o código é 60 ou 500, **289** no resto — que é a regra
 | documento | `numero`, vazio quando contém `/` | `origem` |
 | tipo / status | `FD` / `CA` | `FP` / `CA` |
 
-> **Os dois lados não usam o mesmo critério**, e isso é suspeito: o pagar não confere a
-> data de quitação nem desconta o que já foi pago. Ver Perguntas.
+> **Os dois lados não usam o mesmo critério, e está certo** (confirmado pelo operador em
+> 29/10/2026): no I9 a conta a pagar **ou está paga por inteiro, ou está em aberto** — não
+> há pagamento parcial. Por isso o pagar leva o `v_principal` cheio e a `situacao` basta
+> como critério. O receber, esse sim, admite parcial e desconta o `v_pago`.
 
 ### 6. Endereço e telefone
 
@@ -121,29 +140,40 @@ CFOP: **355** quando o código é 60 ou 500, **289** no resto — que é a regra
   do script é **BRAGANÇA/PA** (cidade 206, estado 14) — isso é do cliente daquela migração,
   não do sistema: no worker vem do portal.
 - Telefone: o script preenche **os campos próprios e a obs**, com
-  `formatar_telefone(x, 91)` — o 91 é o DDD do Pará, assumido quando o número vem sem DDD.
-  O `limparTelefone` do worker **não** completa DDD (ver Perguntas).
+  `formatar_telefone(x, 91)` — o 91 é o DDD de Belém, do cliente daquela migração.
+  **Decisão: o DDD vem do estado do cliente**, que o portal já informa, via
+  `I9Util.dddDaUf` + `StepBase.formatarTelefone`. É o DDD da capital, porque um estado tem
+  mais de um (o Pará tem 91 e 93) e a origem não diz a região. Número que já vem com DDD
+  não é tocado.
 
-## Perguntas para o operador
+## Decisões do operador (29/10/2026)
 
-1. **O que o cliente entrega?** O `.fcs` sugere que em alguma instalação a base nativa não
-   é MySQL e o setor converte com o Full Convert. Se o que chega ao worker é sempre o dump
-   de `i9erp`, o tipo de origem é `mysqldump` e está resolvido. Se o cliente entrega a base
-   nativa, preciso saber qual banco é.
-2. **Os códigos de barras que sobram.** No LC a `referencia` é `varchar(50)` e não dá para
-   aumentar. Opções: (a) guardar quantos couberem e jogar o resto em `observacoes` do
-   produto, que é texto longo; (b) manter a planilha de sobras como hoje; (c) as duas. A
-   (a)+(c) é o que eu faria, porque não perde o dado nem o relatório.
-3. **Regime NORMAL.** O script só tem o de-para do Simples. Quando o portal mandar NORMAL,
-   mapeio o CST da origem para a tabela A (0/10/20 → `00`, 40/50/51 → `40`, 60 → `60`,
-   90 → `90`) — confirma?
-4. **O pagar não desconta o valor pago nem confere a quitação.** É de propósito (porque no
-   I9 o `fin_pagar` já some quando quita) ou é esquecimento do script? Isso muda o valor
-   migrado.
-5. **DDD 91 assumido no telefone.** Mantenho a regra de completar com o DDD do estado do
-   cliente, ou deixo o telefone como está na origem?
-6. **Custo:** o script põe `pre_vcusto_medio` em `preco_custo` e `pre_vcusto_inicial` em
-   `custo_medio` — parece invertido. Confirmar com quem conhece o I9.
+As seis perguntas foram respondidas. Nada mais está em aberto no mapeamento.
+
+| # | pergunta | resposta |
+|---|---|---|
+| 1 | o que o cliente entrega | **dump do MariaDB gerado pelo HeidiSQL** → origem `mysqldump` |
+| 2 | os GTINs que sobram | **viram produtos novos, como grade** — o padrão da casa |
+| 3 | o pagar não desconta o pago | **é assim mesmo**: no I9 a conta ou está paga por inteiro, ou em aberto |
+| 4 | DDD do telefone | usa o **DDD do estado** do cliente, que o portal já informa |
+| 5 | custo aparentemente invertido | **segue como está no script**; confirmar com a base na mão |
+| 6 | de-para do regime NORMAL | **confirmado** — a origem já guarda CST da tabela A |
+
+### O que a resposta 1 traz de risco
+
+Dump do HeidiSQL tem jeito próprio, e já derrubou restore nesta casa. Conferir, quando o
+arquivo chegar:
+
+- **Se o dump declara o banco.** HeidiSQL pode exportar sem `CREATE DATABASE` / `USE` — foi
+  a pegadinha do STI3. O worker sabe o schema pelo `RegistroSistemas`, mas vale confirmar.
+- **Se vem com rotina, view ou trigger.** Esses blocos usam `DELIMITER`, que não é comando
+  de servidor e sim do cliente — e quebram o restore. O ideal é pedir ao operador a
+  exportação **só de tabelas e dados**.
+- **Caixa dos nomes de tabela.** Maiúscula em nome de tabela aborta o restore no meio e
+  deixa tabela vazia em silêncio (ver `reference_mysqldump_caixa_windows`). As tabelas do
+  `i9erp` são minúsculas, então o risco é baixo — mas a conferência é barata.
+- **Marcadores de MariaDB** (`/*M!...*/`) que o MySQL ignora, mas que mudam o conteúdo de
+  CREATE TABLE se o Gerenciador restaurar num MySQL em vez de um MariaDB.
 
 ## O que medir quando a base chegar
 
@@ -173,13 +203,26 @@ Pronto para delegar ao `migracao-executor`:
 
 | decisão | por quê | evidência |
 |---|---|---|
-| Origem `mysqldump`, schema `i9erp` | o catálogo registra `.sql / .zip` e o script roda todo em `i9erp` | `sistemasCatalogados.ts` + o script |
+| Origem `mysqldump`, schema `i9erp` | dump do MariaDB pelo HeidiSQL | operador, 29/10/2026 |
+| GTIN que sobra vira produto novo, com estoque só no primeiro | é o padrão da casa, e repetir saldo cria estoque fantasma | operador + `reference_syspdv_dois_bancos` (619.578 unidades fantasma) |
+| Pagar leva o valor cheio, sem conferir quitação | no I9 a conta a pagar não tem pagamento parcial | operador, 29/10/2026 |
+| DDD do telefone vem do estado do cliente | o 91 do script era do cliente daquela migração, não do sistema | operador, 29/10/2026 |
+| A origem guarda CST (tabela A) | os valores são 00/10/20/40/50/51/60/90, que é a tabela A | o de-para do próprio script, confirmado pelo operador |
 | Nada de step antes de medir | as duas entregas anteriores provaram que presumir custa caro | ver `docs/estado/lsinsgestor.md` |
+
+## O que já está escrito
+
+`syspdv/i9amazon/step/I9Util.java` + `test/.../I9RegrasTest.java` (9 testes): os de-paras de
+farmácia (classe, receita, unidade, uso prolongado), a tributação pelo regime, os cadastros
+de sistema que ficam de fora, o documento e o DDD por estado. São regras de negócio, não
+schema — por isso puderam ser escritas antes da base.
+
+**Nada está ligado na `FabricaMigracao`**, e não há step nenhum: isso espera a medição.
 
 ## PRÓXIMA AÇÃO EXATA
 
-Quando a base chegar: delegar a medição acima e **só então** escrever os steps. Até lá, as
-6 perguntas ao operador são o que destrava o mapeamento.
+Quando o dump chegar: conferir os 4 riscos do HeidiSQL listados acima, delegar a medição ao
+`migracao-executor` e **só então** escrever os steps.
 
 ## Último ponto seguro
 

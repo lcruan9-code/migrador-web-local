@@ -126,6 +126,22 @@ class I9RegrasTest {
     }
 
     @Test
+    void o_ddd_que_falta_vem_do_estado_do_cliente() {
+        // O script do setor fixava 91 (Belem), que era do cliente daquela migracao. Aqui o
+        // DDD sai do estado que o portal informa. E' a capital de proposito: um estado tem
+        // mais de um DDD e a origem nao diz a regiao.
+        assertEquals(91, I9Util.dddDaUf("PA"));
+        assertEquals(11, I9Util.dddDaUf("SP"));
+        assertEquals(61, I9Util.dddDaUf("DF"));
+        assertEquals(92, I9Util.dddDaUf("AM"));
+        assertEquals(91, I9Util.dddDaUf("pa"));
+        // UF que nao diz nada nao completa DDD nenhum.
+        assertEquals(0, I9Util.dddDaUf(""));
+        assertEquals(0, I9Util.dddDaUf(null));
+        assertEquals(0, I9Util.dddDaUf("XX"));
+    }
+
+    @Test
     void o_documento_so_entra_com_tamanho_de_cpf_ou_cnpj() {
         assertEquals("12345678901", I9Util.documento("123.456.789-01"));
         assertEquals("12345678000199", I9Util.documento("12.345.678/0001-99"));
