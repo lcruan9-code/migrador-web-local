@@ -1,0 +1,190 @@
+package br.com.lcsistemas.syspdv.i9amazon.step;
+
+import java.text.Normalizer;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * I9 AMAZON / I9 EMPRESA — as regras de negócio que não dependem do banco.
+ *
+ * <p><b>Esta classe nasceu antes da base.</b> O operador ainda não tinha o dump quando o
+ * trabalho começou; o que está aqui é o conhecimento do setor, extraído do script
+ * `0 - SCRIPT NOVO.txt` que já rodou 49 migrações, numa forma testável. Os <i>steps</i>,
+ * que dependem de nome de tabela e de coluna, só serão escritos depois de medir a base —
+ * presumir schema já custou caro duas vezes (ver {@code docs/estado/lsinsgestor.md}).
+ *
+ * <p>Plano completo e perguntas em aberto: {@code docs/estado/i9amazon.md}.
+ */
+final class I9Util {
+
+    /** Schema do dump MySQL que o setor entrega. */
+    static final String ORIGEM = "i9erp";
+
+    /**
+     * Cadastros que são registro do sistema, não pessoa. O script exclui exatamente estes
+     * três nomes de cliente, e o do meio é literalmente o texto {@code "1"}.
+     */
+    private static final Set<String> CLIENTES_DE_SISTEMA = new HashSet<String>(Arrays.asList(
+        "DIVERSOS", "1", "CONSUMIDOR FINAL", "CONSUMIDOR", "BALCAO", "A VISTA", "GERAL"));
+
+    /** Categorias que o I9 cria sozinho e não viram categoria no LC. */
+    private static final Set<String> CATEGORIAS_DE_SISTEMA = new HashSet<String>(Arrays.asList(
+        "GERAL", "DIVERSOS", "PADRAO"));
+
+    /** Subcategorias que são lixo de cadastro. */
+    private static final Set<String> SUBCATEGORIAS_DE_SISTEMA = new HashSet<String>(Arrays.asList(
+        "1", "9999", "0"));
+
+    private I9Util() { }
+
+    static String s(String v) { return v == null ? "" : v.trim(); }
+
+    /** MAIÚSCULA sem acento, para comparar nome com nome. */
+    static String nome(String v) {
+        String t = Normalizer.normalize(s(v), Normalizer.Form.NFD)
+                             .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return t.replaceAll("\\s+", " ").trim().toUpperCase();
+    }
+
+    static String soDigitos(String v) {
+        String t = s(v);
+        StringBuilder sb = new StringBuilder(t.length());
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c >= '0' && c <= '9') sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    private static boolean soZeros(String digitos) {
+        for (int i = 0; i < digitos.length(); i++) {
+            if (digitos.charAt(i) != '0') return false;
+        }
+        return true;
+    }
+
+    /** CPF ou CNPJ, só quando o tamanho faz sentido. */
+    static String documento(String v) {
+        String d = soDigitos(v);
+        if (d.length() != 11 && d.length() != 14) return "";
+        return soZeros(d) ? "" : d;
+    }
+
+    static boolean ehClienteDeSistema(String razaoSocial) {
+        return CLIENTES_DE_SISTEMA.contains(nome(razaoSocial));
+    }
+
+    static boolean ehCategoriaDeSistema(String nomeCategoria) {
+        return CATEGORIAS_DE_SISTEMA.contains(nome(nomeCategoria));
+    }
+
+    static boolean ehSubcategoriaDeSistema(String nomeSubcategoria) {
+        return SUBCATEGORIAS_DE_SISTEMA.contains(nome(nomeSubcategoria));
+    }
+
+    // ── Farmácia (SNGPC) ────────────────────────────────────────────────────────────────
+    //
+    // Este sistema atende drogaria, e os três de-paras abaixo põem o dado do SNGPC no texto
+    // que o LC espera. As colunas de destino são curtas de propósito — portaria_med é
+    // varchar(15), med_classeterapeutica varchar(18) e med_unidademedida varchar(7), em que
+    // "FRASCOS" cabe exato —, o que confirma que estes textos são os canônicos do LC.
+
+    /** {@code sngpcclasse} → {@code med_classeterapeutica}. */
+    static String classeTerapeutica(String sngpcClasse) {
+        String v = s(sngpcClasse);
+        if (v.isEmpty()) return "";
+        if (v.startsWith("1-")) return "ANTIMICROBIANO";
+        if (v.startsWith("2-")) return "CONTROLE ESPECIAL";
+        return v;
+    }
+
+    /**
+     * {@code sngpclista} → {@code portaria_med}: a cor da receita.
+     *
+     * <p>{@code A-1} vira {@code R. AMARELA: A1}, {@code B-2} vira {@code R. AZUL: B2},
+     * {@code C-5} vira {@code R. BRANCA: C5}. A letra é que decide a cor.
+     */
+    static String portariaMed(String sngpcLista) {
+        String v = s(sngpcLista).toUpperCase();
+        if (v.length() < 3 || v.charAt(1) != '-') return v;
+
+        char letra = v.charAt(0);
+        String cor;
+        if (letra == 'A')      cor = "R. AMARELA: ";
+        else if (letra == 'B') cor = "R. AZUL: ";
+        else if (letra == 'C') cor = "R. BRANCA: ";
+        else return v;
+
+        return cor + letra + v.substring(2);
+    }
+
+    /**
+     * {@code sngpcum} → {@code med_unidademedida}.
+     *
+     * <p>Regra do script: só {@code 2-frasco} vira {@code FRASCOS}; <b>qualquer outra
+     * coisa</b> vira {@code CAIXAS}, inclusive vazio.
+     */
+    static String unidadeMedidaMed(String sngpcUm) {
+        return s(sngpcUm).toLowerCase().startsWith("2-frasco") ? "FRASCOS" : "CAIXAS";
+    }
+
+    /** {@code sngpcprolongado} → {@code med_usoprolongado}. */
+    static String usoProlongado(String sngpcProlongado) {
+        String v = nome(sngpcProlongado);
+        if (v.startsWith("SIM")) return "SIM";
+        if (v.startsWith("NAO")) return "NAO";
+        return v.isEmpty() ? "" : v;
+    }
+
+    // ── Tributação ──────────────────────────────────────────────────────────────────────
+
+    /**
+     * O código tributário do produto.
+     *
+     * <p>A origem guarda <b>CST (tabela A)</b> em {@code cad_trib_icms.icms_cst_nfce}:
+     * 00, 10, 20, 40, 50, 51, 60, 90. Então:
+     *
+     * <ul>
+     *   <li><b>NORMAL</b> — o valor da origem já é o certo; só normaliza para dois dígitos
+     *       ({@code 0} → {@code 00}).</li>
+     *   <li><b>SIMPLES</b> — converte para CSOSN, como o script do setor faz há 49
+     *       migrações: 00/10/20 → {@code 102}, 40/50/51 → {@code 300}, 60 → {@code 500},
+     *       90 → {@code 900}, e o que não reconhecer → {@code 102}.</li>
+     * </ul>
+     *
+     * <p>Quem decide o regime é o portal, nunca heurística (contrato, seção 5).
+     */
+    static String codigoTributario(String cstOrigem, boolean simples) {
+        String c = soDigitos(cstOrigem);
+        if (c.length() == 1) c = "0" + c;
+
+        if (!simples) {
+            return c.isEmpty() ? "00" : c;
+        }
+        if ("00".equals(c) || "10".equals(c) || "20".equals(c)) return "102";
+        if ("40".equals(c) || "50".equals(c) || "51".equals(c)) return "300";
+        if ("60".equals(c)) return "500";
+        if ("90".equals(c)) return "900";
+        return "102";
+    }
+
+    /** Substituição tributária: CST 60 (tabela A) ou CSOSN 500 (tabela B). */
+    static boolean ehSubstituicao(String codigoTributario) {
+        String c = s(codigoTributario);
+        return "60".equals(c) || "500".equals(c);
+    }
+
+    /** CFOP acompanha o CST: 355 na substituição, 289 no resto (contrato, seção 5). */
+    static int cfop(String codigoTributario) {
+        return ehSubstituicao(codigoTributario) ? 355 : 289;
+    }
+
+    /** Guarda o {@code double(12,4)} do destino de um valor absurdo da origem. */
+    static double clamp(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return 0.0;
+        if (v >  99999999.9999) return  99999999.9999;
+        if (v < -99999999.9999) return -99999999.9999;
+        return v;
+    }
+}
