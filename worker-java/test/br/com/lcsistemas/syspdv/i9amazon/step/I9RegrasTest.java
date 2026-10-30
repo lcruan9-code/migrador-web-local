@@ -70,27 +70,62 @@ class I9RegrasTest {
     }
 
     @Test
-    void a_origem_guarda_cst_e_o_regime_do_portal_decide_o_que_sai() {
-        // cad_trib_icms.icms_cst_nfce traz CST da tabela A (00,10,20,40,50,51,60,90).
-        // No NORMAL ele ja' e' o codigo certo; no SIMPLES vira CSOSN, como o script faz.
-        assertEquals("00", I9Util.codigoTributario("0",  false));
-        assertEquals("60", I9Util.codigoTributario("60", false));
-        assertEquals("90", I9Util.codigoTributario("90", false));
+    void o_codigo_que_ja_e_da_tabela_do_regime_passa_intacto() {
+        // A tabela cad_trib_icms da origem guarda os dois mundos: tem linha de Simples
+        // (CSOSN 102, 500, 400) e de Normal (CST 00, 60, 40) lado a lado. Se o codigo ja'
+        // e' da tabela do regime, ele vale — converter de novo e' que estraga.
+        assertEquals("102", I9Util.codigoTributario("102", true));
+        assertEquals("500", I9Util.codigoTributario("500", true));
+        assertEquals("400", I9Util.codigoTributario("400", true));
+        assertEquals("00",  I9Util.codigoTributario("00",  false));
+        assertEquals("60",  I9Util.codigoTributario("60",  false));
+        assertEquals("40",  I9Util.codigoTributario("40",  false));
+    }
 
+    @Test
+    void a_substituicao_tributaria_nao_se_perde_na_conversao() {
+        // ESTE e' o teste do defeito: a primeira versao convertia sempre, e o produto que
+        // ja' vinha com CSOSN 500 caia no 102 — perdia a ST e o CFOP 355 junto. Na base
+        // medida sao 14 produtos assim, e a origem confirma com cfop_saida_interno 5405.
+        assertEquals("500", I9Util.codigoTributario("500", true));
+        assertEquals(355, I9Util.cfop(I9Util.codigoTributario("500", true)));
+        assertEquals("60", I9Util.codigoTributario("500", false));
+        assertEquals(355, I9Util.cfop(I9Util.codigoTributario("500", false)));
+    }
+
+    @Test
+    void o_codigo_da_outra_tabela_e_convertido_para_a_do_regime() {
+        // SIMPLES recebendo CST:
         assertEquals("102", I9Util.codigoTributario("0",  true));
         assertEquals("102", I9Util.codigoTributario("10", true));
         assertEquals("102", I9Util.codigoTributario("20", true));
         assertEquals("300", I9Util.codigoTributario("40", true));
-        assertEquals("300", I9Util.codigoTributario("50", true));
         assertEquals("300", I9Util.codigoTributario("51", true));
         assertEquals("500", I9Util.codigoTributario("60", true));
         assertEquals("900", I9Util.codigoTributario("90", true));
-        // O que a origem nao souber dizer cai no 102, que e' o padrao do Simples.
+        // NORMAL recebendo CSOSN:
+        assertEquals("60", I9Util.codigoTributario("500", false));
+        assertEquals("40", I9Util.codigoTributario("300", false));
+        assertEquals("40", I9Util.codigoTributario("400", false));
+        assertEquals("90", I9Util.codigoTributario("900", false));
+        assertEquals("00", I9Util.codigoTributario("102", false));
+        // O que nao se reconhece cai no padrao de cada regime.
         assertEquals("102", I9Util.codigoTributario("",   true));
         assertEquals("102", I9Util.codigoTributario(null, true));
         assertEquals("102", I9Util.codigoTributario("77", true));
-        // No NORMAL o vazio cai no 00.
-        assertEquals("00", I9Util.codigoTributario(null, false));
+        assertEquals("00",  I9Util.codigoTributario(null, false));
+    }
+
+    @Test
+    void o_ncm_de_sete_digitos_recupera_o_zero_da_frente() {
+        // 12 produtos da base vem com 7 digitos. Com o zero de volta viram NCM reais — e,
+        // nao por acaso, de acougue: 01041011 e' ovino e 02099000 e' toucinho.
+        assertEquals("01041011", I9Util.ncm("1041011"));
+        assertEquals("02099000", I9Util.ncm("2099000"));
+        assertEquals("22030000", I9Util.ncm("22030000"));
+        assertEquals("", I9Util.ncm("123"));
+        assertEquals("", I9Util.ncm(""));
+        assertEquals("", I9Util.ncm(null));
     }
 
     @Test

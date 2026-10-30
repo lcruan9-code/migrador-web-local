@@ -139,19 +139,38 @@ final class I9Util {
 
     // ── Tributação ──────────────────────────────────────────────────────────────────────
 
+    /** Códigos da tabela B do LC (CSOSN, do Simples Nacional). */
+    private static final Set<String> CSOSN = new HashSet<String>(Arrays.asList(
+        "101", "102", "103", "201", "202", "203", "300", "400", "500", "900"));
+
+    /** Códigos da tabela A do LC (CST, do regime Normal). */
+    private static final Set<String> CST = new HashSet<String>(Arrays.asList(
+        "00", "10", "20", "30", "40", "41", "50", "51", "60", "70", "90"));
+
     /**
-     * O código tributário do produto.
+     * O código tributário do produto, a partir de {@code cad_trib_icms.icms_cst_nfce}.
      *
-     * <p>A origem guarda <b>CST (tabela A)</b> em {@code cad_trib_icms.icms_cst_nfce}:
-     * 00, 10, 20, 40, 50, 51, 60, 90. Então:
+     * <p><b>A tabela de tributação da origem guarda os dois mundos.</b> Ela é um catálogo
+     * de situações, com linha de Simples e linha de Normal lado a lado — na base medida há
+     * desde "SIMPLES NACIONAL TRIBUTADO FAIXA ATE 180 MIL" (CSOSN 102) até "SAIDAS
+     * TRIBUTADAS NO REGIME NORMAL 17%" (CST 00). O produto aponta para a linha que o
+     * contador daquele cliente escolheu.
+     *
+     * <p>Então a regra é: <b>se o código da origem já é da tabela do regime, ele vale</b>;
+     * só quando vem da outra tabela é que se converte.
      *
      * <ul>
-     *   <li><b>NORMAL</b> — o valor da origem já é o certo; só normaliza para dois dígitos
-     *       ({@code 0} → {@code 00}).</li>
-     *   <li><b>SIMPLES</b> — converte para CSOSN, como o script do setor faz há 49
-     *       migrações: 00/10/20 → {@code 102}, 40/50/51 → {@code 300}, 60 → {@code 500},
-     *       90 → {@code 900}, e o que não reconhecer → {@code 102}.</li>
+     *   <li>SIMPLES ← CST: 00/10/20 → {@code 102}, 40/50/51 → {@code 300}, 60 →
+     *       {@code 500}, 90 → {@code 900}, resto → {@code 102}.</li>
+     *   <li>NORMAL ← CSOSN: 500 → {@code 60}, 300/400 → {@code 40}, 900 → {@code 90},
+     *       resto → {@code 00}.</li>
      * </ul>
+     *
+     * <p><b>Por que isto não podia ficar como estava:</b> a primeira versão convertia
+     * sempre, e um produto que já vinha com CSOSN 500 (substituição tributária) caía no
+     * {@code 102} — perdia a ST e, com ela, o CFOP 355. Na base medida são 14 produtos
+     * assim, e o CFOP da própria origem confirma: eles têm {@code cfop_saida_interno =
+     * 5405}, que é saída de mercadoria já recolhida por substituição.
      *
      * <p>Quem decide o regime é o portal, nunca heurística (contrato, seção 5).
      */
@@ -159,14 +178,35 @@ final class I9Util {
         String c = soDigitos(cstOrigem);
         if (c.length() == 1) c = "0" + c;
 
-        if (!simples) {
-            return c.isEmpty() ? "00" : c;
+        if (simples) {
+            if (CSOSN.contains(c)) return c;
+            if ("00".equals(c) || "10".equals(c) || "20".equals(c)) return "102";
+            if ("40".equals(c) || "50".equals(c) || "51".equals(c)) return "300";
+            if ("60".equals(c)) return "500";
+            if ("90".equals(c)) return "900";
+            return "102";
         }
-        if ("00".equals(c) || "10".equals(c) || "20".equals(c)) return "102";
-        if ("40".equals(c) || "50".equals(c) || "51".equals(c)) return "300";
-        if ("60".equals(c)) return "500";
-        if ("90".equals(c)) return "900";
-        return "102";
+        if (CST.contains(c)) return c;
+        if ("500".equals(c)) return "60";
+        if ("300".equals(c) || "400".equals(c)) return "40";
+        if ("900".equals(c)) return "90";
+        return "00";
+    }
+
+    /**
+     * O NCM do produto, com oito dígitos.
+     *
+     * <p>Na base medida 12 produtos têm NCM de <b>7 dígitos</b> — {@code 1041011} e
+     * {@code 2099000} —, que é o zero da frente perdido em algum cadastro. Com o zero de
+     * volta eles viram {@code 01041011} (ovino) e {@code 02099000} (toucinho), dois NCM
+     * reais e, não por acaso, <b>de açougue</b>. Por isso o 7 completa; qualquer outro
+     * tamanho não é NCM e entra vazio.
+     */
+    static String ncm(String v) {
+        String d = soDigitos(v);
+        if (d.length() == 8) return d;
+        if (d.length() == 7) return "0" + d;
+        return "";
     }
 
     /** Substituição tributária: CST 60 (tabela A) ou CSOSN 500 (tabela B). */

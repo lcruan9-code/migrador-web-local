@@ -227,6 +227,87 @@ arquivo chegar:
 - **Marcadores de MariaDB** (`/*M!...*/`) que o MySQL ignora, mas que mudam o conteúdo de
   CREATE TABLE se o Gerenciador restaurar num MySQL em vez de um MariaDB.
 
+## Medição da base real (30/10/2026)
+
+Dump `dados.sql`, 350 MB, HeidiSQL 12.6 sobre **MySQL 5.5.38** (não MariaDB). Restaurado
+limpo: os 4 riscos do HeidiSQL deram todos negativos (declara `CREATE DATABASE i9erp` +
+`USE`, nenhuma rotina/view/trigger, nenhum marcador MariaDB, tabelas minúsculas). 181
+tabelas, todas InnoDB, **254 chaves estrangeiras declaradas**.
+
+### Esta base é a do açougue — e está quase vazia
+
+| tabela | linhas | | tabela | linhas |
+|---|---|---|---|---|
+| `cad_produto` | **15.321** | | `cad_cliente` | **12** |
+| `cad_produto_gtin` | 14.236 | | `cad_produto_fornecedor` | **0** |
+| `venda` | 117.936 | | `fin_receber` | **0** |
+| `est_movimento` | 214.224 | | `fin_pagar` | **0** |
+| `cad_trib_icms` | 61 | | `cad_produto_medicamento` | **0** |
+| `cad_categoria` | **1** | | `cad_subcategoria` | **1** |
+
+A loja **opera** — 117.936 vendas — mas os cadastros de apoio estão vazios. Também estão
+zerados: `cod_referencia` (0 de 15.321), `cod_barras` (0 — o EAN mora no
+`cad_produto_gtin`), `est_local`, `pre_vCusto_medio`, `pre_vCusto_Inicial`,
+`pre_vPreco_venda3`, `pre_vPreco_prazo`, e os telefones dos 12 clientes.
+
+**`est_qtd` não tem nenhum positivo**: 14.898 zerados e 423 negativos (soma dos positivos =
+0). Como o `AjusteGeralStep` zera negativo, o estoque migrado seria **tudo zero**.
+
+**Consequência:** esta base prova produto, tributação e GTIN. **Não prova** cliente,
+fornecedor, estoque, receber, pagar nem farmácia — não há dado neles.
+
+### O PLU do açougue é o `cod`, não o `cod_referencia`
+
+O script mapeia `produto.codigo ← cod_referencia`, que está **vazio nos 15.321**. O código
+de verdade é **`cad_produto.cod`** (`varchar(60) NOT NULL`).
+
+Dos 77 itens com `adi_pode_balanca = 1` — e são açougue mesmo: ALCATRA KG, CHÃ KG, CONTRA
+FILÉ KG, CABEÇA DE LOMBO KG, CHARQUE KG, CHEIRO VERDE KG —, o `cod` tem **4 dígitos em 70 e
+6 em 7**, todos numéricos, e **já vêm com o zero à esquerda** (`0001`, `0002`, `0029`).
+
+Ou seja: **o cadastro do açougue já está no formato que a balança quer.** A opção de
+completar não muda nada nesta base — serve de rede para os 3 produtos do resto do cadastro
+com 3 ou 5 dígitos, e para o próximo cliente.
+
+`cod` em geral: 6 dígitos em 15.073, 4 em 71, 13 em 168 (parecem EAN no campo errado) e 26
+em 2.
+
+### Tributação: a origem já fala o idioma do regime
+
+`cad_trib_icms` é um catálogo das duas tabelas ao mesmo tempo — tem "SIMPLES NACIONAL
+TRIBUTADO FAIXA ATE 180 MIL" (CSOSN 102) e "SAIDAS TRIBUTADAS NO REGIME NORMAL 17%" (CST
+00) lado a lado. O produto aponta para a linha que o contador escolheu.
+
+Nesta base: **15.305 produtos no id 80 (CSOSN 102)**, 14 no id 28 (**CSOSN 500**, ST) e 2 no
+id 79. O `cfop_saida_interno` da própria origem concorda: 5102 em 15.304 e **5405 em 13**.
+
+> **Isto achou um defeito no código que eu já tinha commitado.** A primeira versão
+> convertia sempre, e os 14 produtos de CSOSN 500 cairiam em 102 — perdendo a substituição
+> tributária e o CFOP 355 junto. Corrigido: código que já é da tabela do regime passa
+> intacto, e só o da outra tabela é convertido. Tem teste.
+
+PIS e COFINS: todos os 15.321 no id 3, que é CST **08** (sem incidência).
+
+### Dois achados que mudam o script do setor
+
+1. **NCM com 7 dígitos em 12 produtos** (`1041011`, `2099000`). É o zero da frente perdido:
+   com ele voltam a ser `01041011` (ovino) e `02099000` (toucinho) — NCM reais, e de
+   açougue. O step completa; o script deixava passar e o produto ficava sem NCM.
+2. **`situacao` do financeiro tem DEFAULT `'VINCENDO'`**, e o filtro do script é
+   `in ('ABERTO','VENCIDO')`. Um título a vencer — que é dívida em aberto — **não entraria
+   na migração**. Não deu para confirmar aqui (0 linhas), mas o schema é evidência forte.
+   Ver Pendências.
+
+### Outros números
+
+- GTIN: 14.208 produtos têm, 1.113 não têm; 1 GTIN por produto em 14.181, 2 em 26, 3 em 1
+  (máximo 3). 13.934 com 13 dígitos. **8 com caractere inválido** (`ETTI`, `0001,1`,
+  `...697A`). Nenhum repetido entre produtos (há UNIQUE na coluna).
+- `cad_cliente`: 12, todos CPF, todos em Abaetetuba/PA, **nenhum** registro de sistema
+  (DIVERSOS/CONSUMIDOR/BALCÃO) para excluir. Só 1 é fornecedor, fabricante e transportador.
+- Unidade: UN 15.251, KG 61, e mais 7 valores com 1 ou 2 produtos cada.
+- `descricao` preenchida nos 15.321 (o filtro do script não corta ninguém).
+
 ## O que medir quando a base chegar
 
 Pronto para delegar ao `migracao-executor`:
