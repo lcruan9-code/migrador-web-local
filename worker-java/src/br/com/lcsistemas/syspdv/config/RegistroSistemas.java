@@ -106,6 +106,9 @@ public final class RegistroSistemas {
         // lookups (Categoria/Fabricante/Unidade/NCM/CEST) e tributação por regime.
         // Isolado em br.com.lcsistemas.syspdv.sti3.
         MAP.put("sti3", new Origem("mysqldump", "", "sti3database"));
+        // I9 AMAZON / I9 EMPRESA: dump do HeidiSQL sobre MySQL 5.5, schema i9erp. O
+        // proprio dump traz CREATE DATABASE + USE, entao o nome do banco e' o do schema.
+        MAP.put("i9amazon", new Origem("mysqldump", "", "i9erp"));
         // SUPERMARKET / Sam System: dump .sql (origem Access 97 exportado) cria o schema
         // "supermarketdb". PRODUTO (mercadorias⋈mercadorias2)/CLIENTE (clientes⋈clientes2)/
         // FORNECEDOR + lookups (Categoria por depart, Unidade por tipoun). Regime SIMPLES

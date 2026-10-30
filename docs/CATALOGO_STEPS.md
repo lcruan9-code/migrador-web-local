@@ -65,6 +65,7 @@
 | gestores | gestores | postgres | MigracaoGestores | Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Subcategoria Unidade |
 | gestorpdv | gestorpdv | sqlite | MigracaoGestorPdv | Categoria Cliente Produto Receber Unidade |
 | gigatron | gigatron | firebird (padrao) | MigracaoGigatron | Categoria Cest Cliente Fornecedor Ncm Produto Receber Unidade |
+| i9amazon | i9amazon | mysqldump | MigracaoI9 | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | lsinsgestor | lsinsgestor | firebird (padrao) | MigracaoNsGestor | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | gfil | gfil | firebird (padrão) | MigracaoGfil | Categoria Cest Cliente Fabricante Fornecedor GrupoTributacao Ncm Pagar Produto Receber Unidade |
 | herasistemas | hera | mysqldump | MigracaoHera | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |

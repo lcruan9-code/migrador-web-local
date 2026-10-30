@@ -1,8 +1,14 @@
 package br.com.lcsistemas.syspdv.i9amazon.step;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.text.Normalizer;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -209,6 +215,29 @@ final class I9Util {
         return "";
     }
 
+    /** O de-para código→id da tabela do regime: {@code B} para Simples, {@code A} para Normal. */
+    static Map<String, Integer> cstsDoRegime(Connection my, boolean simples) throws SQLException {
+        String tabela = simples ? "B" : "A";
+        Map<String, Integer> m = new HashMap<String, Integer>();
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = my.createStatement();
+            rs = st.executeQuery("SELECT id, codigotributario, tabela FROM lc_sistemas.cst");
+            while (rs.next()) {
+                String t = rs.getString(3);
+                if (t == null || !tabela.equalsIgnoreCase(t.trim())) continue;
+                String codigo = rs.getString(2);
+                if (codigo != null && !codigo.trim().isEmpty()) {
+                    m.put(codigo.trim(), Integer.valueOf(rs.getInt(1)));
+                }
+            }
+        } finally {
+            if (rs != null) try { rs.close(); } catch (SQLException ignored) { }
+            if (st != null) try { st.close(); } catch (SQLException ignored) { }
+        }
+        return m;
+    }
+
     /** Substituição tributária: CST 60 (tabela A) ou CSOSN 500 (tabela B). */
     static boolean ehSubstituicao(String codigoTributario) {
         String c = s(codigoTributario);
@@ -302,6 +331,25 @@ final class I9Util {
     static int dddDaUf(String uf) {
         Integer ddd = DDD_DA_CAPITAL.get(nome(uf));
         return ddd == null ? 0 : ddd.intValue();
+    }
+
+    /**
+     * O telefone como o LC guarda: <b>só dígitos</b>, com o DDD completado quando falta.
+     *
+     * <p>Não usa o {@code StepBase.formatarTelefone} de propósito: aquele devolve com
+     * máscara — {@code (91) 98112-7278} tem 15 caracteres e as colunas de telefone do LC
+     * são {@code varchar(14)}. Guardar com máscara estouraria a coluna em todo telefone
+     * celular.
+     *
+     * <p>Regras: tira o que não é dígito; tira o zero de operadora na frente; completa o
+     * DDD quando sobram menos de 10 dígitos; e telefone só de zeros entra vazio.
+     */
+    static String telefoneComDdd(String bruto, int ddd) {
+        String d = soDigitos(bruto);
+        if (d.isEmpty() || soZeros(d)) return "";
+        if (d.startsWith("0") && d.length() > 10) d = d.substring(1);
+        if (d.length() < 10 && ddd > 0) d = String.valueOf(ddd) + d;
+        return d;
     }
 
     /** Guarda o {@code double(12,4)} do destino de um valor absurdo da origem. */

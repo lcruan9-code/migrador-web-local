@@ -129,6 +129,7 @@ export const SISTEMAS: Sistema[] = [
   // ── MySQL ──
   { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip · .xlsx",   sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
+  { value: "i9amazon", grupo: "mysql",     label: "I9 Amazon / I9 Empresa", arquivo: ".sql",           sigla: "IA" },
   { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
   { value: "sysloja",  grupo: "mysql",     label: "SYS LOJA / Tk2000",      arquivo: ".sql",           sigla: "SL" },
   { value: "pontti",   grupo: "mysql",     label: "Pontti Sistemas",        arquivo: ".sql",           sigla: "PT" },
@@ -284,7 +285,7 @@ export const SISTEMAS_MYSQL     = new Set(["digisat"]);
  * as extensões das duas pontas, senão o operador não consegue nem subir o arquivo.
  */
 export const SISTEMAS_DOIS_BANCOS = new Set(["lsinsgestor"]);
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
 

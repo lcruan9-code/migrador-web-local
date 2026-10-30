@@ -521,6 +521,22 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("i9amazon".equalsIgnoreCase(sistema)) {
+            // I9 AMAZON / I9 EMPRESA — dump MySQL do schema i9erp (HeidiSQL sobre MySQL
+            // 5.5), 181 tabelas. cad_cliente e' UM cadastro com quatro papeis por flag
+            // (isCliente/isFornecedor/isFabricante/isTransportador), e cada papel vira o
+            // cadastro correspondente no LC. PRODUTO (cad_produto; o codigo do LC e' o
+            // cad_produto.cod, NAO o cod_referencia, que vem vazio) + lookups (CATEGORIA,
+            // SUBCATEGORIA na categoria do pai, UNIDADE do texto do produto, NCM com o
+            // zero da frente recuperado, CEST, FABRICANTE) + RECEBER e PAGAR.
+            // Cada GTIN extra de cad_produto_gtin vira um produto proprio, com estoque
+            // zero. Item de balanca sai com as flags em S e o codigo completado no modo
+            // que o operador escolheu no portal. Isolado em br...syspdv.i9amazon.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.i9amazon.MigracaoI9(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("lsinsgestor".equalsIgnoreCase(sistema)) {
             // LSI NS GESTOR Firebird (.FDB, ODS 11 -> engine 2.5), 593 tabelas. PRODUTO /
             // CLIENTE / FORNECEDOR + lookups (CATEGORIA=Grupo_Produto,
