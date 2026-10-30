@@ -7,9 +7,8 @@
 - **Escopo do script do setor:** produto (com farmácia/SNGPC), categoria, subcategoria,
   unidade, NCM, CEST, fabricante, fornecedor, cliente, receber e pagar — cobertura
   completa.
-- **Etapa atual:** **planejamento sem banco.** O operador ainda não tem a base; este
-  documento é o mapeamento extraído do script, com o que precisa ser medido quando ela
-  chegar.
+- **Etapa atual:** **entregue** — steps escritos, portão rodado e migração provada contra
+  a base real do cliente açougue.
 - **Atualizado:** 2026-10-29
 
 ## Situação de partida
@@ -343,6 +342,77 @@ Pronto para delegar ao `migracao-executor`:
 | A origem guarda CST (tabela A) | os valores são 00/10/20/40/50/51/60/90, que é a tabela A | o de-para do próprio script, confirmado pelo operador |
 | Nada de step antes de medir | as duas entregas anteriores provaram que presumir custa caro | ver `docs/estado/lsinsgestor.md` |
 
+## Resultado real contra a base do cliente (30/10/2026)
+
+Dump restaurado num `mysql:5.7` → JDBC → os 14 steps → H2 `lc_sistemas` montado do
+`banco_novo.sql`. Regime SIMPLES. **0 erros em todos os steps**, migração em 68 segundos.
+
+| step | inseridos | | step | inseridos |
+|---|---|---|---|---|
+| CategoriaStep | 0 (a única é "do sistema") | | FornecedorStep | 1 |
+| SubcategoriaStep | 1 | | **ProdutoStep** | **15.349** |
+| UnidadeStep | 0 (as 9 já são seed) | | ClienteStep | 12 |
+| NcmStep | 527 | | ReceberStep | 0 |
+| CestStep | 88 | | PagarStep | 0 |
+| FabricanteStep | 1 | | GrupoTributacaoStep | 622 |
+
+**Todos os números bateram com a medição feita antes do código.** Os 15.349 produtos são os
+15.321 da origem mais os **28 extras** de código de barras (26 produtos com 2 GTINs e 1 com 3).
+
+### A balança, que era o foco
+
+| | |
+|---|---|
+| `pode_balanca = 'S'` e `pode_fracionado = 'S'` | **77** |
+| código com 4 dígitos | 70 |
+| código com 6 dígitos | 7 |
+| código com outro tamanho | **0** |
+
+Amostra do que o açougue recebe: `0001 ALCATRA KG`, `0002 CHÃ KG`, `0005 CONTRA FILE KG`,
+`0008 PICANHA KG` — código, nome e preço no lugar, as duas flags ligadas.
+
+**A opção do portal foi provada nos dois modos**, rodando a mesma base duas vezes:
+
+| modo | 4 dígitos | 6 dígitos | log do step |
+|---|---|---|---|
+| `PROXIMO` | 70 | 7 | `codigo completado=0` |
+| `SEIS` | 0 | **77** | `codigo completado=70` |
+
+No modo "4 ou 6" nada muda, porque o cadastro já está no formato certo; no "sempre 6" as 70
+sobem para seis dígitos, e o total de produtos não muda.
+
+### Outros números do destino
+
+- Produto: 15.321 com código, 14.193 com código de barras, 10.223 com referência, **0 sem
+  código e sem barras**; 0 sem `id_cst`, `id_ncm` ou `id_unidade`.
+- Tributação: **CSOSN 102 em 15.335 e CSOSN 500 em 14**, com CFOP 355 nos 14 — a
+  substituição tributária sobreviveu, que era o defeito corrigido na véspera.
+- NCM: 527 inseridos, **2 com o zero da frente recuperado** (`01041011` e `02099000`),
+  confirmados no destino.
+- Estoque: **0 produtos com estoque diferente de zero** — a origem não tem saldo positivo.
+- Cliente: 12, todos com documento, **nenhum com telefone** (a origem não tem), todos na
+  cidade resolvida pelo IBGE, nenhum na padrão.
+
+### O que esperar que o cliente comente
+
+- **622 grupos de tributação**, consequência da diversidade de NCM (527) combinada com o
+  gênero do produto. O passo é compartilhado por toda a casa; não é defeito, mas é bastante
+  grupo para revisar.
+- **Nada de estoque, custo, fornecedor de verdade ou financeiro.** Essa instalação usa o I9
+  como PDV: 117.936 vendas e os cadastros de apoio vazios.
+
+## Pendências
+
+- **Receber e pagar não foram exercitados contra dado real** — as duas tabelas estão vazias
+  nesta base. O filtro inclui `VINCENDO` por causa do `DEFAULT` do schema, e cada step loga
+  a distribuição de `situacao` que encontrou: se um cliente trouxer vocabulário novo, ele
+  aparece no log do job em vez de sumir calado.
+- O mesmo vale para **farmácia**: `cad_produto_medicamento` está vazia, então os de-paras de
+  SNGPC (testados em unidade) nunca rodaram contra dado real.
+- **Custo:** `preco_custo ← pre_vCusto_medio` e `custo_medio ← pre_vCusto_Inicial`, como o
+  script faz. Parece invertido, mas as duas colunas estão zeradas nesta base e não houve
+  como confirmar.
+
 ## O que já está escrito
 
 `syspdv/i9amazon/step/I9Util.java` + `test/.../I9RegrasTest.java` (9 testes): os de-paras de
@@ -354,8 +424,8 @@ schema — por isso puderam ser escritas antes da base.
 
 ## PRÓXIMA AÇÃO EXATA
 
-Quando o dump chegar: conferir os 4 riscos do HeidiSQL listados acima, delegar a medição ao
-`migracao-executor` e **só então** escrever os steps.
+Nenhuma pendente de código. Numa base de I9 com financeiro, conferir a distribuição de
+`situacao` no log do job antes de aceitar o resultado.
 
 ## Último ponto seguro
 
