@@ -401,6 +401,49 @@ sobem para seis dígitos, e o total de produtos não muda.
 - **Nada de estoque, custo, fornecedor de verdade ou financeiro.** Essa instalação usa o I9
   como PDV: 117.936 vendas e os cadastros de apoio vazios.
 
+## O banco tem o nome do CNPJ do cliente (30/10/2026, empresa 4)
+
+A primeira migração deste sistema em produção (job `2bb22357`) morreu no primeiro step:
+
+```
+Table 'i9erp.cad_categoria' doesn't exist
+```
+
+A suspeita do Ruan estava certa — e o caso é pior que um nome errado. O dump desta empresa
+abre assim:
+
+```sql
+CREATE DATABASE IF NOT EXISTS `_51056008000100`;
+USE `_51056008000100`;
+```
+
+`51056008000100` é o CNPJ do cliente (51.056.008/0001-00). **Cada cliente do I9 traz um nome
+de banco diferente**, então não existe nome fixo que sirva — nem `i9erp`, nem nenhum outro.
+
+Por que isso derruba a migração: o container nasce com `MYSQL_DATABASE` no nome registrado
+no `RegistroSistemas` e o restore roda com esse nome como banco *default*. Só que o `USE` do
+próprio dump **sobrepõe o default**. As tabelas vão todas para o banco do dump e o
+registrado fica vazio — medido nesta base: **179 tabelas em `_51056008000100`, 0 em
+`i9erp`**. A migração conecta no vazio e morre no primeiro step, com um recado que não
+aponta para a causa.
+
+### A correção
+
+Em `GerenciadorMysqlDump.ajustarSchemaDoDump`, logo depois do restore: consulta o
+`information_schema` e, **só se o schema registrado estiver vazio**, aponta a conexão para o
+schema com mais tabelas, dizendo no log que isso aconteceu.
+
+Não é remoção do `USE` do dump: alguns dumps qualificam o nome da tabela nos `INSERT`, e
+tirar o `USE` quebraria esses. Detectar é seguro para os dois formatos.
+
+A escolha é conservadora de propósito — **se o registrado tem tabela, nada muda**. É o caso
+de STI3, SYSON, HERA e dos outros dumps que já funcionavam; nenhum deles muda de
+comportamento.
+
+Guarda de regressão: `test/.../mysqldump/SchemaDoDumpTest.java` (6 testes), incluindo o caso
+do registrado populado (nada muda), o caso do I9 (registrado vazio → vai no do dump) e o
+aviso de senha do cliente `mysql` que escreve na mesma saída e não pode virar contagem.
+
 ## Pendências
 
 - **Receber e pagar não foram exercitados contra dado real** — as duas tabelas estão vazias
@@ -413,20 +456,29 @@ sobem para seis dígitos, e o total de produtos não muda.
   script faz. Parece invertido, mas as duas colunas estão zeradas nesta base e não houve
   como confirmar.
 
+- **Nenhuma das duas bases tinha financeiro.** A base do açougue e a da empresa 4 estão
+  as duas com `fin_receber` e `fin_pagar` zeradas — o próprio dump da empresa 4 marca
+  `~0 rows` nas duas. `VINCENDO` continua sem prova contra dado real.
+- **`fin_movimentos` (109.054 linhas na empresa 4) não é migrada.** É movimento de caixa,
+  não título: não tem a contraparte nem o saldo em aberto que `receber`/`pagar` do LC
+  pedem. Se o cliente reclamar de "falta o financeiro", é daqui que ele está falando — e
+  é decisão de negócio, não de código.
+- **Código de balança repetido na origem.** Na empresa 4, dois produtos diferentes dividem
+  o `cod` `000007` (PICANHA KG, preços e unidades diferentes). A balança não distingue os
+  dois. Não é defeito da migração — já vem assim do I9 — mas vira dois produtos no LC com
+  o mesmo código, e o operador precisa saber. No modo "sempre 6 dígitos" o risco aumenta:
+  um `7` completado vira `000007` e colide com um `000007` que já existia.
+
 ## O que já está escrito
 
-`syspdv/i9amazon/step/I9Util.java` + `test/.../I9RegrasTest.java` (9 testes): os de-paras de
-farmácia (classe, receita, unidade, uso prolongado), a tributação pelo regime, os cadastros
-de sistema que ficam de fora, o documento e o DDD por estado. São regras de negócio, não
-schema — por isso puderam ser escritas antes da base.
+`syspdv/i9amazon/` com 14 steps, ligado na `FabricaMigracao`, com `I9Util` +
+`I9RegrasTest` (12 testes). No portal: entrada no catálogo, origem `mysqldump` e o botão de
+modo de código de balança na tela de revisão.
 
-**Nada está ligado na `FabricaMigracao`**, e não há step nenhum: isso espera a medição.
+Fora do pacote do I9, por ser do motor e não do sistema:
+`mysqldump/GerenciadorMysqlDump.ajustarSchemaDoDump` + `SchemaDoDumpTest`.
 
 ## PRÓXIMA AÇÃO EXATA
 
 Nenhuma pendente de código. Numa base de I9 com financeiro, conferir a distribuição de
 `situacao` no log do job antes de aceitar o resultado.
-
-## Último ponto seguro
-
-Nada commitado além deste documento.

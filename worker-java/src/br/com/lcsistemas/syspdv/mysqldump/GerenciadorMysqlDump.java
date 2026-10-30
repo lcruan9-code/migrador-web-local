@@ -264,8 +264,90 @@ public class GerenciadorMysqlDump {
             return false;
         }
         log.log("[MysqlDump] ✅ Dump restaurado com sucesso.");
+        ajustarSchemaDoDump(config, log);
         log.log("[MysqlDump] Instância pronta: " + config.buildUrlMysqlOrigem());
         return true;
+    }
+
+    /**
+     * Aponta a conexão para o schema em que o dump <b>realmente</b> caiu.
+     *
+     * <p>O container nasce com {@code MYSQL_DATABASE} no nome registrado em
+     * {@code RegistroSistemas}, e o restore roda com esse nome como banco default. Só que um
+     * dump que traz {@code USE `outro_banco`} <b>sobrepõe esse default</b>: as tabelas vão
+     * para o banco do dump e o registrado fica vazio. A migração conecta no vazio e morre no
+     * primeiro step com "Table ... doesn't exist", sem dizer o porquê.
+     *
+     * <p>Foi o que aconteceu com o I9 em 30/10/2026: ele <b>batiza o banco com o CNPJ do
+     * cliente</b> ({@code _51056008000100}), então cada cliente traz um nome diferente e
+     * nenhum nome fixo serviria.
+     *
+     * <p>A escolha é conservadora: se o schema registrado tem tabela, nada muda — é o caso
+     * de STI3, SYSON e dos outros dumps que já funcionam. Só quando ele está vazio é que a
+     * conexão migra para o schema com mais tabelas, e o log diz que isso aconteceu.
+     */
+    private void ajustarSchemaDoDump(MigracaoConfig config, LogCallback log) {
+        String registrado = config.getMysqlOrigemDatabase();
+        DockerResult r = exec(log, false, TIMEOUT_CURTO, null,
+            "docker", "exec", containerName,
+            "mysql", "-uroot", "-p" + config.getMysqlOrigemSenha(), "-N", "-B", "-e",
+            "SELECT TABLE_SCHEMA, COUNT(*) FROM information_schema.TABLES"
+          + " WHERE TABLE_TYPE = 'BASE TABLE'"
+          + " AND TABLE_SCHEMA NOT IN ('mysql','information_schema','performance_schema','sys')"
+          + " GROUP BY TABLE_SCHEMA ORDER BY COUNT(*) DESC");
+
+        if (r.exit != 0) {
+            log.log("[MysqlDump] Nao consegui listar os schemas do container; sigo com '"
+                  + registrado + "'.");
+            return;
+        }
+
+        java.util.LinkedHashMap<String, Integer> contagem = lerContagemDeTabelas(r.out);
+        String escolhido = escolherSchema(registrado, contagem);
+        if (escolhido.equals(registrado)) return;
+
+        log.log("[MysqlDump] O dump criou o proprio banco: as tabelas cairam em '" + escolhido
+              + "' (" + contagem.get(escolhido) + " tabelas) e nao em '" + registrado
+              + "'. Conectando em '" + escolhido + "'.");
+        config.setMysqlOrigemDatabase(escolhido);
+    }
+
+    /** Lê a saída {@code -N -B} do mysql (schema TAB contagem) preservando a ordem. */
+    static java.util.LinkedHashMap<String, Integer> lerContagemDeTabelas(String saida) {
+        java.util.LinkedHashMap<String, Integer> contagem = new java.util.LinkedHashMap<String, Integer>();
+        if (saida == null) return contagem;
+        for (String linha : saida.split("\\r?\\n")) {
+            int tab = linha.indexOf('\t');
+            if (tab <= 0) continue;
+            String schema = linha.substring(0, tab).trim();
+            if (schema.isEmpty()) continue;
+            try {
+                contagem.put(schema, Integer.valueOf(linha.substring(tab + 1).trim()));
+            } catch (NumberFormatException ignored) {
+                // linha de aviso do cliente mysql; nao e' contagem
+            }
+        }
+        return contagem;
+    }
+
+    /**
+     * Qual schema usar: o registrado quando ele tem tabela, senão o maior que houver.
+     *
+     * <p>Separado do Docker de propósito, para poder ser testado sem container.
+     */
+    static String escolherSchema(String registrado, java.util.Map<String, Integer> contagem) {
+        if (contagem == null || contagem.isEmpty()) return registrado;
+
+        Integer doRegistrado = contagem.get(registrado);
+        if (doRegistrado != null && doRegistrado.intValue() > 0) return registrado;
+
+        String melhor = registrado;
+        int maior = 0;
+        for (java.util.Map.Entry<String, Integer> e : contagem.entrySet()) {
+            int n = e.getValue() == null ? 0 : e.getValue().intValue();
+            if (n > maior) { maior = n; melhor = e.getKey(); }
+        }
+        return maior > 0 ? melhor : registrado;
     }
 
     /** Abertura no formato do dump do LC (MySQL Administrator 1.4). */

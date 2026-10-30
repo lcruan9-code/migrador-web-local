@@ -188,6 +188,28 @@ lá — `SHOW TABLES FROM <schema>` — em vez de confiar no exit code do client
 Medido no caso real (MDV COMERCIAL, 2026-09-05): matriz `.rar` de 180 MB → `.sql` de
 2,87 GB (16×). Compactar vale muito no upload; a restauração é a etapa cara.
 
+### 7.1 O outro lado da mesma pegadinha: a migração normal (30/10/2026)
+
+O corte do `USE` acima vale só para `restaurarEm` — o caminho da **unificação**, onde nós
+escolhemos o schema. Na migração normal (`prepararInstancia`) o schema não é escolhido: é o
+nome fixo do `RegistroSistemas`, passado como banco default do restore. Ali o `USE` do dump
+continuava valendo, e o efeito é o mesmo ao contrário: **as tabelas caem no banco do dump e
+o registrado fica vazio**.
+
+Foi o que derrubou o I9 AMAZON em produção (job `2bb22357`): `Table 'i9erp.cad_categoria'
+doesn't exist`. O dump daquele cliente abre com ``USE `_51056008000100` `` — **o I9 batiza o
+banco com o CNPJ do cliente**, então cada cliente traz um nome diferente e nenhum nome fixo
+serviria. Medido: 179 tabelas no schema do CNPJ, 0 no `i9erp`.
+
+Aqui **não** dá para cortar o `USE` como o `restaurarEm` faz: há dumps que qualificam o nome
+da tabela nos `INSERT` (`INSERT INTO \`banco\`.\`tabela\``), e sem o `USE` esses quebram.
+Por isso `ajustarSchemaDoDump` **detecta** em vez de cortar: depois do restore consulta o
+`information_schema` e, **só se o schema registrado estiver vazio**, aponta a conexão para o
+schema com mais tabelas, dizendo no log que trocou. Dump que já funcionava não muda de
+comportamento — o registrado tem tabela, e nada acontece.
+
+Guarda: `test/.../mysqldump/SchemaDoDumpTest.java`.
+
 ---
 
 ## 8. Os dois ambientes (não confunda)
