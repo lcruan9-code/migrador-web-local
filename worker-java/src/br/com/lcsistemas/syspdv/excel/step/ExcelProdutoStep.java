@@ -119,6 +119,10 @@ public class ExcelProdutoStep extends StepBase {
                 String uniTxt  = ExcelValores.campo(r, "unidade").toUpperCase();
                 if (uniTxt.isEmpty()) uniTxt = "UN";
                 String balancaSN = parseSN(ExcelValores.campo(r, "balanca"));  // pode_balanca + pode_fracionado
+                // Balanca de CHECKOUT (le o peso no caixa) e' outra coluna, independente da
+                // balanca do setor: no CPLUG do MERCADO MANECO sao 154 pesados e 42 desses
+                // tambem passam pela balanca do caixa. Quem nao mapeia a coluna fica em 'N'.
+                String lerPesoSN = parseSN(ExcelValores.campo(r, "lerpeso"));  // pode_lerpeso
 
                 Integer idNcm  = codNcm.length() == 8 ? mNcm.get(codNcm) : null;
                 Integer idCest = codCest.length() == 7 ? mCest.get(codCest) : null;
@@ -144,7 +148,7 @@ public class ExcelProdutoStep extends StepBase {
                 }
 
                 try {
-                    pst.setString(1,  "N");                       // pode_lerpeso
+                    pst.setString(1,  lerPesoSN);                 // pode_lerpeso
                     pst.setString(2,  balancaSN);                 // pode_balanca
                     pst.setString(3,  balancaSN);                 // pode_fracionado (junto com balança)
                     pst.setString(4,  fit(codigo, 50));           // codigo (interno do sistema origem)
@@ -241,7 +245,8 @@ public class ExcelProdutoStep extends StepBase {
     }
 
     /** Texto → "S"/"N" (default "N"). Aceita S/SIM/1/TRUE/Y e "balança". */
-    private static String parseSN(String v) {
+    /** Visivel ao teste: e' o que decide as 3 flags de balanca a partir do texto da planilha. */
+    static String parseSN(String v) {
         if (v == null) return "N";
         String t = v.trim().toUpperCase();
         if (t.isEmpty()) return "N";

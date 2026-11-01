@@ -326,6 +326,43 @@ eq(ufDoIbge("2304400"), "CE", "IBGE de Fortaleza → CE");
 eq(ufDoIbge("3550308"), "SP", "IBGE de São Paulo → SP");
 eq(ufDoIbge("230440"), "", "IBGE curto demais não vira UF");
 
+
+/* ── As duas balanças: do setor e do checkout ──────────────────────────────
+   O LC tem dois campos: pode_balanca (+ pode_fracionado), a balança do setor — o produto
+   sai do açougue já com a etiqueta pesada — e pode_lerpeso, a balança do CHECKOUT, em que
+   o caixa pesa na hora. O CPLUG do MERCADO MANECO (solicitação 5318) traz as duas colunas
+   LADO A LADO: "Produto Pesado" com 154 Sim e "Balança CheckOut" com 42.
+
+   Antes do campo existir, "balanca" casava por "contém" dentro de "Balança CheckOut" e
+   levava a coluna errada — o operador só não migrou a coisa errada porque corrigiu o
+   mapa na mão. Com o nome exato de cada uma, o passo "exato" resolve antes do "contém". */
+const hdrCplug = ["Código Interno", "Código Produto", "Nome", "DESCRIÇÃO", "Valor",
+                  "Produto Pesado", "Balança CheckOut", "Disponível para Venda"];
+const mapCplug = autoMapearColunas(hdrCplug, "produto");
+eq(mapCplug.balanca, "Produto Pesado", "Produto Pesado → balança do setor");
+eq(mapCplug.lerpeso, "Balança CheckOut", "Balança CheckOut → balança do checkout");
+
+/* A ordem inversa no cabeçalho não pode trocar as duas. */
+const mapInverso = autoMapearColunas(["Nome", "Balança CheckOut", "Produto Pesado"], "produto");
+eq(mapInverso.balanca, "Produto Pesado", "a ordem das colunas não troca a balança do setor");
+eq(mapInverso.lerpeso, "Balança CheckOut", "nem a do checkout");
+
+/* Planilha com uma balança só continua indo para a do setor, como sempre foi. */
+const mapUma = autoMapearColunas(["Nome", "Balança"], "produto");
+eq(mapUma.balanca, "Balança", "uma coluna 'Balança' sozinha segue sendo a do setor");
+eq(mapUma.lerpeso, undefined, "e não inventa checkout");
+
+/* A linha sai com os dois campos separados. */
+const linhasCplug = linhasDaPlanilha({
+  fileName: "produtos.xlsx", headers: hdrCplug, mapping: mapCplug,
+  rows: [["912", "912", "MAMAO", "", "7,99", "Sim", "Sim", "Sim"],
+         ["1", "1", "ACHOCOLATADO", "", "15,99", "0", "0", "Sim"]],
+}, "produto");
+eq(linhasCplug[0].balanca, "Sim", "o pesado do hortifruti chega no campo da balança");
+eq(linhasCplug[0].lerpeso, "Sim", "e o checkout no campo dele");
+eq(linhasCplug[1].balanca, "0", "produto de prateleira não é pesado");
+eq(linhasCplug[1].lerpeso, "0", "nem vai para a balança do caixa");
+
 /* ── A aba de apoio nao vira entidade no JSON ───────────────────────────
    A tela mostra 7 blocos de upload, mas so' 5 viram lista no JSON que vai ao worker.
    Se "categoria" ou "cidade" vazasse para o payload, o LeitorPlanilha ignoraria em

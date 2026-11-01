@@ -74,6 +74,7 @@ const CAMPOS_PRODUTO: Campo[] = [
   { key: "preco_venda4",  label: "Preço de venda 4" },
   { key: "estoque",       label: "Estoque (quantidade)" },
   { key: "balanca",       label: "Balança (S/N → pesável + fracionado)" },
+  { key: "lerpeso",       label: "Balança checkout (S/N → lê o peso no caixa)" },
   { key: "unidade",       label: "Unidade (UN, KG…)" },
   { key: "categoria",     label: "Categoria" },
   { key: "fabricante",    label: "Fabricante / marca" },
@@ -138,7 +139,12 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
   preco_venda3:    ["preco venda 3", "preco de venda 3", "venda 3", "preco 3", "pvenda 3", "preco venda3", "preco3", "tabela 3", "tabela preco 3"],
   preco_venda4:    ["preco venda 4", "preco de venda 4", "venda 4", "preco 4", "pvenda 4", "preco venda4", "preco4", "tabela 4", "tabela preco 4"],
   estoque:         ["estoque", "quantidade", "saldo", "qtde", "estoque atual", "qtd"],
-  balanca:         ["balanca", "pesavel", "produto balanca", "pesa"],
+  /* As duas balanças da planilha são colunas VIZINHAS e as duas falam de peso, então
+     cada uma precisa do nome exato: no automap, sinônimo que casa por "contém" rouba a
+     coluna do vizinho (medido no CPLUG, cabeçalho "Produto Pesado" | "Balança CheckOut"). */
+  balanca:         ["balanca", "pesavel", "produto balanca", "produto pesado", "pesado", "pesa"],
+  lerpeso:         ["balanca checkout", "balanca check out", "checkout", "check out",
+                    "ler peso", "lerpeso", "le o peso", "balanca caixa", "pesa no caixa"],
   unidade:         ["unidade", "unid", "und", "un", "medida", "unidade medida"],
   categoria:       ["categoria", "grupo", "secao", "departamento", "familia"],
   fabricante:      ["fabricante", "marca"],

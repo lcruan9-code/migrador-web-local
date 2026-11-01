@@ -546,6 +546,7 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   { key: "estoque_minimo",  label: "Estoque mínimo" },
   { key: "estoque_max",     label: "Estoque máximo" },
   { key: "balanca",         label: "Balança (S/N → pesável + fracionado)" },
+  { key: "lerpeso",         label: "Balança checkout (S/N → lê o peso no caixa)" },
   { key: "unidade",         label: "Unidade (UN, KG…)" },
   { key: "categoria",       label: "Categoria" },
   { key: "subcategoria",    label: "Subcategoria / subgrupo" },
@@ -704,7 +705,13 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     // e sem isso "Estoque Minimo" era reivindicado por `estoque` e o minimo virava saldo.
     estoque_minimo: ["estoque minimo", "est minimo", "estoque min", "minimo", "minima"],
     estoque_max: ["estoque maximo", "est maximo", "estoque max", "maximo", "maxima"],
-    balanca: ["balanca", "pesavel"],
+    /* As duas balanças são colunas vizinhas e as duas falam de peso. Sem o nome exato de
+       cada uma, "balanca" casa por "contém" dentro de "Balança CheckOut" e o campo da
+       balança do setor fica com a coluna do caixa (medido no CPLUG: "Produto Pesado" com
+       154 Sim | "Balança CheckOut" com 42). O passo exato roda antes e resolve. */
+    balanca: ["produto pesado", "pesado", "balanca", "pesavel"],
+    lerpeso: ["balanca checkout", "balanca check out", "checkout", "check out",
+              "ler peso", "lerpeso", "le o peso", "balanca caixa", "pesa no caixa"],
     unidade: ["unidade", "unid", "un"],
     categoria: ["categoria", "grupo de mercadoria", "grupo", "setor"],
     subcategoria: ["subcategoria", "subgrupo", "sub grupo", "sub categoria", "familia"],
