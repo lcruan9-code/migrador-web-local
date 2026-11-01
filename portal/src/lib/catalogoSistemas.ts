@@ -122,6 +122,10 @@ export const SISTEMAS: Sistema[] = [
   { value: "esystem",  grupo: "sqlserver", label: "ESystem / Amazon System",arquivo: ".MDF+.LDF",      sigla: "ES" },
   { value: "rm",       grupo: "sqlserver", label: "RM Sistemas",            arquivo: ".MDF+.LDF",      sigla: "RM" },
   { value: "moderniza",grupo: "sqlserver", label: "Moderniza / Lojamix",    arquivo: ".BAK",           sigla: "MZ" },
+  /* SUPORTEWERE: o pacote traz DEZENAS de .BAK (um por módulo do ERP) e a migração usa
+     três — cadastro, estoque e financeiro. Mande o .rar inteiro, sem separar os arquivos:
+     o worker acha os companheiros dentro da mesma pasta. */
+  { value: "suportewere", grupo: "sqlserver", label: "Suporte Were (sg01)", arquivo: ".BAK (vários)",  sigla: "SW" },
   { value: "nortesys", grupo: "sqlserver", label: "Nortesys",               arquivo: ".MDF+.LDF / .BAK", sigla: "NO" },
   { value: "cmmsistemas", grupo: "sqlserver", label: "CMM Sistemas",       arquivo: ".BAK / .MDF",    sigla: "CS" },
   { value: "jcsistemas", grupo: "sqlserver", label: "JC Sistemas",         arquivo: ".BAK / .MDF",    sigla: "JS" },
@@ -275,7 +279,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata", "atualsistemas"]);
-export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro"]);
+export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 
 /**

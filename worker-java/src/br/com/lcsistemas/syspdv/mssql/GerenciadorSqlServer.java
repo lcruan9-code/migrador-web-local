@@ -313,10 +313,42 @@ public class GerenciadorSqlServer {
         return v.length() > 19 ? v.substring(0, 19) : v;    // corta os milissegundos
     }
 
+    /**
+     * Restaura MAIS UM banco na instância que já está de pé.
+     *
+     * <p>Existe porque há ERP partido em vários bancos no mesmo servidor, e os steps
+     * precisam dos três ao mesmo tempo: no SUPORTEWERE o cadastro do produto está num
+     * banco, o <b>preço</b> em outro e os <b>títulos</b> num terceiro, e uma consulta
+     * cruza os três por {@code [banco].dbo.tabela}. Restaurar só o principal entregaria
+     * produto sem preço.
+     *
+     * <p>Quem declara os companheiros é o {@code RegistroSistemas}, não este gerenciador:
+     * assim um sistema novo com a mesma forma não mexe aqui.
+     *
+     * @return {@code true} se o banco ficou restaurado e pronto para consulta.
+     */
+    public boolean restaurarEm(String db, File bak, LogCallback log) {
+        if (!iniciado) {
+            log.log("[SqlServer] ❌ restaurarEm chamado sem instância de pé.");
+            return false;
+        }
+        if (bak == null || !bak.isFile()) {
+            log.log("[SqlServer] ❌ Backup do banco '" + db + "' não encontrado: " + bak);
+            return false;
+        }
+        // Nome próprio dentro do container: dois companheiros copiados como "origem.bak"
+        // sobrescreveriam um ao outro, e o segundo restore leria o backup do primeiro.
+        return restaurarBak(bak, db, db + ".bak", log);
+    }
+
     /** RESTORE DATABASE a partir de um .BAK (descobre os arquivos lógicos via FILELISTONLY). */
     private boolean restaurarBak(File bak, String db, LogCallback log) {
+        return restaurarBak(bak, db, "origem.bak", log);
+    }
+
+    private boolean restaurarBak(File bak, String db, String nomeNoContainer, LogCallback log) {
         exec(log, false, TIMEOUT_CURTO, "docker", "exec", containerName, "mkdir", "-p", BACKUP_DIR);
-        String bakCont = BACKUP_DIR + "/origem.bak";
+        String bakCont = BACKUP_DIR + "/" + nomeNoContainer;
         log.log("[SqlServer] Copiando .BAK para o container (pode demorar em arquivos grandes)...");
         DockerResult cp = exec(log, false, TIMEOUT_COPY, "docker", "cp", bak.getAbsolutePath(), containerName + ":" + bakCont);
         if (cp.exit != 0) { log.log("[SqlServer] ❌ Falha ao copiar .BAK: " + cp.out.trim()); return false; }

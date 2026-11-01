@@ -180,6 +180,9 @@ public final class RegistroSistemas {
         // IBGE direto. Isolado em br...syspdv.rm.
         MAP.put("rm", new Origem("sqlserver", "dbo", "rm"));
         MAP.put("moderniza", new Origem("sqlserver", "dbo", "moderniza")); // MODERNIZA / Lojamix (.bak SQL Server)
+        // SUPORTEWERE: ERP partido em 52 bancos no mesmo servidor. O principal e' o
+        // cadastro; preco e titulo moram nos companheiros declarados abaixo.
+        MAP.put("suportewere", new Origem("sqlserver", "dbo", "sg01cadastro"));
         // CMM SISTEMAS: tabelas no schema "dbo" do banco restaurado "cmmsistemas" (.bak).
         // Produto (Produtos+EstFil)/cliente/fornecedor (Clientes+CadFor) + lookups
         // (Grupos/Marcas/Unidades/Tributos). Isolado em br...syspdv.cmm.
@@ -285,6 +288,43 @@ public final class RegistroSistemas {
         if (sistema == null) return FIREBIRD_DEFAULT;
         Origem o = MAP.get(sistema.trim().toLowerCase());
         return o != null ? o : FIREBIRD_DEFAULT;
+    }
+
+    /**
+     * Bancos <b>companheiros</b>: {@code sistema → (nome do banco → trecho do nome do arquivo)}.
+     *
+     * <p>Há ERP partido em vários bancos no MESMO servidor, e os steps precisam de todos ao
+     * mesmo tempo. No SUPORTEWERE o backup traz 52 arquivos: o cadastro do produto está num
+     * banco, o <b>preço</b> em {@code sg01estoque} e os <b>títulos</b> em
+     * {@code sg01financeiro}, e uma consulta cruza os três por {@code [banco].dbo.tabela}.
+     * Restaurar só o principal entregaria produto sem preço e migração sem financeiro.
+     *
+     * <p>O valor é um <b>trecho do nome do arquivo</b>, não o nome inteiro: o backup do
+     * cliente vem com o host e a data no nome
+     * ({@code WIN-TLD5IT3A43K_sg01estoque_FULL_20261024_190000.bak}), que mudam de cliente
+     * para cliente. O motor procura o arquivo irmão <b>na mesma pasta</b> do principal.
+     *
+     * <p>Deliberadamente declarativo: um sistema novo com a mesma forma entra aqui, sem
+     * tocar no motor nem no gerenciador de SQL Server.
+     */
+    private static final Map<String, Map<String, String>> COMPANHEIROS = new HashMap<>();
+    static {
+        Map<String, String> sw = new java.util.LinkedHashMap<String, String>();
+        sw.put("sg01estoque",    "_sg01estoque_");
+        sw.put("sg01financeiro", "_sg01financeiro_");
+        COMPANHEIROS.put("suportewere", sw);
+    }
+
+    /**
+     * Bancos que precisam ser restaurados ALÉM do principal. Vazio para quase todo sistema.
+     *
+     * @return mapa {@code nome do banco → trecho do nome do arquivo}, nunca nulo.
+     */
+    public static Map<String, String> bancosCompanheiros(String sistema) {
+        if (sistema == null) return java.util.Collections.emptyMap();
+        Map<String, String> m = COMPANHEIROS.get(sistema.trim().toLowerCase());
+        return m == null ? java.util.Collections.<String, String>emptyMap()
+                         : java.util.Collections.unmodifiableMap(m);
     }
 
     /**

@@ -275,6 +275,7 @@ public class MigracaoEngine {
                     throw new MigracaoException("SqlServer",
                         "Não foi possível preparar a instância SQL Server via Docker.");
                 }
+                restaurarCompanheirosSqlServer(config, logCallback);
                 log("[3/5] Conectando ao banco de origem (SQL Server)...");
                 origemConn = conectarSqlServer();
                 origemConn.setAutoCommit(true);
@@ -567,6 +568,55 @@ public class MigracaoEngine {
         }
         return DriverManager.getConnection(config.buildUrlPostgres(),
             config.getPgUsuario(), config.getPgSenha());
+    }
+
+    /**
+     * Restaura os bancos COMPANHEIROS declarados pelo sistema, na instância que acabou de subir.
+     *
+     * <p>Há ERP partido em vários bancos no mesmo servidor — no SUPORTEWERE o preço do produto
+     * está em {@code sg01estoque} e os títulos em {@code sg01financeiro}, e os steps cruzam os
+     * três por {@code [banco].dbo.tabela}. O arquivo irmão é procurado <b>na mesma pasta</b> do
+     * principal, por um trecho do nome, porque o backup do cliente carrega host e data no nome.
+     *
+     * <p><b>Falta de companheiro é erro, não aviso.</b> Seguir sem o {@code sg01estoque} daria
+     * uma migração com 33 mil produtos valendo zero — e o operador só descobriria depois de
+     * entregar. Quem não declara companheiro não passa por aqui.
+     */
+    private void restaurarCompanheirosSqlServer(MigracaoConfig config,
+            GerenciadorFirebird.LogCallback logCallback) throws MigracaoException {
+        java.util.Map<String, String> comp =
+            br.com.lcsistemas.syspdv.config.RegistroSistemas.bancosCompanheiros(config.getSistema());
+        if (comp.isEmpty()) return;
+
+        java.io.File principal = new java.io.File(config.getFbArquivo());
+        java.io.File pasta = principal.getParentFile();
+        if (pasta == null || !pasta.isDirectory()) {
+            throw new MigracaoException("SqlServer",
+                "Não consegui achar a pasta do backup para procurar os bancos companheiros: " + pasta);
+        }
+        java.io.File[] irmaos = pasta.listFiles();
+        if (irmaos == null) irmaos = new java.io.File[0];
+
+        log("      Este sistema usa " + comp.size() + " banco(s) além do principal.");
+        for (java.util.Map.Entry<String, String> e : comp.entrySet()) {
+            String banco  = e.getKey();
+            String trecho = e.getValue().toLowerCase();
+            java.io.File achado = null;
+            for (java.io.File f : irmaos) {
+                if (f.isFile() && f.getName().toLowerCase().contains(trecho)) { achado = f; break; }
+            }
+            if (achado == null) {
+                throw new MigracaoException("SqlServer",
+                    "O backup do banco '" + banco + "' não veio junto (procurei por um arquivo com '"
+                    + e.getValue() + "' no nome, dentro de " + pasta.getName() + "). "
+                    + "Sem ele a migração sairia incompleta — reenvie o pacote com esse banco.");
+            }
+            log("      Restaurando banco companheiro '" + banco + "' (" + achado.getName() + ")...");
+            if (!gerenciadorMs.restaurarEm(banco, achado, logCallback)) {
+                throw new MigracaoException("SqlServer",
+                    "Falhou o restore do banco companheiro '" + banco + "'.");
+            }
+        }
     }
 
     private Connection conectarSqlServer() throws SQLException {

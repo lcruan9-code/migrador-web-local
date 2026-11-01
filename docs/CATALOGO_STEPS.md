@@ -104,6 +104,7 @@
 | ssrestro | ssrestro | sqlserver | MigracaoSsrestro | Categoria Cliente Fornecedor Pagar Produto Receber Subcategoria Unidade |
 | sti3 | sti3 | mysqldump | MigracaoSti3 | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | supermarket | supermarket | mysqldump | MigracaoSupermarket | Categoria Cliente CstCfop Fornecedor Produto Unidade |
+| suportewere | suportewere | sqlserver | MigracaoSuportewere | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | sysloja | sysloja | mysqldump | MigracaoSysloja | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | sysonpdv | syson | mysqldump | MigracaoSyson | Categoria Cliente Fabricante Fornecedor Ncm Produto Receber Subcategoria Unidade |
 | teksistemas | teksistemas | firebird (padrão) | MigracaoTekSistemas | Cadastro Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |

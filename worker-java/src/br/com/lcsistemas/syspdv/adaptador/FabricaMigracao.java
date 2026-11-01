@@ -481,6 +481,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("suportewere".equalsIgnoreCase(sistema)) {
+            // SUPORTEWERE — ERP SQL Server partido em 52 bancos. A migração usa TRÊS ao mesmo
+            // tempo: sg01cadastro (produto/cliente/fornecedor/tributação), sg01estoque (PREÇO
+            // e saldo — o cadastro não tem preço) e sg01financeiro (títulos). Os companheiros
+            // são declarados no RegistroSistemas e restaurados pelo motor.
+            // Tributação pelo GRUPO (cadgrptrb02), cada código de barras vira um produto, e o
+            // balcão (cliente 99999) fica fora com os 25.783 títulos dele.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.suportewere.MigracaoSuportewere(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("moderniza".equalsIgnoreCase(sistema)) {
             // MODERNIZA / Lojamix SQL Server (.BAK, schema dbo, banco anexado "moderniza") —
             // PRODUTO (produto+saldo_estoque somado+produto_sinonimo)/FORNECEDOR/CLIENTE
