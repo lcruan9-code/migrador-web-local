@@ -446,6 +446,8 @@ public class MigracaoEngine {
             Connection execOrigem = config.isModoSyspdv() ? destinoConn : origemConn;
             ExecutorMigracao.executar(execOrigem, migradores, execLogCallback);
 
+            conferirEntidadePerdida(ctx);
+
             // ── Escrever dump SQL se modo SQL Output ──────────────────────────
             if (config.isModoSqlOutput() && sqlWriter != null && destinoConn != null) {
                 log("[SQL] Gerando arquivo dump final no padrão MySQL 5.5.38...");
@@ -510,8 +512,17 @@ public class MigracaoEngine {
             }
 
             // ── Resumo final ──────────────────────────────────────────────────
+            // O total de erros vai no veredito, e não só ao lado de cada step: um resumo
+            // que termina em "sucesso!" com centenas de linhas perdidas no meio faz o
+            // operador entregar sem conferir.
+            int errosTotais = 0;
+            for (MigracaoContext.StepStats s : ctx.getStats().values()) errosTotais += s.erros;
+
             log("=================================================");
-            log("  Migração concluída com sucesso!");
+            log(errosTotais == 0
+                ? "  Migração concluída com sucesso!"
+                : "  Migração concluída COM " + errosTotais + " ERRO(S) — confira abaixo "
+                  + "quais registros ficaram de fora antes de entregar.");
             for (MigracaoContext.StepStats s : ctx.getStats().values()) {
                 log(String.format("    %-25s %s",
                     s.nome, s.erros == 0 ? "OK" : "Com erros (" + s.erros + ")"));
@@ -520,7 +531,10 @@ public class MigracaoEngine {
                 log("  Dump SQL: " + config.getSqlOutputPath());
             }
             log("=================================================");
-            concluido(true, "Migração concluída com sucesso! " + ctx.getStats().size() + " steps.");
+            concluido(true, errosTotais == 0
+                ? "Migração concluída com sucesso! " + ctx.getStats().size() + " steps."
+                : "Migração concluída com " + errosTotais + " erro(s) em "
+                  + ctx.getStats().size() + " steps — confira o log antes de entregar.");
 
         } catch (MigracaoException e) {
             log("ERRO NA MIGRAÇÃO: " + e.getMessage());
@@ -617,6 +631,46 @@ public class MigracaoEngine {
                     "Falhou o restore do banco companheiro '" + banco + "'.");
             }
         }
+    }
+
+    /**
+     * Reprova a migração quando um step <b>perdeu a entidade inteira</b>.
+     *
+     * <p>Existia um buraco entre "o step registrou erro" e "a migração falhou": o step
+     * registrava os erros, o resumo escrevia "Com erros (1988)" ao lado dele, e no fim o
+     * motor declarava <i>"Migração concluída com sucesso!"</i> assim mesmo. O arquivo saía,
+     * o portal oferecia o download, e o operador entregava.
+     *
+     * <p>Aconteceu de verdade em 01/11/2026, no SUPORTEWERE: um tipo trocado em duas
+     * colunas de data fez o H2 recusar <b>todos</b> os 3.040 títulos — 1.988 a receber e
+     * 1.052 a pagar. A base teria ido ao cliente com o financeiro vazio e o carimbo de
+     * aprovada, e só um conferente desconfiado pegaria.
+     *
+     * <p>A regra é estreita de propósito: reprova só quando um step <b>não inseriu
+     * nada</b> E registrou erro — ou seja, a entidade se perdeu por completo. Erro em
+     * algumas linhas continua sendo aviso, porque é o que já acontece há muito tempo nos
+     * demais sistemas e nem sempre é defeito (dado sujo da origem que não tem conserto).
+     * Step que insere zero <b>sem</b> erro também passa, porque é legítimo — é o caso dos
+     * steps que só carregam dicionário em memória.
+     */
+    private void conferirEntidadePerdida(MigracaoContext ctx) throws MigracaoException {
+        StringBuilder perdidas = new StringBuilder();
+        int total = 0;
+        for (MigracaoContext.StepStats s : ctx.getStats().values()) {
+            if (s.erros > 0 && s.inseridos == 0) {
+                if (perdidas.length() > 0) perdidas.append("; ");
+                perdidas.append(s.nome).append(" (").append(s.erros).append(" erros)");
+                total += s.erros;
+            }
+        }
+        if (perdidas.length() == 0) return;
+
+        throw new MigracaoException("Conferencia",
+            "A migração não gerou arquivo porque um ou mais steps perderam a entidade "
+          + "INTEIRA — nenhum registro inserido e só erros: " + perdidas + ". "
+          + "São " + total + " registros que ficariam de fora sem aviso. "
+          + "Veja a amostra de erros do step acima no log: entregar esta base deixaria o "
+          + "cliente sem esses dados.");
     }
 
     private Connection conectarSqlServer() throws SQLException {
