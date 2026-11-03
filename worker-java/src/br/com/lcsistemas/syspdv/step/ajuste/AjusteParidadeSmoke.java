@@ -29,12 +29,20 @@ public class AjusteParidadeSmoke {
 
     private static int falhas = 0;
 
+    /** Quantas tabelas o {@code banco_novo.sql} cria. Subir junto com o espelho do schema. */
+    private static final int TABELAS_DO_SCHEMA = 238;
+
     public static void main(String[] args) throws Exception {
         System.out.println("=== bootstrap do schema (banco_novo.sql) ===");
         try (Connection a = novoH2("paridade_geral");
              Connection b = novoH2("paridade_granular")) {
 
-            check(contaTabelas(a) == 235, "schema com 235 tabelas (H2 A): " + contaTabelas(a));
+            // Eram 235 até a v3.2.1 do LC; a 3.2.1_17 (03/11/2026) trouxe ctedocantdoc,
+            // ctedocantemi e lcpaynsu. O número fica travado de propósito: schema que
+            // bootstrapa com menos tabela do que devia é bootstrap que falhou pela metade,
+            // e sem esta linha isso passa despercebido.
+            check(contaTabelas(a) == TABELAS_DO_SCHEMA,
+                  "schema com " + TABELAS_DO_SCHEMA + " tabelas (H2 A): " + contaTabelas(a));
             check(contaTabelas(a) == contaTabelas(b), "os dois bancos bootstraparam igual");
 
             inserirProdutoCru(a);

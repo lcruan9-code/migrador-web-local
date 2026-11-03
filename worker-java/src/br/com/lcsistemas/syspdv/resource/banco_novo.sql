@@ -1813,7 +1813,7 @@ CREATE TABLE `categoria` (
 
 /*!40000 ALTER TABLE `categoria` DISABLE KEYS */;
 INSERT INTO `categoria` (`id`,`nome`,`comissao`,`pode_gourmet`,`datahora_alteracao`,`ativo`) VALUES 
- (1,'PADRAO',0.0000,'SIM','2026-07-29 11:21:26',1);
+ (1,'PADRAO',0.0000,'SIM','2026-11-03 16:56:20',1);
 /*!40000 ALTER TABLE `categoria` ENABLE KEYS */;
 
 
@@ -12108,8 +12108,8 @@ CREATE TABLE `cliente` (
 
 /*!40000 ALTER TABLE `cliente` DISABLE KEYS */;
 INSERT INTO `cliente` (`id`,`cpf_cnpj`,`ie_indicador`,`ie`,`im`,`rg`,`isuf`,`nome`,`razao_social`,`endereco`,`numero`,`referencia`,`cep`,`bairro`,`telefone`,`tel_comercial`,`fax`,`limite_credito`,`obs`,`endereco2`,`numero2`,`referencia2`,`cep2`,`bairro2`,`ativo`,`tipo`,`id_pais`,`id_estado`,`id_cidade`,`id_estado2`,`id_cidade2`,`id_empresa`,`id_clientecanal`,`pai_adi`,`mae_adi`,`nascimento_adi`,`sexo_adi`,`estcivil_adi`,`apelido_adi`,`email_adi`,`id_cidades_adi`,`id_estados_adi`,`empresa`,`fone_emp`,`endereco_emp`,`numero_emp`,`cep_emp`,`bairro_emp`,`cargo_emp`,`renda_emp`,`admissao_emp`,`id_cidades_emp`,`id_estados_emp`,`conjuje`,`cpf_conj`,`rg_conj`,`nascimento_conj`,`empresa_conj`,`fone_conj`,`endereco_conj`,`numero_conj`,`cep_conj`,`bairro_conj`,`cargo_conj`,`renda_conj`,`admissao_conj`,`id_cidades_conj`,`id_estados_conj`,`referencias`,`comercial_1`,`comercial_2`,`comercial_3`,`bancaria_1`,`bancaria_2`,`emissao`,`orgao`,`data_cadastro`,`datahora_alteracao`,`foto`,`poupanca`,`pode_aprazo`,`pode_cartacobranca`,`numero_contrato`,`numero_cartao`,`tabela_preco`,`id_vendedor`,`filiacao_fonemae`,`filiacao_fonepai`,`filiacao_endereco`,`filiacao_referencia`,`filiacao_numero`,`filiacao_cep`,`filiacao_bairro`,`filiacao_idcidade`,`filiacao_idestado`,`avalista_nome`,`avalista_cpf`,`avalista_rg`,`avalista_nascimento`,`avalista_fone`,`avalista_endereco`,`avalista_numero`,`avalista_cep`,`avalista_bairro`,`avalista_empresa`,`avalista_cargo`,`avalista_renda`,`avalista_admissao`,`avalista_idcidade`,`avalista_idestado`) VALUES 
- (1,'00000000000','9','','','',NULL,'CLIENTE FINAL','','','','','','','','','',0.0000,'','','','','','','1','F',34,22,51,22,51,1,0,'','',NULL,' ',' ','','',0,0,'','','','','','','',0.0000,NULL,0,0,'','','',NULL,'','','','','','','',0.0000,NULL,0,0,'','','','','','',NULL,'','2019-09-25','2026-07-29 11:21:26','',0.0000,'S','S',NULL,'','NORMAL',0,'(  )    -    ','(  )    -    ','','','','','',0,0,'','   .   .   -  ','',NULL,'(  )    -    ','','','','','','',0.0000,NULL,0,0),
- (2,'00000000000','9','','','',NULL,'SAIDAS','','','','','','','','','',0.0000,'','','','','','','1','F',34,22,51,22,51,1,0,'','',NULL,' ',' ','','',0,0,'','','','','','','',0.0000,NULL,0,0,'','','',NULL,'','','','','','','',0.0000,NULL,0,0,'','','','','','',NULL,'','2019-09-25','2026-07-29 11:21:26','',0.0000,'S','S',NULL,'','NORMAL',0,'(  )    -    ','(  )    -    ','','','','','',0,0,'','   .   .   -  ','',NULL,'(  )    -    ','','','','','','',0.0000,NULL,0,0);
+ (1,'00000000000','9','','','',NULL,'CLIENTE FINAL','','','','','','','','','',0.0000,'','','','','','','1','F',34,22,51,22,51,1,0,'','',NULL,' ',' ','','',0,0,'','','','','','','',0.0000,NULL,0,0,'','','',NULL,'','','','','','','',0.0000,NULL,0,0,'','','','','','',NULL,'','2019-09-25','2026-11-03 16:56:20','',0.0000,'S','S',NULL,'','NORMAL',0,'(  )    -    ','(  )    -    ','','','','','',0,0,'','   .   .   -  ','',NULL,'(  )    -    ','','','','','','',0.0000,NULL,0,0),
+ (2,'00000000000','9','','','',NULL,'SAIDAS','','','','','','','','','',0.0000,'','','','','','','1','F',34,22,51,22,51,1,0,'','',NULL,' ',' ','','',0,0,'','','','','','','',0.0000,NULL,0,0,'','','',NULL,'','','','','','','',0.0000,NULL,0,0,'','','','','','',NULL,'','2019-09-25','2026-11-03 16:56:20','',0.0000,'S','S',NULL,'','NORMAL',0,'(  )    -    ','(  )    -    ','','','','','',0,0,'','   .   .   -  ','',NULL,'(  )    -    ','','','','','','',0.0000,NULL,0,0);
 /*!40000 ALTER TABLE `cliente` ENABLE KEYS */;
 
 
@@ -12187,6 +12187,7 @@ CREATE TABLE `config` (
   `pdv_comp_nota_promissoria_numero_vias` int(11) DEFAULT NULL,
   `pdv_comp_nota_promissoria_saldo_devedor` varchar(3) DEFAULT NULL,
   `pdv_comp_cupom_fiscal_aprazo_numero_vias` int(11) DEFAULT NULL,
+  `pdv_comp_sangria_numero_vias` int(11) DEFAULT NULL,
   `pdv_comp_imprimir_apresentacao_atacado` varchar(3) DEFAULT NULL,
   `pdv_cotrole_entrega_modo` varchar(20) DEFAULT NULL,
   `pdv_gourmet_tipo_senha_painel` varchar(20) DEFAULT NULL,
@@ -12235,6 +12236,7 @@ CREATE TABLE `config` (
   `financeiro_id_pc_juros` int(11) DEFAULT NULL,
   `financeiro_id_pc_compras` int(11) DEFAULT NULL,
   `financeiro_id_pc_transferencias` int(11) DEFAULT NULL,
+  `financeiro_modo_distribuicao` varchar(20) DEFAULT NULL,
   `balanca_modo_leitura` varchar(20) DEFAULT NULL,
   `balanca_n_digitos_codigo` int(11) DEFAULT NULL,
   `aparencia_tipo` varchar(25) DEFAULT NULL,
@@ -12267,8 +12269,8 @@ CREATE TABLE `config` (
 --
 
 /*!40000 ALTER TABLE `config` DISABLE KEYS */;
-INSERT INTO `config` (`id`,`id_empresa`,`pc`,`pdv_pode_arredondamento`,`pdv_pode_desconto_final`,`pdv_tipo_solicitar_vendedor`,`pdv_digitos_preco_venda_balcao`,`pdv_abrir_tela_inicializacao`,`pdv_conferencia_cega`,`pdv_comp_imprimir_num_item`,`pdv_comp_perguntar_antes_imprimir`,`pdv_comp_remove_cabecalho`,`pdv_comp_imprimir_fabricante`,`pdv_comp_imprimir_lote_vencimento`,`pdv_comp_imprimir_referencia`,`pdv_comp_imprimir_localizacao`,`pdv_comp_imprimir_pmc`,`pdv_comp_nome_titulo`,`pdv_comp_venda_obs`,`pdv_comp_venda_numero_vias`,`pdv_comp_rec_titulo_numero_vias`,`pdv_comp_nota_promissoria_numero_vias`,`pdv_comp_nota_promissoria_saldo_devedor`,`pdv_comp_cupom_fiscal_aprazo_numero_vias`,`pdv_comp_imprimir_apresentacao_atacado`,`pdv_cotrole_entrega_modo`,`pdv_gourmet_tipo_senha_painel`,`pdv_devolucao_prazo_dias`,`gourmet_gorjeta`,`gourmet_couvert`,`balcao_comp_perguntar_antes_imprimir`,`balcao_comp_nome_titulo`,`balcao_comp_remove_cabecalho`,`balcao_comp_imprimir_fabricante`,`balcao_comp_imprimir_produto_localizacao`,`balcao_comp_imprimir_produto_referencia`,`balcao_comp_imprimir_pmc`,`balcao_comp_obs`,`balcao_comp_orcamento_numero_vias`,`balcao_pode_desconto_final`,`balcao_pode_arredondamento`,`balcao_pode_agrupar_itens`,`balcao_tipo_solicitar_vendedor`,`balcao_dias_validade_atendimento`,`balcao_controle_sexta_bolsa`,`balcao_modo_validar_estoque`,`os_tipo_solicitar_vendedor`,`os_objeto_nome1`,`os_objeto_nome2`,`os_objeto_nome3`,`os_objeto_nome4`,`os_objeto_nome5`,`os_objeto_nome6`,`os_objeto_nome7`,`os_objeto_nome8`,`os_objeto_nome9`,`os_objeto_nome10`,`os_dias_validade_atendimento`,`os_comp_obs`,`estoque_vender_sem_estoque`,`estoque_nome_tab_preco1`,`estoque_nome_tab_preco2`,`estoque_nome_tab_preco3`,`estoque_nome_tab_preco4`,`estoque_foto_local_produto`,`estoque_precificacao_tipo`,`estoque_entrada_conferencia_cega`,`financeiro_id_pc_vendas`,`financeiro_id_pc_multa`,`financeiro_id_pc_juros`,`financeiro_id_pc_compras`,`financeiro_id_pc_transferencias`,`balanca_modo_leitura`,`balanca_n_digitos_codigo`,`aparencia_tipo`,`cadastros_cliente_obrigatorio_cpf`,`cadastros_cliente_duplicado_cpf`,`cadastros_cliente_duplicado_cnpj`,`cadastros_cliente_repositorio_foto`,`cadastros_produto_duplicado_nome`,`fidelidade_ativo`,`fidelidade_modo`,`fidelidade_percentual`,`internet_modo`,`internet_host`,`internet_tenativas_padrao`,`internet_tenativas_nfce`,`internet_timeout_ip_padrao`,`internet_timeout_ip`,`internet_email_smtp`,`internet_email_smtp_porta`,`internet_email_smtp_autenticacao`,`internet_email_login`,`internet_email_senha`,`fiscal_nfe_danfe_imprimir_produto_referencia`,`fiscal_nfe_referencia_codigo_item`) VALUES 
- (1,1,NULL,'NAO','NAO','  ','2','NAO','NAO','SIM','SIM','NAO','NAO','NAO','NAO','NAO','NAO','ORCAMENTO','AGRADECEMOS A PREFERENCIA',1,1,1,'NAO',0,'NAO','  ','  ',7,0.0000,0.0000,'SIM','AT E N.  B A L C A O','NAO','NAO','NAO','NAO','NAO','AGRADECEMOS A PREFERENCIA',1,'NAO','NAO','SIM','  ','  ','NAO','PRODUTO','','SEU OBJETO','','','','','','','','','','','AGRADECEMOS A PREFERENCIA','NAO','PRECO DE VENDA 1','PRECO DE VENDA 2','PRECO DE VENDA 3','PRECO DE VENDA 4','imagens/produtos/','Mark-up','NAO',29,1,1,1,0,'CODIGO/PRECO',6,'Ninbus','SIM','NAO','NAO','imagens/clientes/','NAO','NAO','PERCENTUAL',0.0000,'IP','8.8.8.8',3,2,2500,1250,'','','  ','','','NAO','NAO');
+INSERT INTO `config` (`id`,`id_empresa`,`pc`,`pdv_pode_arredondamento`,`pdv_pode_desconto_final`,`pdv_tipo_solicitar_vendedor`,`pdv_digitos_preco_venda_balcao`,`pdv_abrir_tela_inicializacao`,`pdv_conferencia_cega`,`pdv_comp_imprimir_num_item`,`pdv_comp_perguntar_antes_imprimir`,`pdv_comp_remove_cabecalho`,`pdv_comp_imprimir_fabricante`,`pdv_comp_imprimir_lote_vencimento`,`pdv_comp_imprimir_referencia`,`pdv_comp_imprimir_localizacao`,`pdv_comp_imprimir_pmc`,`pdv_comp_nome_titulo`,`pdv_comp_venda_obs`,`pdv_comp_venda_numero_vias`,`pdv_comp_rec_titulo_numero_vias`,`pdv_comp_nota_promissoria_numero_vias`,`pdv_comp_nota_promissoria_saldo_devedor`,`pdv_comp_cupom_fiscal_aprazo_numero_vias`,`pdv_comp_sangria_numero_vias`,`pdv_comp_imprimir_apresentacao_atacado`,`pdv_cotrole_entrega_modo`,`pdv_gourmet_tipo_senha_painel`,`pdv_devolucao_prazo_dias`,`gourmet_gorjeta`,`gourmet_couvert`,`balcao_comp_perguntar_antes_imprimir`,`balcao_comp_nome_titulo`,`balcao_comp_remove_cabecalho`,`balcao_comp_imprimir_fabricante`,`balcao_comp_imprimir_produto_localizacao`,`balcao_comp_imprimir_produto_referencia`,`balcao_comp_imprimir_pmc`,`balcao_comp_obs`,`balcao_comp_orcamento_numero_vias`,`balcao_pode_desconto_final`,`balcao_pode_arredondamento`,`balcao_pode_agrupar_itens`,`balcao_tipo_solicitar_vendedor`,`balcao_dias_validade_atendimento`,`balcao_controle_sexta_bolsa`,`balcao_modo_validar_estoque`,`os_tipo_solicitar_vendedor`,`os_objeto_nome1`,`os_objeto_nome2`,`os_objeto_nome3`,`os_objeto_nome4`,`os_objeto_nome5`,`os_objeto_nome6`,`os_objeto_nome7`,`os_objeto_nome8`,`os_objeto_nome9`,`os_objeto_nome10`,`os_dias_validade_atendimento`,`os_comp_obs`,`estoque_vender_sem_estoque`,`estoque_nome_tab_preco1`,`estoque_nome_tab_preco2`,`estoque_nome_tab_preco3`,`estoque_nome_tab_preco4`,`estoque_foto_local_produto`,`estoque_precificacao_tipo`,`estoque_entrada_conferencia_cega`,`financeiro_id_pc_vendas`,`financeiro_id_pc_multa`,`financeiro_id_pc_juros`,`financeiro_id_pc_compras`,`financeiro_id_pc_transferencias`,`financeiro_modo_distribuicao`,`balanca_modo_leitura`,`balanca_n_digitos_codigo`,`aparencia_tipo`,`cadastros_cliente_obrigatorio_cpf`,`cadastros_cliente_duplicado_cpf`,`cadastros_cliente_duplicado_cnpj`,`cadastros_cliente_repositorio_foto`,`cadastros_produto_duplicado_nome`,`fidelidade_ativo`,`fidelidade_modo`,`fidelidade_percentual`,`internet_modo`,`internet_host`,`internet_tenativas_padrao`,`internet_tenativas_nfce`,`internet_timeout_ip_padrao`,`internet_timeout_ip`,`internet_email_smtp`,`internet_email_smtp_porta`,`internet_email_smtp_autenticacao`,`internet_email_login`,`internet_email_senha`,`fiscal_nfe_danfe_imprimir_produto_referencia`,`fiscal_nfe_referencia_codigo_item`) VALUES 
+ (1,1,NULL,'NAO','NAO','  ','2','NAO','NAO','SIM','SIM','NAO','NAO','NAO','NAO','NAO','NAO','ORCAMENTO','AGRADECEMOS A PREFERENCIA',1,1,1,'NAO',0,1,'NAO','  ','  ',7,0.0000,0.0000,'SIM','AT E N.  B A L C A O','NAO','NAO','NAO','NAO','NAO','AGRADECEMOS A PREFERENCIA',1,'NAO','NAO','SIM','  ','  ','NAO','PRODUTO','','SEU OBJETO','','','','','','','','','','','AGRADECEMOS A PREFERENCIA','NAO','PRECO DE VENDA 1','PRECO DE VENDA 2','PRECO DE VENDA 3','PRECO DE VENDA 4','imagens/produtos/','Mark-up','NAO',29,1,1,1,0,'SEQUENCIAL','CODIGO/PRECO',6,'Ninbus','SIM','NAO','NAO','imagens/clientes/','NAO','NAO','PERCENTUAL',0.0000,'IP','8.8.8.8',3,2,2500,1250,'','','  ','','','NAO','NAO');
 /*!40000 ALTER TABLE `config` ENABLE KEYS */;
 
 
@@ -12726,6 +12728,56 @@ CREATE TABLE `cteconfig` (
 
 
 --
+-- Definition of table `ctedocantdoc`
+--
+
+DROP TABLE IF EXISTS `ctedocantdoc`;
+CREATE TABLE `ctedocantdoc` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `id_cte_doc_ant_emi` int(11) NOT NULL,
+  `tipo` varchar(1) DEFAULT NULL,
+  `tpdoc` varchar(2) DEFAULT NULL,
+  `serie` varchar(3) DEFAULT NULL,
+  `subser` varchar(2) DEFAULT NULL,
+  `ndoc` varchar(30) DEFAULT NULL,
+  `demi` date DEFAULT NULL,
+  `chcte` varchar(44) DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+
+--
+-- Dumping data for table `ctedocantdoc`
+--
+
+/*!40000 ALTER TABLE `ctedocantdoc` DISABLE KEYS */;
+/*!40000 ALTER TABLE `ctedocantdoc` ENABLE KEYS */;
+
+
+--
+-- Definition of table `ctedocantemi`
+--
+
+DROP TABLE IF EXISTS `ctedocantemi`;
+CREATE TABLE `ctedocantemi` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `id_cte` int(11) NOT NULL,
+  `cnpj` varchar(14) DEFAULT NULL,
+  `cpf` varchar(11) DEFAULT NULL,
+  `ie` varchar(14) DEFAULT NULL,
+  `uf` varchar(2) DEFAULT NULL,
+  `xnome` varchar(60) DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+
+--
+-- Dumping data for table `ctedocantemi`
+--
+
+/*!40000 ALTER TABLE `ctedocantemi` DISABLE KEYS */;
+/*!40000 ALTER TABLE `ctedocantemi` ENABLE KEYS */;
+
+
+--
 -- Definition of table `ctedocnfe`
 --
 
@@ -12934,7 +12986,7 @@ CREATE TABLE `empresa` (
 
 /*!40000 ALTER TABLE `empresa` DISABLE KEYS */;
 INSERT INTO `empresa` (`id`,`id_estados`,`id_cidades`,`id_localestoquevenda`,`id_grupoempresa`,`cnpj`,`ie`,`im`,`fantasia`,`razao_social`,`endereco`,`numero`,`bairro`,`cep`,`telefone`,`email`,`juros_diario`,`multa`,`crt`,`regime_tributario`,`pode_rtc`,`cnae`,`cnae_secundario`,`tipo_empresa`,`datahora_alteracao`,`codigo_revenda`,`logo`,`ativo`) VALUES 
- (1,14,235,1,1,'14.988.683/0001-41','','','migracao','','','','','','','',0.0000,0.0000,'1','Simples Nacional','N','','','MATRIZ','2026-07-29 11:21:48','03310103',0xFFD8FFE000104A46494600010200000100010000FFDB004300080606070605080707070909080A0C140D0C0B0B0C1912130F141D1A1F1E1D1A1C1C20242E2720222C231C1C2837292C30313434341F27393D38323C2E333432FFDB0043010909090C0B0C180D0D1832211C213232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232FFC0001108011301F403012200021101031101FFC4001F0000010501010101010100000000000000000102030405060708090A0BFFC400B5100002010303020403050504040000017D01020300041105122131410613516107227114328191A1082342B1C11552D1F02433627282090A161718191A25262728292A3435363738393A434445464748494A535455565758595A636465666768696A737475767778797A838485868788898A92939495969798999AA2A3A4A5A6A7A8A9AAB2B3B4B5B6B7B8B9BAC2C3C4C5C6C7C8C9CAD2D3D4D5D6D7D8D9DAE1E2E3E4E5E6E7E8E9EAF1F2F3F4F5F6F7F8F9FAFFC4001F0100030101010101010101010000000000000102030405060708090A0BFFC400B51100020102040403040705040400010277000102031104052131061241510761711322328108144291A1B1C109233352F0156272D10A162434E125F11718191A262728292A35363738393A434445464748494A535455565758595A636465666768696A737475767778797A82838485868788898A92939495969798999AA2A3A4A5A6A7A8A9AAB2B3B4B5B6B7B8B9BAC2C3C4C5C6C7C8C9CAD2D3D4D5D6D7D8D9DAE2E3E4E5E6E7E8E9EAF2F3F4F5F6F7F8F9FAFFDA000C03010002110311003F00F7FA28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2803FFFD9,'1');
+ (1,14,235,1,1,'14.988.683/0001-41','','','Migraçao','','','','','','','',0.0000,0.0000,'1','Simples Nacional','N','','','MATRIZ','2026-11-03 16:56:50','03310103',0xFFD8FFE000104A46494600010200000100010000FFDB004300080606070605080707070909080A0C140D0C0B0B0C1912130F141D1A1F1E1D1A1C1C20242E2720222C231C1C2837292C30313434341F27393D38323C2E333432FFDB0043010909090C0B0C180D0D1832211C213232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232FFC0001108011301F403012200021101031101FFC4001F0000010501010101010100000000000000000102030405060708090A0BFFC400B5100002010303020403050504040000017D01020300041105122131410613516107227114328191A1082342B1C11552D1F02433627282090A161718191A25262728292A3435363738393A434445464748494A535455565758595A636465666768696A737475767778797A838485868788898A92939495969798999AA2A3A4A5A6A7A8A9AAB2B3B4B5B6B7B8B9BAC2C3C4C5C6C7C8C9CAD2D3D4D5D6D7D8D9DAE1E2E3E4E5E6E7E8E9EAF1F2F3F4F5F6F7F8F9FAFFC4001F0100030101010101010101010000000000000102030405060708090A0BFFC400B51100020102040403040705040400010277000102031104052131061241510761711322328108144291A1B1C109233352F0156272D10A162434E125F11718191A262728292A35363738393A434445464748494A535455565758595A636465666768696A737475767778797A82838485868788898A92939495969798999AA2A3A4A5A6A7A8A9AAB2B3B4B5B6B7B8B9BAC2C3C4C5C6C7C8C9CAD2D3D4D5D6D7D8D9DAE2E3E4E5E6E7E8E9EAF2F3F4F5F6F7F8F9FAFFDA000C03010002110311003F00F7FA28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2800A28A2803FFFD9,'1');
 /*!40000 ALTER TABLE `empresa` ENABLE KEYS */;
 
 
@@ -13527,7 +13579,7 @@ CREATE TABLE `fabricante` (
 
 /*!40000 ALTER TABLE `fabricante` DISABLE KEYS */;
 INSERT INTO `fabricante` (`id`,`nome`,`datahora_alteracao`,`ativo`) VALUES 
- (1,'PADRAO','2026-07-29 11:21:26','1');
+ (1,'PADRAO','2026-11-03 16:56:20','1');
 /*!40000 ALTER TABLE `fabricante` ENABLE KEYS */;
 
 
@@ -14241,7 +14293,7 @@ CREATE TABLE `grupotributacao` (
 
 /*!40000 ALTER TABLE `grupotributacao` DISABLE KEYS */;
 INSERT INTO `grupotributacao` (`id`,`nome`,`uf`,`id_estado`,`id_ncm`,`id_cest`,`id_cst`,`id_cfop`,`id_cfop_bonificacao`,`id_cfop_devolucao`,`id_cfop_transferencia`,`ncm`,`origem`,`genero`,`icms_saida_aliquota`,`icms_saida_aliquota_red_base_calc`,`icms_fcp_aliquota`,`icms_observacao_fiscal`,`icms_difererimento_aliquota`,`icms_pode_desonerado`,`icms_motivo_desonerado`,`icms_desonerado_aliquota`,`icms_indic_deduz_desonerado`,`icms_efetivo_aliquota`,`icms_efetivo_aliquota_red_base_calc`,`icms_st_aliquota`,`icms_st_red_base_calc_aliquota`,`icms_isencao_aliquota`,`icms_iva`,`icms_codigo_beneficio_fiscal`,`icms_st_aliq_fcp`,`pis_saida`,`pis_saida_aliquota`,`pis_nri`,`cofins_saida`,`cofins_saida_aliquota`,`cofins_nri`,`ipi_cst`,`ipi_ex`,`ipi_aliquota`,`ipi_codigo_enquadramento`,`preco_cmv`,`imendes_codigo_grupo`,`imendes_codigo_regra`,`imendes_datahora_alteracao`,`datahora_alteracao`,`ativo`) VALUES 
- (1,'GRUPO PADRAO','PA',14,1,1,14,289,414,23,311,'00000000','0','',0.0000,0.0000,0.0000,'',NULL,'NAO','',NULL,'',NULL,NULL,NULL,NULL,NULL,NULL,'',0.0000,'07',0.0000,'','07',0.0000,'','53','',0.0000,'999',0.0000,'','',NULL,'2026-07-29 11:21:26','1');
+ (1,'GRUPO PADRAO','PA',14,1,1,14,289,414,23,311,'00000000','0','',0.0000,0.0000,0.0000,'',NULL,'NAO','',NULL,'',NULL,NULL,NULL,NULL,NULL,NULL,'',0.0000,'07',0.0000,'','07',0.0000,'','53','',0.0000,'999',0.0000,'','',NULL,'2026-11-03 16:56:20','1');
 /*!40000 ALTER TABLE `grupotributacao` ENABLE KEYS */;
 
 
@@ -14784,6 +14836,32 @@ CREATE TABLE `lcpayconfig` (
 
 
 --
+-- Definition of table `lcpaynsu`
+--
+
+DROP TABLE IF EXISTS `lcpaynsu`;
+CREATE TABLE `lcpaynsu` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `id_empresa` int(11) NOT NULL,
+  `codigo` varchar(2) DEFAULT NULL,
+  `mensagem` varchar(255) DEFAULT NULL,
+  `nsu` int(11) DEFAULT NULL,
+  `ultimo_nsu` int(11) DEFAULT NULL,
+  `proximo_nsu` int(11) DEFAULT NULL,
+  `quantidade` int(11) DEFAULT NULL,
+  `dh_resposta` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+
+--
+-- Dumping data for table `lcpaynsu`
+--
+
+/*!40000 ALTER TABLE `lcpaynsu` DISABLE KEYS */;
+/*!40000 ALTER TABLE `lcpaynsu` ENABLE KEYS */;
+
+
+--
 -- Definition of table `lcpaypagamento`
 --
 
@@ -14791,7 +14869,16 @@ DROP TABLE IF EXISTS `lcpaypagamento`;
 CREATE TABLE `lcpaypagamento` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `id_empresa` int(11) NOT NULL,
-  `id_caixa` int(11) NOT NULL,
+  `id_caixa` int(11) DEFAULT NULL,
+  `id_receber` int(11) DEFAULT NULL,
+  `id_usuario_criacao` int(11) DEFAULT NULL,
+  `id_usuario_cancelamento` int(11) DEFAULT NULL,
+  `id_usuario_estorno` int(11) DEFAULT NULL,
+  `cobranca_numero_documento` int(11) DEFAULT NULL,
+  `cobranca_vencimento` date DEFAULT NULL,
+  `cobranca_documento_link` varchar(255) DEFAULT NULL,
+  `cobranca_juros_percentual` double(12,4) DEFAULT NULL,
+  `cobranca_multa_percentual` double(12,4) DEFAULT NULL,
   `status` varchar(10) DEFAULT NULL,
   `tipo_transacao` varchar(40) DEFAULT NULL,
   `token_pdv` varchar(500) DEFAULT NULL,
@@ -14833,6 +14920,8 @@ CREATE TABLE `lcpaypagamento` (
   `status_paymentreceived_legacytransactionid` varchar(40) DEFAULT NULL,
   `status_paymentreceived_endtoendid` varchar(40) DEFAULT NULL,
   `status_legacy_reconciliation_identifier` varchar(40) DEFAULT NULL,
+  `status_juros_pago` double(12,4) DEFAULT NULL,
+  `status_multa_pago` double(12,4) DEFAULT NULL,
   `estorno_transactionid_estorno` varchar(40) DEFAULT NULL,
   `estorno_transactionid` varchar(40) DEFAULT NULL,
   `estorno_endtoendid` varchar(40) DEFAULT NULL,
@@ -14858,7 +14947,8 @@ CREATE TABLE `lcpaypagamento` (
   `estorno_origindeposittransaction_transactiondate` datetime DEFAULT NULL,
   `estorno_origindeposittransaction_total_amount` double(12,4) DEFAULT NULL,
   `estorno_origininstantpaymenttransaction_endtoendid` varchar(40) DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_cobranca_numero_documento` (`cobranca_numero_documento`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 
 --
@@ -15660,29 +15750,29 @@ CREATE TABLE `naturezaoperacao` (
 
 /*!40000 ALTER TABLE `naturezaoperacao` DISABLE KEYS */;
 INSERT INTO `naturezaoperacao` (`id`,`nome`,`tipooperacao`,`tipomovimentacao`,`geracreditoicms`,`geracreditopiscofins`,`abatecreditoicmspiscofinscusto`,`movimentaestoque`,`calculacustomedio`,`considera_frete_baseicms`,`considera_ipi_baseicms`,`considera_outrasdespesas_baseicms`,`considera_seguro_baseicms`,`pode_excluiricmsbasecalcpiscofins`,`pode_excluiricmsdesonbasecalcpiscofins`,`onerosa`,`usa_cclasstriboperacao`,`id_cclasstrib`,`cbs_aliquota`,`diferimento_aliquota`,`datahora_cadastro`,`datahora_alteracao`,`ativo`) VALUES 
- (1,'COMPRA DE MERCADORIAS P/ REVENDA','Entrada','E','S','S','N','S','S','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (2,'COMPRA DE MERCADORIAS P/ USO E CONSUMO','Entrada','E','N','N','N','S','S','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (3,'COMPRA DE ATIVO IMOBILIZADO','Entrada','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (4,'ENTRADA POR BONIFICACAO OU DOACAO','Entrada','E','S','S','N','S','S','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (5,'DEVOLUCAO DE VENDA','Entrada','E','S','S','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (6,'ENTRADA DE MERC. ORIUNDA DE TRANSFERENCIA ENTRE FILIAIS','Entrada','E','S','S','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (7,'VENDA DE MERCADORIAS (PDV)','Venda','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (8,'TRANSFERENCIA ENTRE FILIAIS','Transferência','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (9,'DEVOLUCAO DE COMPRA','Saída','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (10,'BAIXA DE ESTOQUE DECORRENTE DE PERDA, ROUBO OU DETERIORACAO','Saída','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (11,'VENDA DE MERCADORIA GERADA ATRAVES DE PEDIDO','Venda','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (12,'AJUSTE DE ESTOQUE POR CORRECAO DE DIVERGENCIA (SAIDA)','Ajuste de estoque','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (13,'AJUSTE DE ESTOQUE POR CORRECAO DE DIVERGENCIA (ENTRADA)','Ajuste de estoque','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (14,'AJUSTE POR INVENTARIO DE ESTOQUE (ENTRADA)','Inventário de estoque','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (15,'AJUSTE POR INVENTARIO DE ESTOQUE (SAIDA)','Inventário de estoque','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (16,'CANCELAMENTO DE ENTRADA DE ESTOQUE','Cancelamento','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (17,'CANCELAMENTO DE VENDA','Cancelamento','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (18,'CANCELAMENTO DE TRANSFERENCIA','Cancelamento','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (19,'CANCELAMENTO DE SAIDA','Cancelamento','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (20,'TRANSFERENCIA ENTRE LOCAL DE ESTOQUE','Transferência de local','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (21,'CANCELAMENTO DE TRANSFERENCIA ENTRE LOCAIS','Cancelamento','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (22,'VENDA DE MERCADORIA INTERESTADUAL','Venda','S','N','N','N','S','N','N','N','N','N','S','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1'),
- (23,'TRANSFERENCIA ENTRE LOCAL DE ESTOQUE (Entrada)','Transferência de local','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-07-29 11:21:26','2026-07-29 11:21:26','1');
+ (1,'COMPRA DE MERCADORIAS P/ REVENDA','Entrada','E','S','S','N','S','S','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (2,'COMPRA DE MERCADORIAS P/ USO E CONSUMO','Entrada','E','N','N','N','S','S','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (3,'COMPRA DE ATIVO IMOBILIZADO','Entrada','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (4,'ENTRADA POR BONIFICACAO OU DOACAO','Entrada','E','S','S','N','S','S','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (5,'DEVOLUCAO DE VENDA','Entrada','E','S','S','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (6,'ENTRADA DE MERC. ORIUNDA DE TRANSFERENCIA ENTRE FILIAIS','Entrada','E','S','S','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (7,'VENDA DE MERCADORIAS (PDV)','Venda','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (8,'TRANSFERENCIA ENTRE FILIAIS','Transferência','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (9,'DEVOLUCAO DE COMPRA','Saída','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (10,'BAIXA DE ESTOQUE DECORRENTE DE PERDA, ROUBO OU DETERIORACAO','Saída','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (11,'VENDA DE MERCADORIA GERADA ATRAVES DE PEDIDO','Venda','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (12,'AJUSTE DE ESTOQUE POR CORRECAO DE DIVERGENCIA (SAIDA)','Ajuste de estoque','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (13,'AJUSTE DE ESTOQUE POR CORRECAO DE DIVERGENCIA (ENTRADA)','Ajuste de estoque','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (14,'AJUSTE POR INVENTARIO DE ESTOQUE (ENTRADA)','Inventário de estoque','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (15,'AJUSTE POR INVENTARIO DE ESTOQUE (SAIDA)','Inventário de estoque','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (16,'CANCELAMENTO DE ENTRADA DE ESTOQUE','Cancelamento','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (17,'CANCELAMENTO DE VENDA','Cancelamento','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (18,'CANCELAMENTO DE TRANSFERENCIA','Cancelamento','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (19,'CANCELAMENTO DE SAIDA','Cancelamento','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (20,'TRANSFERENCIA ENTRE LOCAL DE ESTOQUE','Transferência de local','S','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (21,'CANCELAMENTO DE TRANSFERENCIA ENTRE LOCAIS','Cancelamento','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (22,'VENDA DE MERCADORIA INTERESTADUAL','Venda','S','N','N','N','S','N','N','N','N','N','S','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1'),
+ (23,'TRANSFERENCIA ENTRE LOCAL DE ESTOQUE (Entrada)','Transferência de local','E','N','N','N','S','N','N','N','N','N','N','N','N','N',0,0.0000,0.0000,'2026-11-03 16:56:20','2026-11-03 16:56:20','1');
 /*!40000 ALTER TABLE `naturezaoperacao` ENABLE KEYS */;
 
 
@@ -26799,7 +26889,7 @@ DROP TABLE IF EXISTS `nfecobr`;
 CREATE TABLE `nfecobr` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `id_nfe` int(11) NOT NULL,
-  `cobr_nDup` varchar(45) DEFAULT NULL,
+  `cobr_nDup` varchar(60) DEFAULT NULL,
   `cobr_dVenc` date DEFAULT NULL,
   `cobr_vDup` double(12,4) DEFAULT NULL,
   PRIMARY KEY (`id`)
@@ -27469,6 +27559,7 @@ CREATE TABLE `osdet` (
   `id_produto` int(11) NOT NULL,
   `id_lote` int(11) NOT NULL,
   `id_usuario` int(11) NOT NULL,
+  `id_tecnicoprod` int(11) DEFAULT NULL,
   `tipo` varchar(4) DEFAULT NULL,
   `item` varchar(3) DEFAULT NULL,
   `quantidade` double(12,4) DEFAULT NULL,
@@ -27596,6 +27687,7 @@ CREATE TABLE `pagamento` (
   `shipay_psp` varchar(20) DEFAULT NULL,
   `mppoint_pagamentometodoid` varchar(25) DEFAULT NULL,
   `lcpix_psp` varchar(20) DEFAULT NULL,
+  `lcpix_produto` varchar(20) DEFAULT NULL,
   `smarttef_tipo` varchar(20) DEFAULT NULL,
   `smarttef_bandeira` varchar(40) DEFAULT NULL,
   `ativo` varchar(1) DEFAULT NULL,
@@ -27607,22 +27699,22 @@ CREATE TABLE `pagamento` (
 --
 
 /*!40000 ALTER TABLE `pagamento` DISABLE KEYS */;
-INSERT INTO `pagamento` (`id`,`id_contamovimento`,`tipo_fpag`,`ind_pag`,`nome`,`pode_parcelar`,`n_maxparcela`,`retencao`,`dias`,`datahora_alteracao`,`comissao_percentual`,`mensagem_cupom`,`pode_vercredito`,`pode_caixa`,`pode_finalizarviaintegracao`,`conferencia_cega`,`abre_gaveta`,`pode_tef`,`pode_rpt`,`pode_rectit`,`pode_pagtit`,`pode_nsu`,`cartao_tpintegra`,`cartao_codoperadora`,`cartao_codbandeira`,`cartao_cnpjoperadora`,`cartao_tband`,`shipay_carteiradigital`,`shipay_psp`,`mppoint_pagamentometodoid`,`lcpix_psp`,`smarttef_tipo`,`smarttef_bandeira`,`ativo`) VALUES 
- (1,1,'01','','DINHEIRO','N','0X',0.0000,'00','2026-07-29 11:21:26',0.0000,'','N','S','N','N','S','N','T','S','S','N','','','','','','','',NULL,'','','','1'),
- (2,NULL,NULL,'','SANGRIA','N','0X',NULL,'00','2026-07-29 11:21:26',NULL,NULL,NULL,NULL,'N','N','S',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'','','','',NULL,'','','','2'),
- (3,NULL,NULL,'','SUPRIMENTO','N','0X',NULL,'00','2026-07-29 11:21:26',NULL,NULL,NULL,NULL,'N','N','S',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'','','','',NULL,'','','','2'),
- (4,1,'99','','TROCA','N','0X',0.0000,'00','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'','','','1'),
- (5,NULL,NULL,'','ABER. CAIXA','N','0X',NULL,'00','2026-07-29 11:21:26',NULL,NULL,NULL,NULL,'N','N','S',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'','','','',NULL,'','','','2'),
- (6,1,'05','','A PRAZO','S','1X',0.0000,'30','2026-07-29 11:21:26',0.0000,'','S','S','N','N','S','N','R','N','N','N','','','','','','','',NULL,'','','','1'),
- (7,1,'03','','C. CREDITO','S','1X',0.0000,'30','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'','','','1'),
- (8,1,'04','','C. DEBITO','S','1X',0.0000,'30','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'','','','1'),
- (45,1,'99','','F. POPULAR','N','0X',0.0000,'00','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'','','','0'),
- (46,1,'15','','BOLETO BANCARIO','N','0X',0.0000,'00','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','T','N','N','N','','','','','','','',NULL,'','','','1'),
- (47,1,'90','','SEM PAGAMENTO','N','0X',0.0000,'00','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','P','N','N','N','','','','','','','',NULL,'','','','1'),
- (48,1,'99','','PBM','N','0X',0.0000,'00','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'','','','0'),
- (49,1,'99','','CONVENIO','S','1X',0.0000,'30','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'','','','0'),
- (50,1,'99','','FIDELIDADE','N','0X',0.0000,'00','2026-07-29 11:21:26',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'','','','0'),
- (51,1,'17','','PIX','N','0X',0.0000,'00','2026-07-29 11:21:26',0.0000,'','N','S','N','N','S','N','T','S','S','N','','','','','','','',NULL,'','','','1');
+INSERT INTO `pagamento` (`id`,`id_contamovimento`,`tipo_fpag`,`ind_pag`,`nome`,`pode_parcelar`,`n_maxparcela`,`retencao`,`dias`,`datahora_alteracao`,`comissao_percentual`,`mensagem_cupom`,`pode_vercredito`,`pode_caixa`,`pode_finalizarviaintegracao`,`conferencia_cega`,`abre_gaveta`,`pode_tef`,`pode_rpt`,`pode_rectit`,`pode_pagtit`,`pode_nsu`,`cartao_tpintegra`,`cartao_codoperadora`,`cartao_codbandeira`,`cartao_cnpjoperadora`,`cartao_tband`,`shipay_carteiradigital`,`shipay_psp`,`mppoint_pagamentometodoid`,`lcpix_psp`,`lcpix_produto`,`smarttef_tipo`,`smarttef_bandeira`,`ativo`) VALUES 
+ (1,1,'01','','DINHEIRO','N','0X',0.0000,'00','2026-11-03 16:56:20',0.0000,'','N','S','N','N','S','N','T','S','S','N','','','','','','','',NULL,'',NULL,'','','1'),
+ (2,NULL,NULL,'','SANGRIA','N','0X',NULL,'00','2026-11-03 16:56:20',NULL,NULL,NULL,NULL,'N','N','S',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'','','','',NULL,'',NULL,'','','2'),
+ (3,NULL,NULL,'','SUPRIMENTO','N','0X',NULL,'00','2026-11-03 16:56:20',NULL,NULL,NULL,NULL,'N','N','S',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'','','','',NULL,'',NULL,'','','2'),
+ (4,1,'99','','TROCA','N','0X',0.0000,'00','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'',NULL,'','','1'),
+ (5,NULL,NULL,'','ABER. CAIXA','N','0X',NULL,'00','2026-11-03 16:56:20',NULL,NULL,NULL,NULL,'N','N','S',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'','','','',NULL,'',NULL,'','','2'),
+ (6,1,'05','','A PRAZO','S','1X',0.0000,'30','2026-11-03 16:56:20',0.0000,'','S','S','N','N','S','N','R','N','N','N','','','','','','','',NULL,'',NULL,'','','1'),
+ (7,1,'03','','C. CREDITO','S','1X',0.0000,'30','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'',NULL,'','','1'),
+ (8,1,'04','','C. DEBITO','S','1X',0.0000,'30','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'',NULL,'','','1'),
+ (45,1,'99','','F. POPULAR','N','0X',0.0000,'00','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'',NULL,'','','0'),
+ (46,1,'15','','BOLETO BANCARIO','N','0X',0.0000,'00','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','T','N','N','N','','','','','','','',NULL,'',NULL,'','','1'),
+ (47,1,'90','','SEM PAGAMENTO','N','0X',0.0000,'00','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','P','N','N','N','','','','','','','',NULL,'',NULL,'','','1'),
+ (48,1,'99','','PBM','N','0X',0.0000,'00','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'',NULL,'','','0'),
+ (49,1,'99','','CONVENIO','S','1X',0.0000,'30','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'',NULL,'','','0'),
+ (50,1,'99','','FIDELIDADE','N','0X',0.0000,'00','2026-11-03 16:56:20',0.0000,'','N','N','N','N','S','N','R','N','N','N','','','','','','','',NULL,'',NULL,'','','0'),
+ (51,1,'17','','PIX','N','0X',0.0000,'00','2026-11-03 16:56:20',0.0000,'','N','S','N','N','S','N','T','S','S','N','','','','','','','',NULL,'',NULL,'','','1');
 /*!40000 ALTER TABLE `pagamento` ENABLE KEYS */;
 
 
@@ -27661,7 +27753,7 @@ CREATE TABLE `pagar` (
   `conta` varchar(20) DEFAULT NULL,
   `conciliado` varchar(20) DEFAULT NULL,
   `numero_cheque` varchar(20) DEFAULT NULL,
-  `numero_boleto` varchar(20) DEFAULT NULL,
+  `numero_boleto` varchar(60) DEFAULT NULL,
   `historico` longtext,
   `valor_arec` double(12,4) DEFAULT NULL,
   `obs` longtext,
@@ -28044,7 +28136,7 @@ CREATE TABLE `pc` (
 
 /*!40000 ALTER TABLE `pc` DISABLE KEYS */;
 INSERT INTO `pc` (`id`,`serial`,`chave`,`data_validade`,`data_registro`,`realtime`,`historico`,`versao`) VALUES 
- (1,'1JZX9FJJH54NOGHINJP17MT08VO1MPT1PHO5SEZ0','Q/sydHMGUP3robdduiQkjRP6k82MzKwKYRR9y5Cb1reSucpvz0jk5F5U8v8mdSaI3fqJ1hNEoCYA\r\nkXYVDis5gG2zUjOwqxXE','2026-08-13',NULL,0,'Registro Data: 2026-07-29 11:21:59.0 - Serial: 1JZX9FJJH54NOGHINJP17MT08VO1MPT1PHO5SEZ0 - Chave: Q/sydHMGUP3robdduiQkjRP6k82MzKwKYRR9y5Cb1reSucpvz0jk5F5U8v8mdSaI3fqJ1hNEoCYA\r\nkXYVDis5gG2zUjOwqxXE\nnull','V3.2.1');
+ (1,'1JZX9FJJH54NOGHINJP17MT08VO1MPT1PHO5SEZ0','Q/sydHMGUP3robdduiQkjRP6k82MzKwKYRR9y5Cb1reSucpvz0jk5OcBPyGbJC/HTIRTgBBA5Okp\nL8hThrsFoI31KFo8AcPS','2026-11-13',NULL,0,'Registro Data: 2026-11-03 16:57:02.0 - Serial: 1JZX9FJJH54NOGHINJP17MT08VO1MPT1PHO5SEZ0 - Chave: Q/sydHMGUP3robdduiQkjRP6k82MzKwKYRR9y5Cb1reSucpvz0jk5OcBPyGbJC/HTIRTgBBA5Okp\nL8hThrsFoI31KFo8AcPS\nnull','V3.2.1');
 /*!40000 ALTER TABLE `pc` ENABLE KEYS */;
 
 
@@ -29752,7 +29844,7 @@ CREATE TABLE `subcategoria` (
 
 /*!40000 ALTER TABLE `subcategoria` DISABLE KEYS */;
 INSERT INTO `subcategoria` (`id`,`id_categoria`,`nome`,`datahora_alteracao`,`ativo`) VALUES 
- (1,1,'PADRAO','2026-07-29 11:21:26',1);
+ (1,1,'PADRAO','2026-11-03 16:56:20',1);
 /*!40000 ALTER TABLE `subcategoria` ENABLE KEYS */;
 
 
@@ -29932,42 +30024,42 @@ CREATE TABLE `unidade` (
 
 /*!40000 ALTER TABLE `unidade` DISABLE KEYS */;
 INSERT INTO `unidade` (`id`,`descricao`,`nome`,`fator_conversao`,`datahora_alteracao`,`ativo`) VALUES 
- (1,'UN','UNIDADE',1.0000,'2026-07-29 11:21:26','1'),
- (2,'BD','',1.0000,'2026-07-29 11:21:26','1'),
- (3,'CM','',1.0000,'2026-07-29 11:21:26','1'),
- (4,'CX','CAIXA',1.0000,'2026-07-29 11:21:26','1'),
- (5,'DZ','DUZIA',12.0000,'2026-07-29 11:21:26','1'),
- (6,'FD','FARDO',1.0000,'2026-07-29 11:21:26','1'),
- (7,'GL','',1.0000,'2026-07-29 11:21:26','1'),
- (8,'GR','',1.0000,'2026-07-29 11:21:26','1'),
- (9,'KG','',1.0000,'2026-07-29 11:21:26','1'),
- (10,'LT','LATA',1.0000,'2026-07-29 11:21:26','1'),
- (11,'M2','METRO QUADRADO',1.0000,'2026-07-29 11:21:26','1'),
- (12,'M3','METRO CUBICO',1.0000,'2026-07-29 11:21:26','1'),
- (13,'MG','',1.0000,'2026-07-29 11:21:26','1'),
- (14,'ML','',1.0000,'2026-07-29 11:21:26','1'),
- (15,'MM','',1.0000,'2026-07-29 11:21:26','1'),
- (16,'PC','PACOTE',1.0000,'2026-07-29 11:21:26','1'),
- (17,'JG','JOGO',1.0000,'2026-07-29 11:21:26','1'),
- (18,'PC','PECA',1.0000,'2026-07-29 11:21:26','1'),
- (19,'CJ','',1.0000,'2026-07-29 11:21:26','1'),
- (20,'RL','',1.0000,'2026-07-29 11:21:26','1'),
- (21,'SC','',1.0000,'2026-07-29 11:21:26','1'),
- (22,'PAR','',1.0000,'2026-07-29 11:21:26','1'),
- (23,'VD','VIDRO',1.0000,'2026-07-29 11:21:26','1'),
- (24,'FR','FRASCO',1.0000,'2026-07-29 11:21:26','1'),
- (25,'TB','TABLETE',1.0000,'2026-07-29 11:21:26','1'),
- (26,'EV','ENVELOPE',1.0000,'2026-07-29 11:21:26','1'),
- (27,'PT','',1.0000,'2026-07-29 11:21:26','1'),
- (28,'FL','FLACONETE',1.0000,'2026-07-29 11:21:26','1'),
- (29,'BG','',1.0000,'2026-07-29 11:21:26','1'),
- (30,'CT','CARTAO',1.0000,'2026-07-29 11:21:26','1'),
- (31,'DP','',1.0000,'2026-07-29 11:21:26','1'),
- (32,'CX','CX3',3.0000,'2026-07-29 11:21:26','1'),
- (33,'CX','CX06',6.0000,'2026-07-29 11:21:26','1'),
- (34,'CX','CX12',12.0000,'2026-07-29 11:21:26','1'),
- (35,'CX','CX24',24.0000,'2026-07-29 11:21:26','1'),
- (36,'CX','CX48',48.0000,'2026-07-29 11:21:26','1');
+ (1,'UN','UNIDADE',1.0000,'2026-11-03 16:56:20','1'),
+ (2,'BD','',1.0000,'2026-11-03 16:56:20','1'),
+ (3,'CM','',1.0000,'2026-11-03 16:56:20','1'),
+ (4,'CX','CAIXA',1.0000,'2026-11-03 16:56:20','1'),
+ (5,'DZ','DUZIA',12.0000,'2026-11-03 16:56:20','1'),
+ (6,'FD','FARDO',1.0000,'2026-11-03 16:56:20','1'),
+ (7,'GL','',1.0000,'2026-11-03 16:56:20','1'),
+ (8,'GR','',1.0000,'2026-11-03 16:56:20','1'),
+ (9,'KG','',1.0000,'2026-11-03 16:56:20','1'),
+ (10,'LT','LATA',1.0000,'2026-11-03 16:56:20','1'),
+ (11,'M2','METRO QUADRADO',1.0000,'2026-11-03 16:56:20','1'),
+ (12,'M3','METRO CUBICO',1.0000,'2026-11-03 16:56:20','1'),
+ (13,'MG','',1.0000,'2026-11-03 16:56:20','1'),
+ (14,'ML','',1.0000,'2026-11-03 16:56:20','1'),
+ (15,'MM','',1.0000,'2026-11-03 16:56:20','1'),
+ (16,'PC','PACOTE',1.0000,'2026-11-03 16:56:20','1'),
+ (17,'JG','JOGO',1.0000,'2026-11-03 16:56:20','1'),
+ (18,'PC','PECA',1.0000,'2026-11-03 16:56:20','1'),
+ (19,'CJ','',1.0000,'2026-11-03 16:56:20','1'),
+ (20,'RL','',1.0000,'2026-11-03 16:56:20','1'),
+ (21,'SC','',1.0000,'2026-11-03 16:56:20','1'),
+ (22,'PAR','',1.0000,'2026-11-03 16:56:20','1'),
+ (23,'VD','VIDRO',1.0000,'2026-11-03 16:56:20','1'),
+ (24,'FR','FRASCO',1.0000,'2026-11-03 16:56:20','1'),
+ (25,'TB','TABLETE',1.0000,'2026-11-03 16:56:20','1'),
+ (26,'EV','ENVELOPE',1.0000,'2026-11-03 16:56:20','1'),
+ (27,'PT','',1.0000,'2026-11-03 16:56:20','1'),
+ (28,'FL','FLACONETE',1.0000,'2026-11-03 16:56:20','1'),
+ (29,'BG','',1.0000,'2026-11-03 16:56:20','1'),
+ (30,'CT','CARTAO',1.0000,'2026-11-03 16:56:20','1'),
+ (31,'DP','',1.0000,'2026-11-03 16:56:20','1'),
+ (32,'CX','CX3',3.0000,'2026-11-03 16:56:20','1'),
+ (33,'CX','CX06',6.0000,'2026-11-03 16:56:20','1'),
+ (34,'CX','CX12',12.0000,'2026-11-03 16:56:20','1'),
+ (35,'CX','CX24',24.0000,'2026-11-03 16:56:20','1'),
+ (36,'CX','CX48',48.0000,'2026-11-03 16:56:20','1');
 /*!40000 ALTER TABLE `unidade` ENABLE KEYS */;
 
 
@@ -30015,7 +30107,7 @@ CREATE TABLE `usuario` (
 
 /*!40000 ALTER TABLE `usuario` DISABLE KEYS */;
 INSERT INTO `usuario` (`id`,`id_empresa`,`id_funcao`,`cpf`,`rg`,`nome`,`endereco`,`telefone`,`celular`,`ctps`,`salario`,`login`,`senha`,`senha_fp`,`comissao`,`desconto_permitidocr`,`desconto_permitido`,`acrescimo_permitido`,`pode_fp`,`pode_forcavenda`,`pode_forcavenda_rota`,`data_nascimento`,`data_admissao`,`data_demissao`,`data_afastamento`,`permissoes`,`obs`,`status`,`datahora_alteracao`) VALUES 
- (1,1,1,'','','LC SISTEMAS','','','','',0.0000,'ADMIN','a','',NULL,NULL,99.0000,NULL,'NAO','NAO','NAO',NULL,NULL,NULL,NULL,'LIBERAR_SISTEMA,PDV_TELA,PDV_ABERTURA_CAIXA,PDV_ABRIR_GAVETA,PDV_ALTERAR_PRECO,PDV_ALTERAR_TABELA_PRECO,PDV_ALTERAR_QUANTIDADE,PDV_BALANCA_CHECKOUT_CAPTURAR_PESO_DIGITADO,PDV_BALCAO_SALVAR,PDV_CANCELAR_CUPOM_FINALIZADO,PDV_CANCELAR_CUPOM_TELA,PDV_CANCELAR_ITEM,PDV_CLIENTE_LIMITE_EXCEDIDO,PDV_CLIENTE_TITULOS_ABERTO,PDV_CONSULTAR_PRECO_PRODUTO,PDV_DESCONTO_ITEM,PDV_FECHAMENTO_DE_CAIXA_IMPRESSAO,PDV_FECHAMENTO_DE_CAIXA_IMPRIMIR,PDV_FECHAMENTO_DE_CAIXA_MONITOR,PDV_FECHAMENTO_DE_CAIXA_TELA,PDV_PESQUISAR_PARA_ATENDIMENTO,PDV_PESQUISAR_PRODUTO_TELA,PDV_RECEBIMENTO_DE_TITULOS,PDV_RECEBIMENTO_EDITAR_JUROS_MULTA,PDV_REIMPRESSAO_CUPOM,PDV_SANGRIA,PDV_SUPRIMENTO,PDV_TEF_ADM,OS_TELA,OS_ALTERAR_PRECO_PRODUTO,OS_ALTERAR_PRECO_SERVICO,OS_EXCLUIR,OS_PESQUISAR_ATENDIMENTOS_TODOS_USUARIOS,GOURMET_TELA,GOURMET_PEDIDO,GOURMET_PARA_CAIXA,GOURMET_PRE_CONTA,GOURMET_TRANSFERIR,GOURMET_TRANSFERIR_ITEM,GOURMET_CANCELAR_ITEM,GOURMET_PARA_ATENDIMENTO,GOURMET_EXCLUIR,GOURMET_COMANDA_MESA_EXCLUSIVO,BALCAO_TELA,BALCAO_SALVAR_ATENDIMENTO,BALCAO_SALVAR_IMPRIMIR,BALCAO_PV_CAIXA,BALCAO_CONSULTAR_TITULOS,BALCAO_ALTERAR_PRECO,BALCAO_EXCLUIR,BALCAO_PESQUISAR_ATENDIMENTOS_BALCAO,BALCAO_PESQUISAR_ATENDIMENTOS_TODOS_USUARIOS,BALCAO_PRAZO_VALIDADE_EXPIRADO,BALCAO_CANCELAR_ITEM,BALCAO_INFORMACOES_ITEM,BALCAO_MENU_HITORICO_COMPRAS_CLIENTE,PEDIDO_VENDA_TELA,PEDIDO_VENDA_EXCLUIR,PEDIDO_VENDA_ACRESCIMO_DESCONTO,PEDIDO_VENDA_ALTERAR_PRECO,FORCA_VENDAS_TELA,FORCA_VENDAS_CONFIGURACAO,FORCA_VENDAS_ALTERAR_PRECO_APP,FATURAMENTO_TELA,DEVOLUCAO_TELA,RETAGUARDA_TELA,RETAGUARDA_IMPRESSAO,RETAGUARDA_CANCELAR,CONFERENCIA_ESTOQUE,CONTROLE_ENTREGA_EXPEDICAO,CONTROLE_ENTREGA_RETIRA,CONTROLE_ENTREGA_ROMANEIO,ESTOQUE_AJUSTE_CONTAGEM_DE_ESTOQUE,ESTOQUE_AJUSTE_TELA,ESTOQUE_ATUALIZACAO_DE_PRECO,ESTOQUE_BALANCAS,ESTOQUE_CADASTRO_DE_IMPOSTOS,ESTOQUE_CATEGORIA_SUBCATEGORIA,ESTOQUE_ENTRADA,ESTOQUE_ENTRADA_CANCELAR,ESTOQUE_ENTRADA_CONCLUIR,ESTOQUE_ENTRADA_CONFERENCIA_CEGA_MOBILE,ESTOQUE_ENTRADA_CONFERENCIA_CONCLUIR_DIVERGENCIA,ESTOQUE_ENTRADA_DUPLICAR,ESTOQUE_ENTRADA_PRECIFICACAO,ESTOQUE_ENTRADA_SALVAR,ESTOQUE_ENTRADA_EDITAR_ITEM,ESTOQUE_ENTRADA_TRANSFERENCIA,ESTOQUE_ETIQUETAS,ESTOQUE_INVENTARIO_TELA,ESTOQUE_LOTE,ESTOQUE_PRODUTOS,ESTOQUE_SAIDA,ESTOQUE_SAIDA_CANCELAR,ESTOQUE_TERMINAL_CONSULTA,ESTOQUE_TRANSFERENCIA_EMPRESA_CANCELAR,ESTOQUE_TRANSFERENCIA_EMPRESA_TELA,ESTOQUE_TRANSFERENCIA_LOCAL_CANCELAR,ESTOQUE_TRANSFERENCIA_LOCAL_TELA,CADASTRO_CAIXA,CADASTRO_CEST,CADASTRO_CESTA_BOLSA,CADASTRO_CLIENTE,CADASTRO_CLIENTE_LIMITE_CREDITO,CADASTRO_COMANDA_MESA,CADASTRO_CONTA_BANCARIA,CADASTRO_CONTA_MOVIMENTO,CADASTRO_CONTABILISTA,CADASTRO_CONVENIO,CADASTRO_EMPRESA,CADASTRO_FABRICANTE,CADASTRO_FORNECEDOR,CADASTRO_FORMA_PAGAMENTO,CADASTRO_GRUPO_IMPRESSAO,CADASTRO_INTEGRADOR,CADASTRO_GRUPO_TRIBUTACAO,CADASTRO_GRUPO_TRIBUTACAO_ENTRADA,CADASTRO_AJUSTE_TRIBUTACAO,CADASTRO_KIT_DE_PRODUTOS,CADASTRO_LOCAL_ESTOQUE,CADASTRO_PLANO_DE_CONTAS,CADASTRO_PLANO_PAGAMENTO,CADASTRO_ROTAS,CADASTRO_SERVICO,CADASTRO_TRANSPORTADORA,CADASTRO_UF,CADASTRO_UNIDADE,CADASTRO_USUARIO,CADASTRO_VEICULO,CADASTRO_VOUCHER,CONFIGURACAO_PARAMENTROS,CONFIGURACAO_PDV,CONFIGURACAO_ATULIZA_PRECO_FARMACIAS,CONFIGURACAO_ATULIZA_PRECO_NORMAL,CONFIGURACAO_IMPORTAR_IPBT,CONFIGURACAO_IMPORTAR_EXPORTAR_TABELAS,LCPAY_GERENCIADOR,LCPAY_CONFIGURACAO,SMART_TEF_GERENCIADOR,SMART_TEF_CONFIGURACAO,SHIPAY_GERENCIADOR,SHIPAY_CONFIGURACAO,IMENDES_GERENCIADOR,IMENDES_CONFIGURACAO,MERCADO_PAGO_POINT_GERENCIADOR,MERCADO_PAGO_POINT_CONFIGURACAO,FINACEIRO_CONTROLE_CAIXA_TELA,FINACEIRO_CONTROLE_CAIXA_EDITAR,FINACEIRO_CONTROLE_CAIXA_EXCLUIR,FINACEIRO_CONTROLE_CARTA_CREDITO,FINACEIRO_CONTROLE_CARTA_CREDITO_CANCELAR,FINACEIRO_CONTROLE_CARTA_CREDITO_SEGUNDA_VIA,FINACEIRO_CONTROLE_FIDELIDADE,FINACEIRO_CONTROLE_CARTOES,FINACEIRO_REMESSA_BANCARIA,RECEBER_RECEBIDAS_TELA,RECEBER_RECEBIDAS_NOVO,RECEBER_RECEBIDAS_BAIXAR,RECEBER_RECEBIDAS_ALTERAR,RECEBER_RECEBIDAS_EXCLUIR,RECEBER_RECEBIDAS_IMPRIMIR,RECEBER_RECEBIDAS_RECIBO,RECEBER_RECEBIDAS_PESQUISAR,RECEBER_RECEBIDAS_EXTORNAR,RECEBER_RECEBIDAS_DUPLICAR,RECEBER_RECEBIDAS_VISUALIZAR,RECEBER_RECEBIDAS_EDITAR_JUROS_MULTA,PAGAR_PAGAS_TELA,PAGAR_PAGAS_NOVO,PAGAR_PAGAS_PAGAR,PAGAR_PAGAS_ALTERAR,PAGAR_PAGAS_EXCLUIR,PAGAR_PAGAS_IMPRIMIR,PAGAR_PAGAS_RECIBO,PAGAR_PAGAS_PESQUISAR,PAGAR_PAGAS_EXTORNAR,PAGAR_PAGAS_DUPLICAR,PAGAR_PAGAS_VISUALIZAR,PAGAR_PAGAS_EDITAR_JUROS_MULTA,FISCAL_NFE_TELA,FISCAL_NFE_CONFIGURACAO,FISCAL_NFE_EXCLUIR,FISCAL_NFE_CANCELAR,FISCAL_NFCE_TELA,FISCAL_NFCE_TELA_TRANSMITIR_TODOS,FISCAL_NFCE_TELA_ATUALIZAR_TRIBUTACOES,FISCAL_NFCE_CONFIGURACAO,FISCAL_MDE_TELA,FISCAL_MDE_CONFIGURACAO,FISCAL_MDFE_TELA,FISCAL_MDFE_CONFIGURACAO,FISCAL_CTE_TELA,FISCAL_CTE_CONFIGURACAO,FISCAL_SINTEGRA_TELA,FISCAL_SPED_TELA,FARMA_SNGPC_TELA,FARMA_SNGPC_RELATORIOS,FARMA_SNGPC_CONFIGURACAO,FARMA_F_POP_AUTORIZADOR,FARMA_F_POP_GERENCIADOR,FARMA_F_POP_CONFIGURACAO,FARMA_F_POP_PRECO_LIVRE,FARMA_PBM_GERENCIADOR,FARMA_PBM_CONFIGURACAO,FARMA_ABCFARMA_ATUALIZACAO_PRECO,FARMA_ABCFARMA_CONFIGURACAO,FARMA_PHARMACOS_ATUALIZACAO_PRECO,FARMA_PHARMACOS_CONFIGURACAO,FARMA_ATUALIZACAO_DE_PRECO_LC,RELATORIOS_ESTOQUE,RELATORIOS_VENDA,RELATORIOS_CAIXA,RELATORIOS_FINANCEIRO,RELATORIOS_OS,RELATORIOS_GOURMET,RELATORIOS_CADASTROS,RELATORIOS_FISCAL,DASHBOARD_TELA,MULTIEMPRESA_TELA','','ADMITIDO','2026-07-29 11:21:26');
+ (1,1,1,'','','LC SISTEMAS','','','','',0.0000,'ADMIN','a','',NULL,NULL,99.0000,NULL,'NAO','NAO','NAO',NULL,NULL,NULL,NULL,'LIBERAR_SISTEMA,PDV_TELA,PDV_ABERTURA_CAIXA,PDV_ABRIR_GAVETA,PDV_ALTERAR_PRECO,PDV_ALTERAR_TABELA_PRECO,PDV_ALTERAR_QUANTIDADE,PDV_BALANCA_CHECKOUT_CAPTURAR_PESO_DIGITADO,PDV_BALCAO_SALVAR,PDV_CANCELAR_CUPOM_FINALIZADO,PDV_CANCELAR_CUPOM_TELA,PDV_CANCELAR_ITEM,PDV_CLIENTE_LIMITE_EXCEDIDO,PDV_CLIENTE_TITULOS_ABERTO,PDV_CONSULTAR_PRECO_PRODUTO,PDV_DESCONTO_ITEM,PDV_FECHAMENTO_DE_CAIXA_IMPRESSAO,PDV_FECHAMENTO_DE_CAIXA_IMPRIMIR,PDV_FECHAMENTO_DE_CAIXA_MONITOR,PDV_FECHAMENTO_DE_CAIXA_TELA,PDV_PESQUISAR_PARA_ATENDIMENTO,PDV_PESQUISAR_PRODUTO_TELA,PDV_RECEBIMENTO_DE_TITULOS,PDV_RECEBIMENTO_EDITAR_JUROS_MULTA,PDV_REIMPRESSAO_CUPOM,PDV_SANGRIA,PDV_SUPRIMENTO,PDV_TEF_ADM,OS_TELA,OS_ALTERAR_PRECO_PRODUTO,OS_ALTERAR_PRECO_SERVICO,OS_EXCLUIR,OS_PESQUISAR_ATENDIMENTOS_TODOS_USUARIOS,GOURMET_TELA,GOURMET_PEDIDO,GOURMET_PARA_CAIXA,GOURMET_PRE_CONTA,GOURMET_TRANSFERIR,GOURMET_TRANSFERIR_ITEM,GOURMET_CANCELAR_ITEM,GOURMET_PARA_ATENDIMENTO,GOURMET_EXCLUIR,GOURMET_COMANDA_MESA_EXCLUSIVO,BALCAO_TELA,BALCAO_SALVAR_ATENDIMENTO,BALCAO_SALVAR_IMPRIMIR,BALCAO_PV_CAIXA,BALCAO_CONSULTAR_TITULOS,BALCAO_ALTERAR_PRECO,BALCAO_EXCLUIR,BALCAO_PESQUISAR_ATENDIMENTOS_BALCAO,BALCAO_PESQUISAR_ATENDIMENTOS_TODOS_USUARIOS,BALCAO_PRAZO_VALIDADE_EXPIRADO,BALCAO_CANCELAR_ITEM,BALCAO_INFORMACOES_ITEM,BALCAO_MENU_HITORICO_COMPRAS_CLIENTE,PEDIDO_VENDA_TELA,PEDIDO_VENDA_EXCLUIR,PEDIDO_VENDA_ACRESCIMO_DESCONTO,PEDIDO_VENDA_ALTERAR_PRECO,FORCA_VENDAS_TELA,FORCA_VENDAS_CONFIGURACAO,FORCA_VENDAS_ALTERAR_PRECO_APP,FATURAMENTO_TELA,DEVOLUCAO_TELA,RETAGUARDA_TELA,RETAGUARDA_IMPRESSAO,RETAGUARDA_CANCELAR,CONFERENCIA_ESTOQUE,CONTROLE_ENTREGA_EXPEDICAO,CONTROLE_ENTREGA_RETIRA,CONTROLE_ENTREGA_ROMANEIO,ESTOQUE_AJUSTE_CONTAGEM_DE_ESTOQUE,ESTOQUE_AJUSTE_TELA,ESTOQUE_ATUALIZACAO_DE_PRECO,ESTOQUE_BALANCAS,ESTOQUE_CADASTRO_DE_IMPOSTOS,ESTOQUE_CATEGORIA_SUBCATEGORIA,ESTOQUE_ENTRADA,ESTOQUE_ENTRADA_CANCELAR,ESTOQUE_ENTRADA_CONCLUIR,ESTOQUE_ENTRADA_CONFERENCIA_CEGA_MOBILE,ESTOQUE_ENTRADA_CONFERENCIA_CONCLUIR_DIVERGENCIA,ESTOQUE_ENTRADA_DUPLICAR,ESTOQUE_ENTRADA_PRECIFICACAO,ESTOQUE_ENTRADA_SALVAR,ESTOQUE_ENTRADA_EDITAR_ITEM,ESTOQUE_ENTRADA_TRANSFERENCIA,ESTOQUE_ETIQUETAS,ESTOQUE_INVENTARIO_TELA,ESTOQUE_LOTE,ESTOQUE_PRODUTOS,ESTOQUE_SAIDA,ESTOQUE_SAIDA_CANCELAR,ESTOQUE_TERMINAL_CONSULTA,ESTOQUE_TRANSFERENCIA_EMPRESA_CANCELAR,ESTOQUE_TRANSFERENCIA_EMPRESA_TELA,ESTOQUE_TRANSFERENCIA_LOCAL_CANCELAR,ESTOQUE_TRANSFERENCIA_LOCAL_TELA,CADASTRO_CAIXA,CADASTRO_CEST,CADASTRO_CESTA_BOLSA,CADASTRO_CLIENTE,CADASTRO_CLIENTE_LIMITE_CREDITO,CADASTRO_COMANDA_MESA,CADASTRO_CONTA_BANCARIA,CADASTRO_CONTA_MOVIMENTO,CADASTRO_CONTABILISTA,CADASTRO_CONVENIO,CADASTRO_EMPRESA,CADASTRO_FABRICANTE,CADASTRO_FORNECEDOR,CADASTRO_FORMA_PAGAMENTO,CADASTRO_GRUPO_IMPRESSAO,CADASTRO_INTEGRADOR,CADASTRO_GRUPO_TRIBUTACAO,CADASTRO_GRUPO_TRIBUTACAO_ENTRADA,CADASTRO_AJUSTE_TRIBUTACAO,CADASTRO_KIT_DE_PRODUTOS,CADASTRO_LOCAL_ESTOQUE,CADASTRO_PLANO_DE_CONTAS,CADASTRO_PLANO_PAGAMENTO,CADASTRO_ROTAS,CADASTRO_SERVICO,CADASTRO_TRANSPORTADORA,CADASTRO_UF,CADASTRO_UNIDADE,CADASTRO_USUARIO,CADASTRO_VEICULO,CADASTRO_VOUCHER,CONFIGURACAO_PARAMENTROS,CONFIGURACAO_PDV,CONFIGURACAO_ATULIZA_PRECO_FARMACIAS,CONFIGURACAO_ATULIZA_PRECO_NORMAL,CONFIGURACAO_IMPORTAR_IPBT,CONFIGURACAO_IMPORTAR_EXPORTAR_TABELAS,LCPAY_GERENCIADOR,LCPAY_CONFIGURACAO,SMART_TEF_GERENCIADOR,SMART_TEF_CONFIGURACAO,SHIPAY_GERENCIADOR,SHIPAY_CONFIGURACAO,IMENDES_GERENCIADOR,IMENDES_CONFIGURACAO,MERCADO_PAGO_POINT_GERENCIADOR,MERCADO_PAGO_POINT_CONFIGURACAO,FINACEIRO_CONTROLE_CAIXA_TELA,FINACEIRO_CONTROLE_CAIXA_EDITAR,FINACEIRO_CONTROLE_CAIXA_EXCLUIR,FINACEIRO_CONTROLE_CARTA_CREDITO,FINACEIRO_CONTROLE_CARTA_CREDITO_CANCELAR,FINACEIRO_CONTROLE_CARTA_CREDITO_SEGUNDA_VIA,FINACEIRO_CONTROLE_FIDELIDADE,FINACEIRO_CONTROLE_CARTOES,FINACEIRO_REMESSA_BANCARIA,RECEBER_RECEBIDAS_TELA,RECEBER_RECEBIDAS_NOVO,RECEBER_RECEBIDAS_BAIXAR,RECEBER_RECEBIDAS_ALTERAR,RECEBER_RECEBIDAS_EXCLUIR,RECEBER_RECEBIDAS_IMPRIMIR,RECEBER_RECEBIDAS_RECIBO,RECEBER_RECEBIDAS_PESQUISAR,RECEBER_RECEBIDAS_EXTORNAR,RECEBER_RECEBIDAS_DUPLICAR,RECEBER_RECEBIDAS_VISUALIZAR,RECEBER_RECEBIDAS_EDITAR_JUROS_MULTA,PAGAR_PAGAS_TELA,PAGAR_PAGAS_NOVO,PAGAR_PAGAS_PAGAR,PAGAR_PAGAS_ALTERAR,PAGAR_PAGAS_EXCLUIR,PAGAR_PAGAS_IMPRIMIR,PAGAR_PAGAS_RECIBO,PAGAR_PAGAS_PESQUISAR,PAGAR_PAGAS_EXTORNAR,PAGAR_PAGAS_DUPLICAR,PAGAR_PAGAS_VISUALIZAR,PAGAR_PAGAS_EDITAR_JUROS_MULTA,FISCAL_NFE_TELA,FISCAL_NFE_CONFIGURACAO,FISCAL_NFE_EXCLUIR,FISCAL_NFE_CANCELAR,FISCAL_NFCE_TELA,FISCAL_NFCE_TELA_TRANSMITIR_TODOS,FISCAL_NFCE_TELA_ATUALIZAR_TRIBUTACOES,FISCAL_NFCE_CONFIGURACAO,FISCAL_MDE_TELA,FISCAL_MDE_CONFIGURACAO,FISCAL_MDFE_TELA,FISCAL_MDFE_CONFIGURACAO,FISCAL_CTE_TELA,FISCAL_CTE_CONFIGURACAO,FISCAL_SINTEGRA_TELA,FISCAL_SPED_TELA,FARMA_SNGPC_TELA,FARMA_SNGPC_RELATORIOS,FARMA_SNGPC_CONFIGURACAO,FARMA_F_POP_AUTORIZADOR,FARMA_F_POP_GERENCIADOR,FARMA_F_POP_CONFIGURACAO,FARMA_F_POP_PRECO_LIVRE,FARMA_PBM_GERENCIADOR,FARMA_PBM_CONFIGURACAO,FARMA_ABCFARMA_ATUALIZACAO_PRECO,FARMA_ABCFARMA_CONFIGURACAO,FARMA_PHARMACOS_ATUALIZACAO_PRECO,FARMA_PHARMACOS_CONFIGURACAO,FARMA_ATUALIZACAO_DE_PRECO_LC,RELATORIOS_ESTOQUE,RELATORIOS_VENDA,RELATORIOS_CAIXA,RELATORIOS_FINANCEIRO,RELATORIOS_OS,RELATORIOS_GOURMET,RELATORIOS_CADASTROS,RELATORIOS_FISCAL,DASHBOARD_TELA,MULTIEMPRESA_TELA','','ADMITIDO','2026-11-03 16:56:20');
 /*!40000 ALTER TABLE `usuario` ENABLE KEYS */;
 
 
@@ -30080,7 +30172,7 @@ CREATE TABLE `venda` (
   `sub_total` double(12,4) DEFAULT NULL,
   `total_custo` double(12,4) DEFAULT '0.0000',
   `total_cmv` double(12,4) DEFAULT '0.0000',
-  `valor_recadado` double(12,4) DEFAULT NULL,
+  `valor_recadado` double(12,4) DEFAULT '0.0000',
   `valor_troco` double(12,4) DEFAULT NULL,
   `obs` longtext,
   PRIMARY KEY (`id`)

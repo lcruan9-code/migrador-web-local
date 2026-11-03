@@ -31,8 +31,18 @@ import java.util.Map;
 public class NexPagarStep extends StepBase {
 
     private static final int MAX_NUMERO_NF = 15;
-    /** O que cabe em {@code numero_boleto} no LC. */
-    private static final int MAX_BOLETO = 20;
+    /**
+     * O que cabe em {@code numero_boleto} no LC.
+     *
+     * <p>Era <b>20</b> até a 3.2.1_17 do LC (03/11/2026), e por isso a linha digitável de
+     * <b>44 dígitos</b> do NEX não cabia e ia inteira para a observação. A coluna passou a
+     * {@code varchar(60)} nessa versão, então agora ela entra no campo próprio. O desvio para a
+     * obs continua aqui como rede: boleto maior que isso ainda existe (código de barras de
+     * concessionária chega a 48, e há origem que grava a linha com pontuação).
+     *
+     * <p>Só o {@code pagar} abriu — {@code receber.numero_boleto} segue em {@code varchar(20)}.
+     */
+    private static final int MAX_BOLETO = 60;
 
     @Override public String getNome() { return "PagarStep"; }
 
@@ -89,9 +99,9 @@ public class NexPagarStep extends StepBase {
                 if (lancamento.isEmpty()) lancamento = vencimento.isEmpty() ? hoje : vencimento;
                 if (vencimento.isEmpty()) vencimento = lancamento;
 
-                // numDoc e' a linha digitavel do boleto (44 digitos) e nao cabe em
-                // numero_boleto (20): cortada ali, viraria um numero que nao e' de nada. Quando
-                // nao couber, ela vai inteira para a observacao.
+                // numDoc e' a linha digitavel do boleto (44 digitos). Cortada, viraria um numero
+                // que nao e' de nada — entao ou cabe inteira em numero_boleto, ou vai inteira
+                // para a observacao. Desde a 3.2.1_17 do LC a coluna aceita 60 e os 44 cabem.
                 String doc = NexUtil.digitos(NexUtil.txt(r, "numDoc"));
                 String boleto = doc.length() <= MAX_BOLETO ? doc : "";
                 String obs = (doc.length() > MAX_BOLETO ? "LINHA DIGITAVEL: " + doc + "\n" : "")
