@@ -71,6 +71,11 @@ public final class RegistroSistemas {
         // fornecedor/cliente/cidade. Tributação por regime (CST tabela A/B). SEM receber/pagar
         // (tabelas do .txt são planilhas EXCEL, não estão no backup — só a view vw_contas_pagar_receber).
         MAP.put("linkpro", new Origem("postgres", "public", "postgres"));
+        // LE STORE (Automatec Sistemas): backup .backup do pg_dump custom, schema public. O banco
+        // de origem se chama "SOFTMOBILE" e o de referência veio do PostgreSQL 17.2, com 149
+        // tabelas. Produto/cliente/fornecedor + creceber/cpagar. Tributação por regime: a origem
+        // guarda CST e CSOSN em colunas separadas do mesmo produto.
+        MAP.put("lestore", new Origem("postgres", "public", "postgres"));
         // SIGECOM PLUS: backup .backup do PostgreSQL, schema public. Vem em duas formas — o
         // banco do servidor (produto+produtoi, grupo, icms, cliente, fornecedor, contapag,
         // venda) e o do PDV (so' a tabela pdvproduto). Qual chegou e' descoberto em execucao

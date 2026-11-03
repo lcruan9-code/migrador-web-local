@@ -561,3 +561,46 @@ exatamente um código de barras, e 724 dos 803 começam com 789 — a dança de 
 (referência → delete → LEFT JOIN → correção) vira, em memória, "primeiro código é referência;
 se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar: as 205 linhas de
 `conta_pagar_receber` são todas `positiva_negativa = 1`, e PAGAR fica bloqueado no portal.
+
+## 12. Lições do LE STORE / Automatec (promovido em 2026-11-03, banco Postgres 17 `SOFTMOBILE`)
+
+* **O nome do sistema não está no banco.** O backup se chama `SOFTMOBILE` (nome interno da
+  Automatec) e o produto é o LE STORE — a única pista dentro do banco é a coluna
+  `empresas.utiliza_lestore`. Quem procurar "le store" no dump não acha nada.
+
+* **A pergunta "esse código existe no LC?" é contra a tabela `cst` INTEIRA, não contra a do
+  regime.** Essa é a lição que vale para qualquer sistema cujo `.txt` tenha a forma
+  `if(x not in (select codigotributario from cst), <padrão>, <cadeia>)` seguido de um join com
+  `where tabela = 'A'` (ou `'B'`). A origem grava CSOSN na coluna de CST e vice-versa; é por isso
+  que a cadeia troca 400→41 no Normal e 40→300 no Simples. Conferir a existência só na tabela do
+  regime faz os dois caírem no padrão e a troca nunca acontecer. E traduzir o `.txt` como um
+  `switch` fechado com `default: null` é pior: no LE STORE os **168** produtos usam
+  `cst_consumidor = 40` e `cso_codigo = 400`, que existem no LC e por isso **passam direto** pela
+  cadeia — com o switch fechado os 168 sairiam sem CST. Travado em `LestoreTributacaoTest`.
+
+* **Coluna `cep_*` que não é CEP.** No `clientes` do LE STORE o endereço mora em `cep_004`
+  (logradouro), `cep_003` (bairro) e `cep_002` (o CEP de verdade). E `cli_005` não é telefone: é
+  o RG da pessoa física e a IE da jurídica.
+
+* **Telefone vai por prioridade, não por posição.** A origem tem `telefone1/2` e `celular1/2`
+  no fornecedor e o destino tem dois campos. O único fornecedor da base tem os dois fixos vazios
+  e só o celular preenchido — mandar `telefone1` direto para `fone`, como o script faz, entrega
+  fornecedor sem telefone nenhum.
+
+* **Comentário do analista no script é tarefa, não enfeite.** O bloco de estoque vinha com
+  `id_setor = 1 AND id_empresa = 1` e, ao lado, `## VERIFICAR OS SETORES E EMPRESAS` escrito pelo
+  próprio autor. Medido: um setor só ("LOJA"), 158 linhas, 6.404 unidades. Somar todos dá o mesmo
+  número aqui e não perde o estoque de quem tiver dois depósitos.
+
+* **Tabela vazia não é tabela ausente.** `creceber`, `creceber_parcela`, `cpagar` e
+  `cpagar_parcela` vieram com 0 linhas neste backup, mas existem, têm FK e o script do setor
+  migra o receber. Os steps foram escritos e exercitados com títulos inseridos na cópia
+  restaurada (aberto, baixado, cancelado, parcial por `valor_pago`, parcial por parcela, quitado
+  só pelas parcelas, sem contraparte). **Isso não substitui a conferência contra o relatório do
+  sistema antigo na primeira migração real com financeiro** — está registrado em
+  `docs/estado/lestore.md`.
+
+* **O `*_parcela` do LE STORE é pagamento, não carnê.** O que entrega é a estrutura:
+  `creceber_parcela` tem `id_formapgto` e `cpagar_parcela` tem `id_contacorrente` e `id_caixa`.
+  Por isso o que vai para o LC é o saldo (`valor` menos o maior entre `valor_pago` e a soma das
+  parcelas), e título com saldo zero não entra.

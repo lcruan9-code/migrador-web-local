@@ -434,6 +434,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("lestore".equalsIgnoreCase(sistema)) {
+            // LE STORE / Automatec PostgreSQL (schema public, banco de origem "SOFTMOBILE") —
+            // produto, cliente, fornecedor e o financeiro (creceber/cpagar). Tributação por
+            // regime, com o de-para do script do setor. Isolado em
+            // br.com.lcsistemas.syspdv.lestore.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.lestore.MigracaoLestore(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("vrsystem".equalsIgnoreCase(sistema)) {
             // E-Trade / VR System SQL Server (schema dbo) — receber E pagar saem de
             // Financeiro_Conta (Pagar_Receber R/P); o filtro Tipo='P' so' vale no receber.
