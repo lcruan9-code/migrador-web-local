@@ -182,6 +182,35 @@ Se o resumo, a documentacao e o codigo discordarem, **investigue e registre a di
 - O push atualiza **so o worker**. O portal precisa de
   `powershell -File deploy/Publicar-Producao.ps1 -Forcar`.
 
+## Ponytail: onde usar e onde nao usar
+
+O plugin `ponytail` esta instalado neste projeto (escopo project, `.claude/` fica fora do
+git). Ele manda escrever "a solucao mais preguicosa que funciona" e protege validacao,
+erro, seguranca e acessibilidade — **mas nao protege teste nem comentario**. Aqui essas
+duas coisas nao sao enfeite, e ja evitaram entrega furada mais de uma vez.
+
+**Nao podam, em nenhum nivel do ponytail:**
+
+- **Teste de regra de negocio.** Foi teste que pegou o CST 60 virando 102 no SIMPLES (ST
+  perdida, PDV cobrando ICMS ja retido) e a tabela `IDCLIENTEFORNECEDOR` que nao era ponte
+  no LSI NS GESTOR — esse foi para producao antes do teste existir.
+- **Comentario que registra MEDICAO.** O numero e a data sao a prova: "1.602 EAN-13 com
+  digito invalido", "impProSE parada desde 04/09, 0 dos 603 produtos novos", "status 0
+  coincide com datpag nula em 27.771 titulos nos dois sentidos". Sem isso, o proximo a
+  mexer refaz a medicao ou, pior, confia no nome da coluna.
+- **Comentario que diz POR QUE a regra e contraintuitiva.** `pro00_codfab` se chama
+  fabricante e e fornecedor; `pro00_tipo = 't'` e o campo ativo. Codigo sem esse recado
+  parece errado e alguem "conserta".
+- O **portao** (`docs/CONTRATO_MIGRACAO.md` secao 7) e a **prova contra a base real**
+  (secao 8).
+
+**Onde o ponytail ajuda:** tela e componente do portal, script de apoio, consulta de
+conferencia, refatoracao de codigo repetido, escolha de dependencia, e revisao de excesso
+em codigo que ja funciona (`/ponytail-review`).
+
+**Na pratica:** ao escrever step de migracao ou regra fiscal, `/ponytail lite` ou
+`/ponytail off`. No resto, pode deixar no padrao.
+
 ## Delegacao (Opus orquestra, Haiku executa)
 
 **GATILHO — vale sem o usuario pedir.** Quando a mensagem trouxer um **banco de origem**
