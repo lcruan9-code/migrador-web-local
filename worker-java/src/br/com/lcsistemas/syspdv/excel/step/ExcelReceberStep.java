@@ -149,11 +149,20 @@ public class ExcelReceberStep extends StepBase {
                 Date vencto  = parseData(ExcelValores.campo(r, "vencimento"));
                 Date emissao = parseData(ExcelValores.campo(r, "emissao"));
 
-                // Sem emissão: 30 dias antes do vencimento (e só então a data de hoje).
-                Date lancamento = emissao != null ? emissao
+                // Lancamento e campo PROPRIO quando a planilha o separa da emissao — ver a
+                // nota no ExcelPagarStep: os tres campos de data recebiam a emissao, e a
+                // revenda do CG7 (solicitacao 5310) viu o lancamento errado no contas a pagar.
+                Date lancOrigem = parseData(ExcelValores.campo(r, "lancamento"));
+
+                // Planilha que traz SO o lancamento continua preenchendo a emissao, e
+                // vice-versa: quem ja funcionava nao muda de resultado. Sem nenhum dos dois:
+                // 30 dias antes do vencimento (e so entao a data de hoje).
+                Date base = emissao != null ? emissao
+                    : lancOrigem != null ? lancOrigem
                     : vencto != null ? menosDias(vencto, DIAS_EMISSAO_ANTES_DO_VENCIMENTO)
                     : new Date(System.currentTimeMillis());
-                String emissaoDt = lancamento.toString() + " 00:00:00";
+                Date lancamento = lancOrigem != null ? lancOrigem : base;
+                String emissaoDt = base.toString() + " 00:00:00";
 
                 try {
                     pst.setInt(1, idCli);

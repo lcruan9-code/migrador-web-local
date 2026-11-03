@@ -85,7 +85,12 @@ const mapReceber = autoMapearColunas(hdrConta, "receber");
 eq(mapReceber.cliente_codigo, "Cliente/Fornecedor", "a contraparte é a chave do cliente");
 eq(mapReceber.documento, "Código", "Código é o número do título, não o do cliente");
 eq(mapReceber.valor, "Pend R$", "o que entra no LC é o saldo, não a base nem o pago");
-eq(mapReceber.emissao, "Lanç.", "Lanç. → emissão");
+/* "Lanç." passou a cair no campo LANÇAMENTO, que agora existe — antes ia para emissão
+   porque "lancamento" era sinônimo dela. O dado não se perde: quando a planilha traz uma
+   data só, o worker preenche a emissão a partir do lançamento (e vice-versa). Ver o bloco
+   "Emissão, lançamento e competência são TRÊS datas" mais abaixo. */
+eq(mapReceber.lancamento, "Lanç.", "Lanç. → lançamento");
+eq(mapReceber.emissao, undefined, "e não reivindica também a emissão");
 
 const mapPagar = autoMapearColunas(hdrConta, "pagar");
 eq(mapPagar.fornecedor_codigo, "Cliente/Fornecedor", "idem do lado do fornecedor");
@@ -326,6 +331,61 @@ eq(ufDoIbge("2304400"), "CE", "IBGE de Fortaleza → CE");
 eq(ufDoIbge("3550308"), "SP", "IBGE de São Paulo → SP");
 eq(ufDoIbge("230440"), "", "IBGE curto demais não vira UF");
 
+
+
+/* ── Emissão, lançamento e competência são TRÊS datas, não uma ─────────────
+   O título tem três datas distintas e o importador tratava todas como uma só: o campo
+   se chamava "Emissão / lançamento" e `lancamento` era sinônimo de `emissao`, então a
+   coluna DATA_LANCAMENTO da planilha nunca era mapeada e o worker repetia a emissão.
+
+   Apareceu no CG7 / CASA DE CARNE GOIANA (solicitação 5310, açougue): dos 19 títulos a
+   pagar, só 8 tinham lançamento igual à emissão. Os outros erravam de 1 a 24 dias — e os
+   dois que erravam por 1 dia chegaram no chamado como "vencimento com um dia de
+   diferença", mandando o diagnóstico para o lado errado (fuso horário). Era coluna
+   errada, não fuso.
+
+   O cabeçalho real tem as três lado a lado, dividindo o prefixo "DATA_": é a armadilha de
+   sempre do automap, e por isso cada uma precisa do nome exato. */
+const hdrCG7 = ["COD_CONTA", "COD_FORNECEDOR", "RAZAO_SOCIAL", "DATA_EMISSAO",
+                "DATA_LANCAMENTO", "TIPO_DESPESA", "DATA_VENCIMENTO", "DATA_PAGAMENTO",
+                "VALOR_PARCELA", "VALOR_DESCONTO", "VALOR_JUROS", "NUMERO_DOCUMENTO",
+                "DATA_COMPETENCIA"];
+const mapCG7 = autoMapearColunas(hdrCG7, "pagar");
+eq(mapCG7.emissao, "DATA_EMISSAO", "DATA_EMISSAO → emissão");
+eq(mapCG7.lancamento, "DATA_LANCAMENTO", "DATA_LANCAMENTO → lançamento, e não emissão");
+eq(mapCG7.competencia, "DATA_COMPETENCIA", "DATA_COMPETENCIA → competência");
+eq(mapCG7.vencimento, "DATA_VENCIMENTO", "DATA_VENCIMENTO → vencimento");
+eq(mapCG7.valor, "VALOR_PARCELA", "o valor continua sendo a parcela, não o desconto");
+
+/* A ordem das colunas no cabeçalho não pode trocar as três. */
+const mapInv = autoMapearColunas(
+  ["DATA_COMPETENCIA", "DATA_LANCAMENTO", "DATA_EMISSAO", "VALOR_PARCELA"], "pagar");
+eq(mapInv.emissao, "DATA_EMISSAO", "ordem invertida: emissão no lugar");
+eq(mapInv.lancamento, "DATA_LANCAMENTO", "ordem invertida: lançamento no lugar");
+eq(mapInv.competencia, "DATA_COMPETENCIA", "ordem invertida: competência no lugar");
+
+/* Planilha que traz UMA data só continua mapeando para emissão, como sempre foi — é o
+   caso da maioria dos clientes, e o worker completa o lançamento a partir dela. */
+const mapUmaData = autoMapearColunas(["Documento", "Emissão", "Vencimento", "Valor"], "pagar");
+eq(mapUmaData.emissao, "Emissão", "uma data só segue sendo emissão");
+eq(mapUmaData.lancamento, undefined, "e não inventa lançamento");
+
+/* O contas a receber tem o mesmo par de colunas e a mesma regra. */
+const mapRec = autoMapearColunas(
+  ["COD_CONTA", "DATA_EMISSAO", "DATA_LANCAMENTO", "DATA_VENCIMENTO", "VALOR_PARCELA"],
+  "receber");
+eq(mapRec.emissao, "DATA_EMISSAO", "receber: emissão");
+eq(mapRec.lancamento, "DATA_LANCAMENTO", "receber: lançamento separado");
+
+/* E a linha sai com as três datas separadas. */
+const linhasCG7 = linhasDaPlanilha({
+  fileName: "Contas_a_Pagar.xls", headers: hdrCG7, mapping: mapCG7,
+  rows: [["141", "8", "G & R", "2026-07-31", "2026-08-24 11:09:23", "F", "2027-01-21", "",
+          "163.80", "0.00", "0.00", "SN", "2026-12-28"]],
+}, "pagar");
+eq(linhasCG7[0].emissao, "2026-07-31", "emissão da linha");
+eq(linhasCG7[0].lancamento, "2026-08-24 11:09:23", "lançamento da linha, 24 dias depois");
+eq(linhasCG7[0].competencia, "2026-12-28", "competência da linha");
 
 /* ── As duas balanças: do setor e do checkout ──────────────────────────────
    O LC tem dois campos: pode_balanca (+ pode_fracionado), a balança do setor — o produto

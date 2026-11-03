@@ -582,7 +582,10 @@ export const CAMPOS_RECEBER: CampoExcel[] = [
   { key: "cliente_nome",   label: "Nome do cliente (liga por nome)" },
   { key: "documento",      label: "Documento / nº doc" },
   { key: "parcela",        label: "Parcela" },
-  { key: "emissao",        label: "Emissão / lançamento" },
+  /* Lançamento vem ANTES de emissão para reivindicar a coluna dele no auto-mapeamento:
+     "DATA_EMISSAO" e "DATA_LANCAMENTO" são vizinhas e dividem o prefixo. */
+  { key: "lancamento",     label: "Lançamento (quando a planilha separa de emissão)" },
+  { key: "emissao",        label: "Emissão" },
   { key: "vencimento",     label: "Vencimento" },
   { key: "valor",          label: "Valor", req: true },
   { key: "obs",            label: "Observação" },
@@ -616,7 +619,10 @@ export const CAMPOS_PAGAR: CampoExcel[] = [
   { key: "fornecedor_nome",   label: "Nome do fornecedor (liga por nome)" },
   { key: "documento",         label: "Documento / nº doc" },
   { key: "parcela",           label: "Parcela" },
-  { key: "emissao",           label: "Emissão / lançamento" },
+  /* Ver a nota em CAMPOS_RECEBER: lançamento antes de emissão por causa do automap. */
+  { key: "lancamento",        label: "Lançamento (quando a planilha separa de emissão)" },
+  { key: "emissao",           label: "Emissão" },
+  { key: "competencia",       label: "Competência" },
   { key: "vencimento",        label: "Vencimento" },
   { key: "valor",             label: "Valor em aberto", req: true },
   { key: "obs",               label: "Observação" },
@@ -764,7 +770,11 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     cliente_nome: ["cliente", "nome cliente", "nome"],
     documento: ["codigo", "documento", "doc", "nf", "titulo"],
     parcela: ["parcela"],
-    emissao: ["emissao", "lanc", "lancamento", "data emissao"],
+    /* "lancamento" saiu dos sinonimos de emissao e ganhou campo proprio: a planilha do
+       CG7 (solicitacao 5310) traz DATA_EMISSAO e DATA_LANCAMENTO como colunas vizinhas,
+       e sem campo para a segunda o worker repetia a emissao nas tres datas do titulo. */
+    lancamento: ["data lancamento", "data de lancamento", "lancamento", "lanc"],
+    emissao: ["data emissao", "data de emissao", "emissao"],
     vencimento: ["vencimento", "data vencimento", "venc"],
     // O que entra no LC é o SALDO ("Pend R$"), não a base nem o já pago.
     // "valor parcela" vem como sinônimo EXATO e na frente: sem ele o campo `parcela`
@@ -781,7 +791,9 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     fornecedor_nome: ["fornecedor", "nome fornecedor", "nome", "favorecido", "credor"],
     documento: ["codigo", "documento", "doc", "nf", "titulo"],
     parcela: ["parcela"],
-    emissao: ["emissao", "lanc", "lancamento", "data emissao"],
+    lancamento: ["data lancamento", "data de lancamento", "lancamento", "lanc"],
+    emissao: ["data emissao", "data de emissao", "emissao"],
+    competencia: ["data competencia", "data de competencia", "competencia"],
     vencimento: ["vencimento", "data vencimento", "venc"],
     valor: ["valor parcela", "valor do titulo", "pend r", "pendente", "valor em aberto",
             "saldo", "valor", "vlr", "total"],

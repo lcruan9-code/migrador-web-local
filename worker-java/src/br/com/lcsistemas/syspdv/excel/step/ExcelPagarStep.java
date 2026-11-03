@@ -136,17 +136,30 @@ public class ExcelPagarStep extends StepBase {
 
                 Date vencto  = parseData(ExcelValores.campo(r, "vencimento"));
                 Date emissao = parseData(ExcelValores.campo(r, "emissao"));
-                Date lancamento = emissao != null ? emissao
+                // Lancamento e competencia sao campos PROPRIOS quando a planilha os separa.
+                // Antes os tres recebiam a emissao, e a revenda via o lancamento errado: no
+                // CG7 (solicitacao 5310) so 8 dos 19 titulos tinham lancamento igual a
+                // emissao — os outros erravam de 1 a 24 dias, e os de 1 dia apareceram no
+                // chamado como "vencimento com um dia de diferenca".
+                Date lancOrigem  = parseData(ExcelValores.campo(r, "lancamento"));
+                Date compOrigem  = parseData(ExcelValores.campo(r, "competencia"));
+
+                // Planilha que traz SO o lancamento continua preenchendo a emissao, e
+                // vice-versa: quem ja funcionava nao muda de resultado.
+                Date base = emissao != null ? emissao
+                    : lancOrigem != null ? lancOrigem
                     : vencto != null ? menosDias(vencto, DIAS_EMISSAO_ANTES_DO_VENCIMENTO)
                     : new Date(System.currentTimeMillis());
+                Date lancamento  = lancOrigem != null ? lancOrigem : base;
+                Date competencia = compOrigem != null ? compOrigem : base;
                 String parcela = ExcelValores.campo(r, "parcela");
 
                 try {
                     pst.setInt(1, idForn.intValue());
                     pst.setDate(2, lancamento);                          // lancamento
-                    pst.setString(3, lancamento.toString() + " 00:00:00");   // emissao
+                    pst.setString(3, base.toString() + " 00:00:00");     // emissao
                     if (vencto != null) pst.setDate(4, vencto); else pst.setNull(4, Types.DATE);
-                    pst.setDate(5, lancamento);                          // competencia
+                    pst.setDate(5, competencia);                         // competencia
                     pst.setString(6, parcela.isEmpty() ? "1/1" : fit(parcela, 6));
                     pst.setDouble(7, valor);                             // valor_original
                     pst.setDouble(8, valor);                             // valor
