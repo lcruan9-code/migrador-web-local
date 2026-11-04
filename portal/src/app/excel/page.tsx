@@ -355,6 +355,9 @@ export default function ExcelImportPage() {
   const [uf, setUf]               = useState("");
   const [cidade, setCidade]       = useState("");
   const [cnpjDestino, setCnpj]    = useState("");
+  // Mesma lacuna que a tela do VELO tinha: o campo de CNPJ estava aqui, mas a flag não ia no
+  // corpo do /api/finalize — o worker recebia false e o pacote LC WEB nunca saía.
+  const [gerarLcWeb, setGerarLcWeb] = useState(false);
   const [ncmPadrao, setNcmPadrao] = useState("");
   const [estados, setEstados]     = useState<Estado[]>([]);
   const [cidades, setCidades]     = useState<Cidade[]>([]);
@@ -566,6 +569,7 @@ export default function ExcelImportPage() {
           regime,
           filename: "planilha.json",
           cnpjDestino: cnpjDestino.replace(/\D/g, ""),
+          gerarLcWeb,
         }),
       });
       const data = await fin.json();
@@ -898,6 +902,13 @@ export default function ExcelImportPage() {
             <div>
               <label style={labelStyle}>CNPJ destino (opcional)</label>
               <input style={selectStyle} value={cnpjDestino} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0000-00" />
+            </div>
+            <div>
+              <label style={labelStyle}>Saída LC WEB</label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.text }}>
+                <input type="checkbox" checked={gerarLcWeb} onChange={(e) => setGerarLcWeb(e.target.checked)} />
+                Gerar também o pacote .rar do LC WEB
+              </label>
             </div>
           </div>
           <p style={{ marginTop: 10, color: C.textMute, fontSize: 11.5 }}>

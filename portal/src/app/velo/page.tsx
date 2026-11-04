@@ -28,6 +28,10 @@ export default function VeloConectarPage() {
   const [uf, setUf] = useState("");
   const [cidade, setCidade] = useState("");
   const [cnpjDestino, setCnpj] = useState("");
+  // A saída LC WEB vale para qualquer origem — quem gera é o MigracaoEngine, depois dos steps,
+  // lendo o banco de destino. Esta tela tinha o campo de CNPJ mas não mandava a flag, então o
+  // worker recebia false e o pacote nunca saía.
+  const [gerarLcWeb, setGerarLcWeb] = useState(false);
   const [estados, setEstados] = useState<Estado[]>([]);
   const [cidades, setCidades] = useState<Cidade[]>([]);
 
@@ -115,7 +119,7 @@ export default function VeloConectarPage() {
       setLogs((l) => [...l, "[Portal] Finalizando e iniciando importação..."]);
       const fin = await fetch(`/api/finalize/${uuid}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sistema: "velosistemas", uf, cidade, regime, filename: "planilha.json", cnpjDestino: cnpjDestino.replace(/\D/g, "") }),
+        body: JSON.stringify({ sistema: "velosistemas", uf, cidade, regime, filename: "planilha.json", cnpjDestino: cnpjDestino.replace(/\D/g, ""), gerarLcWeb }),
       });
       const d = await fin.json();
       if (!fin.ok || !d.jobId) throw new Error(d.erro || d.error || "Falha ao iniciar o job.");
@@ -186,6 +190,10 @@ export default function VeloConectarPage() {
               </label>
               <label style={lbl()}>CNPJ destino (opcional)
                 <input value={cnpjDestino} onChange={(e) => setCnpj(e.target.value)} placeholder="só dígitos" style={inp()} />
+              </label>
+              <label style={{ ...lbl(), flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <input type="checkbox" checked={gerarLcWeb} onChange={(e) => setGerarLcWeb(e.target.checked)} />
+                Gerar também a saída LC WEB (.rar)
               </label>
             </div>
 
