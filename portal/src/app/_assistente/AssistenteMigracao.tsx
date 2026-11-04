@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import type { ChangeEvent, DragEvent } from "react";
+import type { ChangeEvent, CSSProperties, DragEvent } from "react";
 import * as XLSX from "xlsx";
 
 import "./assistente.css";
@@ -1032,6 +1032,42 @@ export default function AssistenteMigracao() {
     setCnpj(fmt);
   };
 
+  /**
+   * O switch da saída LC WEB, numa definição só.
+   *
+   * <p>Eram DOIS blocos iguais colados na tela — um no fluxo de banco, outro no de planilha — e
+   * o terceiro caso, o do VELO, ficou sem nenhum: quem traz os dados pela extensão caía no ramo
+   * `dadosVelo && planilhasCarregadas.length === 0`, que só mostra o aviso "nada a mapear". A
+   * opção simplesmente não existia na tela, e como `gerarLcWeb` nasce `false`, o pacote nunca
+   * era gerado — mesmo com o `/api/finalize` e o worker já preparados para receber a flag.
+   * Com uma definição só, o próximo ramo que aparecer não nasce sem o controle.
+   */
+  const blocoLcWeb = (estilo?: CSSProperties) => (
+    <div className={`switch-row ${gerarLcWeb ? "aberto" : ""}`} style={estilo}>
+      <div className="switch-head">
+        <button type="button" className={`switch ${gerarLcWeb ? "on" : ""}`}
+          aria-pressed={gerarLcWeb} onClick={alternarLcWeb} />
+        <div>
+          <b>Gerar também o pacote LC WEB (.rar)</b>
+          <span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span>
+        </div>
+      </div>
+      {gerarLcWeb && (
+        <div className="switch-extra">
+          <div className="field" style={{ maxWidth: 340 }}>
+            <label htmlFor="cnpj">CNPJ da empresa de destino</label>
+            <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
+              placeholder="00.000.000/0000-00" inputMode="numeric" autoFocus />
+            <div className="hint">
+              Vai no <code>exportacaoTabelas.xml</code> (tag <code>cnpj</code> da Empresa).
+              Se vazio, mantém o CNPJ padrão da base.
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   const sistemaSel = sistemaUI(sistema);
   const resultadosBusca = buscaSistema.trim().length >= 2 ? buscarSistemas(buscaSistema) : null;
   const pctExibido = jobId ? Math.round((progresso / Math.max(1, totalSteps)) * 100) : uploadPct;
@@ -1592,37 +1628,20 @@ export default function AssistenteMigracao() {
                     ))}
                     <div className="hint">Serão enviadas {tabelasEfetivas.length} tabela(s): {tabelasEfetivas.join(", ") || "—"}</div>
 
-                    <div className={`switch-row ${gerarLcWeb ? "aberto" : ""}`}>
-                      <div className="switch-head">
-                        <button type="button" className={`switch ${gerarLcWeb ? "on" : ""}`}
-                          aria-pressed={gerarLcWeb} onClick={alternarLcWeb} />
-                        <div>
-                          <b>Gerar também o pacote LC WEB (.rar)</b>
-                          <span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span>
-                        </div>
-                      </div>
-                      {gerarLcWeb && (
-                        <div className="switch-extra">
-                          <div className="field" style={{ maxWidth: 340 }}>
-                            <label htmlFor="cnpj">CNPJ da empresa de destino</label>
-                            <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
-                              placeholder="00.000.000/0000-00" inputMode="numeric" autoFocus />
-                            <div className="hint">
-                              Vai no <code>exportacaoTabelas.xml</code> (tag <code>cnpj</code> da Empresa).
-                              Se vazio, mantém o CNPJ padrão da base.
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                    {blocoLcWeb()}
                   </>
                 )}
 
                 {isExcel && dadosVelo && planilhasCarregadas.length === 0 && (
-                  <div className="map-note">
-                    ✓ Os dados vieram prontos do VELO ({totalDadosVelo.toLocaleString("pt-BR")} registro(s)) —
-                    já chaveados pelos campos do LC. Nada a mapear aqui; é só continuar.
-                  </div>
+                  <>
+                    <div className="map-note">
+                      ✓ Os dados vieram prontos do VELO ({totalDadosVelo.toLocaleString("pt-BR")} registro(s)) —
+                      já chaveados pelos campos do LC. Nada a mapear aqui; é só continuar.
+                    </div>
+                    {/* Não ter o que mapear não quer dizer não ter o que escolher: o pacote LC
+                        WEB independe da origem (o XML sai do H2 de destino, já migrado). */}
+                    {blocoLcWeb({ marginTop: 18 })}
+                  </>
                 )}
 
                 {isExcel && planilhasCarregadas.length > 0 && (
@@ -1630,34 +1649,7 @@ export default function AssistenteMigracao() {
                     <div className="map-note">
                       🔗 As colunas foram <b>mapeadas automaticamente</b> — ajuste o que precisar. Campos com <span style={{ color: "var(--red)" }}>*</span> são obrigatórios.
                     </div>
-                    {/* Mesmo bloco do fluxo de banco. O pacote LC WEB não depende da
-                        origem: o XML é escrito a partir do H2 de destino, que a esta
-                        altura já tem os dados da planilha migrados. O /api/finalize é
-                        o mesmo handler nos dois fluxos e já lia `gerarLcWeb` — só o
-                        portal é que não mandava. */}
-                    <div className={`switch-row ${gerarLcWeb ? "aberto" : ""}`} style={{ marginBottom: 18 }}>
-                      <div className="switch-head">
-                        <button type="button" className={`switch ${gerarLcWeb ? "on" : ""}`}
-                          aria-pressed={gerarLcWeb} onClick={alternarLcWeb} />
-                        <div>
-                          <b>Gerar também o pacote LC WEB (.rar)</b>
-                          <span>Além do <code>TabelasParaImportacao.sql</code>, entrega o <code>exportacaoTabelas.xml</code> para importação no LC WEB.</span>
-                        </div>
-                      </div>
-                      {gerarLcWeb && (
-                        <div className="switch-extra">
-                          <div className="field" style={{ maxWidth: 340 }}>
-                            <label htmlFor="cnpj">CNPJ da empresa de destino</label>
-                            <input id="cnpj" className="control" value={cnpj} onChange={onCnpj}
-                              placeholder="00.000.000/0000-00" inputMode="numeric" autoFocus />
-                            <div className="hint">
-                              Vai no <code>exportacaoTabelas.xml</code> (tag <code>cnpj</code> da Empresa).
-                              Se vazio, mantém o CNPJ padrão da base.
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                    {blocoLcWeb({ marginBottom: 18 })}
                     <div className="map-tabs">
                       {planilhasCarregadas.map((k) => (
                         <button key={k} type="button" className={`map-tab ${abaMapa === k ? "sel" : ""}`}
