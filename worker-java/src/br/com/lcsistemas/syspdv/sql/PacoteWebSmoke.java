@@ -78,6 +78,7 @@ public class PacoteWebSmoke {
             check(Files.exists(pasta.resolve("categorias_001.xml")), "categorias_001 existe (1 registro)");
             check(!Files.exists(pasta.resolve("produtos_001.xml")), "produto vazio -> sem arquivo");
             conferirReceber(pasta);
+            conferirPagamento(pasta, c);
             for (String proibido : new String[]{"ncm_001.xml","cest_001.xml","cfop_001.xml","cst_001.xml"}) {
                 check(!Files.exists(pasta.resolve(proibido)), "nao exporta " + proibido);
             }
@@ -157,6 +158,57 @@ public class PacoteWebSmoke {
     }
 
     static int falhas = 0;
+    /**
+     * As formas de pagamento do pacote LC WEB.
+     *
+     * <p><b>O defeito que isto trava</b> (04/11/2026, cliente MULHER BRASILEIRA): o pacote saía
+     * com o elemento {@code <pagameno>}, typo do ERP antigo que o código preservava de propósito.
+     * O LC 3.2.1_17 corrigiu o nome — {@code IETabela.EstruturaExportacaoWeb} do {@code PI.jar}
+     * declara {@code @XmlElement(name="pagamento")} e não tem "pagameno" em lugar nenhum —, e
+     * com o nome velho o JAXB do LC WEB não casa o elemento: a lista chega <b>vazia</b> e o
+     * cliente fica sem forma de pagamento nenhuma. Nada quebra, nada avisa.
+     *
+     * <p>Junto vinha um segundo defeito, que só apareceu porque ninguém olhava este arquivo: o
+     * recorte do snapshot procurava {@code "    <Pagamento>\n"} num recurso CRLF, achava -1
+     * sempre, e o fallback mudo mandava o dump do H2. Deu certo por acidente — o H2 tem as 15
+     * formas padrão do LC e o snapshot tinha 1 registro da amostra — mas faltava o aninhado
+     * {@code <contaMovimento>} que a entidade do LC tem.
+     */
+    static void conferirPagamento(Path pasta, Connection c) throws Exception {
+        Path arq = pasta.resolve("pagamento_001.xml");
+        check(Files.exists(arq), "pagamento_001 existe (sempre sai, como no ERP)");
+        String xml = ler(arq);
+
+        check(!xml.contains("<pagameno>"),
+              "NAO usa o typo <pagameno> do ERP antigo (o LC WEB ignora e a lista chega vazia)");
+        check(xml.contains("<Pagamento>") && xml.contains("<pagamento>"),
+              "wrapper <Pagamento> com registro <pagamento>, como o IETabela do LC declara");
+
+        int naTabela;
+        try (Statement st = c.createStatement();
+             ResultSet r = st.executeQuery("SELECT COUNT(*) FROM lc_sistemas.pagamento")) {
+            r.next(); naTabela = r.getInt(1);
+        }
+        int noXml = contar(xml, "<pagamento>");
+        check(noXml == naTabela,
+              "exporta as " + naTabela + " formas do destino (saiu " + noXml + ")");
+        check(naTabela >= 15, "o destino traz as formas padrao do LC (" + naTabela + ")");
+
+        for (String forma : new String[]{ "DINHEIRO", "PIX", "C. CREDITO", "C. DEBITO", "A PRAZO" }) {
+            check(xml.contains("<nome>" + forma + "</nome>"), "forma padrao presente: " + forma);
+        }
+
+        check(contar(xml, "<contaMovimento>") == noXml,
+              "toda forma leva o aninhado <contaMovimento> (a entidade do LC tem o campo)");
+        check(xml.contains("<contaBancariaLC>") && xml.contains("<id_contabancaria>0</id_contabancaria>"),
+              "o aninhado tem contaBancariaLC/id_contabancaria, como o LC escreve");
+        // A ordem é alfabética (TreeMap, igual ao JAXB): conferencia_cega < contaMovimento <
+        // datahora_alteracao. Se alguém trocar a estrutura de frags, isto pega.
+        check(xml.indexOf("<conferencia_cega>") < xml.indexOf("<contaMovimento>")
+              && xml.indexOf("<contaMovimento>") < xml.indexOf("<datahora_alteracao>"),
+              "contaMovimento entra na posicao alfabetica certa");
+    }
+
     static void check(boolean ok, String msg) {
         System.out.println((ok ? "  ok   " : "  FALHA ") + msg);
         if (!ok) falhas++;

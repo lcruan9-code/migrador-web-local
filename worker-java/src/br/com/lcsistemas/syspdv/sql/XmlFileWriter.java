@@ -28,10 +28,13 @@ import java.util.*;
  *     escapes literais de mysqldump (`\r\n`, `\"`) que não podem ser desescapados no
  *     bootstrap (mudaria produção) — por isso vem de SNAPSHOT fixo (bloco verbatim da
  *     amostra), não do H2.
- *   - Pagamento: o H2 tem uma lista genérica de formas de pagamento (fixture do
- *     `banco_novo.sql`, sem o objeto aninhado `<contaMovimento>`), divergente em conteúdo E
- *     estrutura da amostra (1 registro real, com `<contaMovimento>/<contaBancariaLC>`) — vem
- *     de SNAPSHOT fixo também.
+ *   - Pagamento: vem do H2 (04/11/2026). Antes vinha de SNAPSHOT — e nunca veio, porque o
+ *     recorte do snapshot procurava `"    &lt;Pagamento&gt;\n"` num arquivo CRLF e achava -1;
+ *     o fallback "nunca quebra a exportação" mandava o H2 em silêncio. Quando o recorte foi
+ *     consertado ficou claro que o snapshot era a escolha ERRADA aqui: ele tem <b>1</b>
+ *     registro da amostra (A PRAZO, 29/04/2026), enquanto o H2 traz as <b>15</b> formas
+ *     padrão do LC (DINHEIRO, PIX, cartões...). O que faltava no H2 era só o aninhado
+ *     `&lt;contaMovimento&gt;`, agora sintetizado em `extrasDaLinha`.
  *   - Empresa: mantém o caso especial da Task 4 (só `<cnpj>` via config) — a amostra veio
  *     com o grafo completo da entidade (com `<cidade>/<estado>/<localEstoque>` aninhados),
  *     mas esse conteúdo é dado real de produção (CNPJ/cidade/nome da revenda) que o H2 de
@@ -61,7 +64,12 @@ public class XmlFileWriter {
         {"Cliente","cliente","cliente"},
         {"LocalEstoque","localEstoque","localestoque"},
         {"Empresa","empresa","empresa"},
-        {"Pagamento","pagameno","pagamento"},   // typo real "pagameno" preservado (EstruturaExportacao.java)
+        // O ERP ANTIGO escrevia "pagameno" (typo) e a amostra de referência preserva isso. O LC
+        // 3.2.1_17 corrigiu: IETabela.EstruturaExportacaoWeb do PI.jar (20/10/2026) declara
+        // @XmlElement(name="pagamento") e não tem "pagameno" em lugar nenhum — conferido no
+        // constant pool da classe instalada. Com o nome velho o JAXB do LC WEB simplesmente não
+        // casa o elemento e a lista chega vazia: as formas de pagamento não carregam.
+        {"Pagamento","pagamento","pagamento"},
         {"Receber","receber","receber"},        // LC WEB inclui financeiro (podeFinanceiro=true)
         {"Pagar","pagar","pagar"},
     };
@@ -99,7 +107,10 @@ public class XmlFileWriter {
 
     // --- Task 6: seções de referência servidas por SNAPSHOT fixo (bloco verbatim extraído
     // da amostra), em vez de geradas do H2 — ver javadoc da classe (CFOPs/Pagamento). ---
-    private static final Set<String> SNAPSHOT_WRAPPERS = new HashSet<>(Arrays.asList("CFOPs", "Pagamento"));
+    // Pagamento SAIU daqui em 04/11/2026: o snapshot tem 1 registro da amostra e o H2 tem as 15
+    // formas padrão do LC — ver o javadoc da classe. Sobrou CFOPs, que só existe na exportação
+    // de arquivo único (o pacote 3.2.1 que a produção usa nem exporta CFOP).
+    private static final Set<String> SNAPSHOT_WRAPPERS = new HashSet<>(Arrays.asList("CFOPs"));
     private static final String SNAPSHOT_RESOURCE = "/br/com/lcsistemas/syspdv/resource/lcweb_ref_snapshot.xml";
     private static Map<String, String> snapshotBlocos; // wrapper -> bloco completo ("    <W>...    </W>\n"), carregado 1x
 
@@ -122,17 +133,33 @@ public class XmlFileWriter {
             }
             String texto = sb.toString();
             for (String wrapper : SNAPSHOT_WRAPPERS) {
-                String abre = "    <" + wrapper + ">\n";
-                String fecha = "    </" + wrapper + ">\n";
-                int i = texto.indexOf(abre);
-                int j = texto.indexOf(fecha);
+                // O recurso é CRLF (4.482 de 4.482 quebras). Procurar "    <W>\n" dava -1 em
+                // TODO wrapper, e o recorte devolvia null para sempre — com o fallback mudo
+                // logo abaixo, a exportação saía do H2 sem ninguém perceber. Casa os dois
+                // finais de linha, que é o que o recurso pode ter dependendo do checkout.
+                int i = indiceDaTag(texto, "    <" + wrapper + ">");
+                int j = indiceDaTag(texto, "    </" + wrapper + ">");
                 if (i >= 0 && j >= 0 && j > i) {
-                    mapa.put(wrapper, texto.substring(i, j + fecha.length()));
+                    int fim = texto.indexOf('\n', j);
+                    mapa.put(wrapper, texto.substring(i, fim < 0 ? texto.length() : fim + 1));
                 }
             }
         }
         snapshotBlocos = mapa;
         return mapa;
+    }
+
+    /** Posição de uma tag que ocupa a linha inteira, aceitando LF ou CRLF no fim. */
+    static int indiceDaTag(String texto, String tag) {
+        int i = texto.indexOf(tag);
+        while (i >= 0) {
+            int depois = i + tag.length();
+            if (depois >= texto.length()) return i;
+            char c = texto.charAt(depois);
+            if (c == '\n' || c == '\r') return i;
+            i = texto.indexOf(tag, depois);
+        }
+        return -1;
     }
 
     // --- lookups carregados 1x por exportação (joins de campos derivados/aninhados) ---
@@ -208,7 +235,7 @@ public class XmlFileWriter {
 
     /** Arquivo único: {nomeArquivo, wrapper, registro, tabelaH2}. Ordem = a do LC ERP. */
     private static final String[][] WEB_UNICOS = {
-        {"pagamento_001.xml",    "Pagamento",     "pagameno",     "pagamento"},
+        {"pagamento_001.xml",    "Pagamento",     "pagamento",    "pagamento"},
         {"localestoque_001.xml", "LocalEstoque",  "localEstoque", "localestoque"},
         {"categorias_001.xml",   "Categorias",    "categoria",    "categoria"},
         {"subcategorias_001.xml","Subcategorias", "subcategoria", "subcategoria"},
@@ -532,6 +559,20 @@ public class XmlFileWriter {
         return sb.toString();
     }
 
+    /**
+     * O {@code <contaMovimento>} de uma forma de pagamento, como o LC o escreve: dois níveis de
+     * aninhamento, todos os ids em zero. Copiado do {@code pagamento_001.xml} que o LC 3.2.1_17
+     * gerou em 03/11/2026 e idêntico ao da amostra de 29/04/2026.
+     */
+    private static final String CONTA_MOVIMENTO_VAZIA =
+          "            <contaMovimento>\n"
+        + "                <contaBancariaLC>\n"
+        + "                    <id>0</id>\n"
+        + "                </contaBancariaLC>\n"
+        + "                <id>0</id>\n"
+        + "                <id_contabancaria>0</id_contabancaria>\n"
+        + "            </contaMovimento>\n";
+
     /** Adiciona campos derivados (join) e objetos aninhados, por tabela, calibrados pela amostra. */
     private void extrasDaLinha(String tabela, ResultSet rs, TreeMap<String,String> frags) throws SQLException {
         switch (tabela) {
@@ -540,6 +581,15 @@ public class XmlFileWriter {
                 if (pacoteWeb) {
                     frags.put("valorAReceber", el("valorAReceber", valorAReceber(rs)));
                 }
+                break;
+            }
+            case "pagamento": {
+                // A entidade Pagamento do LC tem um campo `contaMovimento` (ContaMovimento), que
+                // a tabela do H2 não tem — ela só guarda `id_contamovimento`. Tanto a amostra do
+                // ERP antigo quanto a exportação do LC 3.2.1_17 instalado trazem o aninhado
+                // SEMPRE com zeros, inclusive em formas cujo id_contamovimento é 1: o LC WEB
+                // resolve a conta pelo id, o objeto é só a forma da entidade. Por isso é fixo.
+                frags.put("contaMovimento", CONTA_MOVIMENTO_VAZIA);
                 break;
             }
             case "fornecedor": {
