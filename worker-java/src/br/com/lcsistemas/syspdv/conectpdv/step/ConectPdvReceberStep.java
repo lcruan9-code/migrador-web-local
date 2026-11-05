@@ -58,9 +58,16 @@ public class ConectPdvReceberStep extends StepBase {
                 Date   dtVenc  = safeGetDate(rs, "DATAVENCIMENTO");
                 double total   = clamp(rs.getDouble("TOTALLINHA"));
 
-                String emissaoStr = dtCompra != null ? dtCompra.toString()
-                                  : new Date(System.currentTimeMillis()).toString();
-                String lancStr = emissaoStr + " " + (hora.isEmpty() ? new Time(System.currentTimeMillis()).toString() : hora);
+                // No destino `lancamento` é DATE e `emissao` é DATETIME — não é simétrico.
+                // Estes dois estavam TROCADOS: a string com hora ia para o lancamento e o H2
+                // recusava a linha inteira ("Cannot parse DATE constant 2022-11-29 13:39:47"),
+                // derrubando os 7 títulos da base do CONNECT PDC (04/11/2026). Passar um
+                // Timestamp tipado numa coluna DATE o H2 converte sozinho — é o que SGBR e os
+                // steps genéricos fazem —, mas uma STRING com hora ele lê ao pé da letra.
+                String dataStr = dtCompra != null ? dtCompra.toString()
+                               : new Date(System.currentTimeMillis()).toString();
+                String dataHoraStr = dataStr + " "
+                    + (hora.isEmpty() ? new Time(System.currentTimeMillis()).toString() : hora);
                 String obs = "COD VENDA: " + numVenda + " | CLIENTE: " + cliente + " | PRODUTO: " + descr;
 
                 try {
@@ -77,9 +84,9 @@ public class ConectPdvReceberStep extends StepBase {
                     pst.setString(11, "FD");
                     pst.setString(12, "CA");
                     pst.setString(13, "00");
-                    pst.setString(14, fit(numVenda, 20));
-                    pst.setString(15, lancStr);
-                    pst.setString(16, emissaoStr);
+                    pst.setString(14, fit(numVenda, 15));   // n_documento é varchar(15)
+                    pst.setString(15, dataStr);            // lancamento  DATE
+                    pst.setString(16, dataHoraStr);        // emissao     DATETIME
                     if (dtVenc != null) pst.setDate(17, dtVenc); else pst.setNull(17, Types.DATE);
                     pst.setString(18, "1/1");
                     pst.setDouble(19, total);
