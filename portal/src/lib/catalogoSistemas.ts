@@ -117,6 +117,9 @@ export const SISTEMAS: Sistema[] = [
   // LE STORE: o banco de origem se chama SOFTMOBILE (nome interno da Automatec), então o
   // operador não acha o nome do sistema olhando o backup — é pelo .backup mesmo.
   { value: "lestore",  grupo: "postgres",  label: "LE Store / Automatec",     arquivo: ".backup (PG 17)", sigla: "LE" },
+  // SUPERNET: o backup traz DUAS empresas no mesmo banco (prefixos supernet_ e deposito_);
+  // só o supernet_ tem cadastro. Não tem contas a pagar.
+  { value: "supernet", grupo: "postgres",  label: "Supernet",                 arquivo: ".backup (PG 9.1)", sigla: "SU" },
   // ── SQL Server ──
   { value: "vrsystem", grupo: "sqlserver", label: "E-Trade / VR System",    arquivo: ".MDF+.LDF ou .BAK", sigla: "VR" },
   { value: "sicnet",   grupo: "sqlserver", label: "Sicnet",                 arquivo: ".BAK",           sigla: "SC" },
@@ -281,7 +284,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 }
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
-export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata", "atualsistemas", "lestore"]);
+export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata", "atualsistemas", "lestore", "supernet"]);
 export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 

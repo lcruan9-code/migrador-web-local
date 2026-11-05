@@ -444,6 +444,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("supernet".equalsIgnoreCase(sistema)) {
+            // SUPERNET PostgreSQL 9.1 (schema public, banco "supernet", tabelas com prefixo
+            // supernet_) — produto, cliente, fornecedor e o receber (supernet_faturas). Sem
+            // contas a pagar. Tributação fixa pelo regime, porque a origem não guarda CST.
+            // Isolado em br.com.lcsistemas.syspdv.supernet.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.supernet.MigracaoSupernet(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("vrsystem".equalsIgnoreCase(sistema)) {
             // E-Trade / VR System SQL Server (schema dbo) — receber E pagar saem de
             // Financeiro_Conta (Pagar_Receber R/P); o filtro Tipo='P' so' vale no receber.

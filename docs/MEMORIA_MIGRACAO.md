@@ -604,3 +604,63 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   `creceber_parcela` tem `id_formapgto` e `cpagar_parcela` tem `id_contacorrente` e `id_caixa`.
   Por isso o que vai para o LC é o saldo (`valor` menos o maior entre `valor_pago` e a soma das
   parcelas), e título com saldo zero não entra.
+
+## 13. Lições do SUPERNET (promovido em 2026-11-05, banco Postgres 9.1 `supernet`)
+
+* **Duas empresas no mesmo banco, por prefixo de tabela.** São 1.125 tabelas em `supernet_`
+  (627) e `deposito_` (486) — o mesmo schema duplicado. Só o `supernet_` tem cadastro;
+  `deposito_produtos`, `deposito_clientes` e `deposito_fornec` nem existem. Vale conferir o
+  prefixo antes de qualquer coisa: escolher o errado dá migração vazia sem erro nenhum.
+
+* **`sr_deleted` é o apagado lógico, e o script do setor só o usa no financeiro.** Toda tabela
+  tem `sr_deleted char(1)`: `''` vivo, `'T'` apagado. Aplicar só no financeiro, como o script
+  faz, leva 45 produtos e 3 clientes apagados para o sistema novo — entre eles o próprio
+  "CONSUMIDOR". O filtro vale em **todo** cadastro.
+
+* **Origem sem tributação nenhuma.** Não existem colunas `cst`, `csosn` nem `cfop` em
+  `supernet_produtos`, e `cstpis`/`nat_pis`/`origemmercadoria` estão vazios ou nulos em 100%
+  dos 6.314 produtos. O script do setor resolve com duas linhas fixas — `15, 289` para SIMPLES
+  e `1, 289` (comentada) para NORMAL. É o mesmo caso do MODERNIZA. Mas **resolva pelo código**
+  ('102' na tabela B, '00' na tabela A), nunca pelo id: 15 e 1 são ids de uma versão do banco
+  do LC.
+
+* **`ativo` existe e não serve de filtro.** 6.300 vazios e 14 linhas espalhadas em
+  '0','D','2','6','M','C','7','N',',','3' — sem domínio e sem padrão. Quem diz o que está vivo
+  é o `sr_deleted`.
+
+* **`00000000` é "sem NCM", não um NCM.** 4.387 dos 6.314 produtos estão assim; só 1.652 têm
+  NCM de 8 dígitos de verdade. O `and ncm > 0` do script é obrigatório — sem ele o cadastro
+  ganha um NCM zerado com 4.387 produtos pendurados, que a SEFAZ rejeita.
+
+* **O saldo do título tem QUATRO deduções.** `valor − (vlpago + parcial + devoluc + desconto)`.
+  Filtrar por `vlpago < valor` traz 4.257 títulos em vez de 533, porque ignora as outras três.
+
+* **O relatório do operador corta o resíduo de um centavo.** A fórmula com `saldo > 0` dá 535
+  títulos / R$ 36.463,90; o relatório do sistema antigo mostra 533 / R$ 36.463,88. A diferença
+  são dois títulos de R$ 0,01 — um cujo valor total é 0,01 e um resíduo de baixa parcial. O
+  corte adotado é `> 0.01`. **Peça o relatório de faturas em aberto antes de escrever o
+  `ReceberStep`**: foi ele que revelou o limiar, que nenhum dado do banco explica sozinho.
+
+* **O título aponta para `clientes.codigo`, não para `sr_recno`.** `codigo` casa 28.605/28.605;
+  `sr_recno` casa **zero**. É `varchar(6)` com zeros à esquerda (`'000046'`) nas duas pontas —
+  a chave do mapa tem que ser a string, não o inteiro.
+
+* **Cliente e fornecedor guardam a cidade por NOME** (`varchar(20)`) mais a UF, sem ligação com
+  a `supernet_cidade` do próprio sistema — que ainda traz duas colunas de IBGE que discordam
+  entre si (`ibge`=1200011 e `ibge_dig`=1200013 para ACRELANDIA). Casar por nome+UF contra a
+  tabela do LC, sem acento e sem caixa; nome que existe em mais de um estado sem UF fica no
+  padrão do portal em vez de chutar.
+
+* **A marca de balcão da origem é `consumidor = 'S'`**, e pode cair em cadastro com nome de
+  gente. Aqui pegou `000000` "XXX" e `000060` " ANTONIO PATRAO". Antes de excluir, confira:
+  os dois estavam sem CPF, sem telefone, sem endereço e **sem título em aberto** — eram as
+  contas de balcão/casa da loja.
+
+* **Sigla de unidade torta não se conserta.** 24 siglas distintas, com UND 6.115, UMD 75,
+  UM 38, UN 23, UNT 18. Parecem erro de digitação, mas trocar é inventar dado; só o vazio
+  vira `UN`. A lista sai no log para o operador decidir no cadastro do LC.
+
+* **O script do setor pode estar desatualizado em relação ao schema do LC.** Este incluía
+  `descricao` em `cest` e `obs` em `fornecedor` sem conferir — e montava a categoria por um
+  join com `supernet_grupos`, que nesta base está vazia. Rodar o script como está daria produto
+  sem categoria. O `validar_colunas.ps1` é quem pega esse tipo de erro.

@@ -76,6 +76,13 @@ public final class RegistroSistemas {
         // tabelas. Produto/cliente/fornecedor + creceber/cpagar. Tributação por regime: a origem
         // guarda CST e CSOSN em colunas separadas do mesmo produto.
         MAP.put("lestore", new Origem("postgres", "public", "postgres"));
+        // SUPERNET: backup .backup do pg_dump custom, schema public, banco "supernet". O de
+        // referencia veio de um PostgreSQL 9.1.24 (imagem postgres:9.1), com 1.125 tabelas em
+        // DOIS prefixos — supernet_ (627) e deposito_ (486), que sao duas empresas no mesmo
+        // banco. So' o supernet_ tem cadastro. Produto/cliente/fornecedor + receber
+        // (supernet_faturas); SEM contas a pagar (supernet_fatforn e supernet_pagamtos vazias).
+        // A origem nao guarda CST/CSOSN/CFOP: a tributacao sai do regime do portal.
+        MAP.put("supernet", new Origem("postgres", "public", "postgres"));
         // SIGECOM PLUS: backup .backup do PostgreSQL, schema public. Vem em duas formas — o
         // banco do servidor (produto+produtoi, grupo, icms, cliente, fornecedor, contapag,
         // venda) e o do PDV (so' a tabela pdvproduto). Qual chegou e' descoberto em execucao
