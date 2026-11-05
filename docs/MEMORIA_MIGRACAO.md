@@ -675,3 +675,30 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   Hoje a sonda é uma conexão JDBC na porta do host — a mesma que a engine abre depois —, vale
   para qualquer versão e não dá "pronto" cedo demais durante o `initdb` (que escuta só no
   socket unix).
+
+* **Lista de de-para comprida com "senão usa a própria coluna" é sinal de campo composto.**
+  No VSM (OURO FARMA) o script do setor tem um `IF` de 13 ramos sobre `produtos.FISCAL` e,
+  no que sobra, usa o `FISCAL` cru como código tributário. `FISCAL` é `char(3)` e guarda
+  **duas coisas**: origem da mercadoria no 1º dígito e CST nos dois últimos — as 25
+  combinações medidas na base fecham todas assim. Como CSOSN também tem três dígitos, o
+  "senão" casa **por acidente**: `'500'` (origem 5 + CST 00) virava CSOSN 500 em 439
+  produtos, e o PDV deixava de cobrar ICMS por achar que já fora retido por ST; `'300'` e
+  `'400'` viravam imune e não-tributada. Lendo como origem+CST, os 54.415 caem na regra certa
+  e ainda sobra o `origem_produto`, que o script descartava. **Quando a lista for longa e
+  tiver fall-through, conte quantos valores da base caem nele e veja com o que eles casam.**
+
+* **Texto torto: meça quantas linhas cada conserto estraga antes de escolher.** O dump do VSM
+  tem **dois formatos na mesma coluna**: a maioria dos nomes em cp1252 de um byte (que o JDBC
+  já entrega certos) e uns 10 em UTF-8 guardado dentro da coluna cp1252 (`DERMAGLÓS` chega
+  `DERMAGLÃ“S`). A correção óbvia — `CONVERT(CAST(col AS BINARY) USING utf8mb4)` — conserta os
+  10 e devolve **NULL em 361 dos 373** nomes não-ASCII. Trocar 10 tortos por 361 destruídos é
+  péssimo negócio. O conserto certo foi no Java, caso a caso, com três travas: só mexe em
+  texto que tenha `Ã`/`Â`, só se os bytes voltarem a cp1252 sem perda, e só se forem UTF-8
+  **válido** — essa última salva `MÃOS` (`c3 4f`), que tem a marca do problema mas não é o
+  problema. Parente do SISCOMERCIO, com a diferença de que lá a base inteira era um formato só.
+
+* **Expandir sigla por "primeira letra" é como se marca antibiótico de psicotrópico.** A
+  tradução da portaria de controlados (A1/A2/A3 amarela, B1/B2 azul, C1..C5 branca) parecia
+  um `switch` na primeira letra — e `AN`, que são **200 antibióticos** da base do VSM, viraria
+  "R. AMARELA: AN". Erro sanitário, não cosmético. A tradução tem de ser por **lista fechada**,
+  e o que não está nela passa com a sigla crua. Quem pegou foi o teste unitário, antes do build.

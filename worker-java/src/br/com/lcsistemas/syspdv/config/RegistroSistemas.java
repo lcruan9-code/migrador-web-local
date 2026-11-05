@@ -167,6 +167,13 @@ public final class RegistroSistemas {
         // "produotos" (o nome tem o "o" trocado de lugar na origem mesmo).
         MAP.put("herasistemas", new Origem("mysqldump", "", "hera"));
 
+        // VSM (farmacia; cliente de referencia OURO FARMA): dump de mysqldump de verdade, COM
+        // CREATE DATABASE e USE. O banco chama-se "myouro" — NAO "ouro_farma", que e' so' o
+        // nome que o script do setor da ao restaurar a mao. O USE do dump sobrepoe o banco
+        // padrao da linha de comando, entao apontar para o nome errado daria migracao vazia
+        // sem erro nenhum (mesma armadilha do i9amazon).
+        MAP.put("ourofarmavsm", new Origem("mysqldump", "", "myouro"));
+
         // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
         // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".
         MAP.put("vrsystem", new Origem("sqlserver", "dbo", "vr_system"));

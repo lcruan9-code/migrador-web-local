@@ -146,6 +146,9 @@ export const SISTEMAS: Sistema[] = [
   { value: "quicksys", grupo: "mysql",     label: "Quicksys",               arquivo: ".sql",           sigla: "QS" },
   { value: "sysonpdv", grupo: "mysql",     label: "SYSON PDV",              arquivo: ".sql",           sigla: "SY" },
   { value: "herasistemas", grupo: "mysql", label: "HERA Sistemas / Gestão Fácil", arquivo: ".sql",   sigla: "HR" },
+  // VSM (farmácia): dump de mysqldump com CREATE DATABASE/USE — o banco chama-se "myouro",
+  // não "ouro_farma". 1.056 tabelas, ~2,4 GB; o restore completo levou 209 s na medição.
+  { value: "ourofarmavsm", grupo: "mysql", label: "OURO Farma VSM",              arquivo: ".sql",   sigla: "OF" },
   // ── Access (o banco é um arquivo .mdb só, sem servidor) ──
   { value: "bstsystem", grupo: "access", label: "BST System",           arquivo: ".MDB (às vezes nomeado .sql)", sigla: "BS" },
   // ── SQLite (o banco é um arquivo só, sem servidor) ──
@@ -295,7 +298,7 @@ export const SISTEMAS_MYSQL     = new Set(["digisat"]);
  * as extensões das duas pontas, senão o operador não consegue nem subir o arquivo.
  */
 export const SISTEMAS_DOIS_BANCOS = new Set(["lsinsgestor"]);
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
 

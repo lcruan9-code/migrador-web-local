@@ -337,6 +337,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("ourofarmavsm".equalsIgnoreCase(sistema)) {
+            // VSM (farmacia) — origem dump MySQL, schema "myouro". PRODUTO (clonado por
+            // codigo de barras, tributacao derivada de produtos.FISCAL = origem + CST) /
+            // CLIENTE / FORNECEDOR + RECEBER (pendentes) + PAGAR (que o script do setor nao
+            // tem) + lookups. Isolado em br.com.lcsistemas.syspdv.ourofarma.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.ourofarma.MigracaoOurofarma(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("planasistemasmorpheus".equalsIgnoreCase(sistema)
             || "plana".equalsIgnoreCase(sistema)) {
             // PLANA SISTEMAS (Morpheus) — origem Firebird. PRODUTO/CLIENTE/FORNECEDOR +
