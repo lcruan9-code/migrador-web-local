@@ -664,3 +664,14 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   `descricao` em `cest` e `obs` em `fornecedor` sem conferir — e montava a categoria por um
   join com `supernet_grupos`, que nesta base está vazia. Rodar o script como está daria produto
   sem categoria. O `validar_colunas.ps1` é quem pega esse tipo de erro.
+
+* **A infra da origem também é parte da migração — e o E2E costuma pular ela.** A primeira
+  migração real do SUPERNET morreu em `[Postgres] ❌ Servidor não ficou pronto a tempo` com o
+  mapeamento 100% certo: a sonda de prontidão do `GerenciadorPostgres` usava `pg_isready`, que
+  **só existe do PostgreSQL 9.3 pra cima**, e o cliente é 9.1.14. O container estava de pé em
+  12 s e o worker gastou os 120 s do timeout. A prova contra a base real tinha subido o
+  Postgres à mão e chamado os steps direto, pulando justamente o pedaço que quebrou. **Numa
+  origem que precisa de Docker, prove a subida pelo `prepararInstancia`, não só os steps.**
+  Hoje a sonda é uma conexão JDBC na porta do host — a mesma que a engine abre depois —, vale
+  para qualquer versão e não dá "pronto" cedo demais durante o `initdb` (que escuta só no
+  socket unix).

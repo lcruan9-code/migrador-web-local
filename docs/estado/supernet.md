@@ -6,7 +6,7 @@
   **dois prefixos**: `supernet_` (627) e `deposito_` (486) — duas empresas no mesmo banco.
   Só o `supernet_` tem cadastro.
 - **Escopo confirmado:** produto, cliente, fornecedor, **receber**. Não há contas a pagar.
-- **Etapa atual:** publicado
+- **Etapa atual:** publicado; 1ª migração real falhou na subida do Docker e foi corrigida
 - **Atualizado:** 2026-11-05
 
 ## Decisões confirmadas (com evidência)
@@ -39,6 +39,42 @@ Corte adotado: **maior que um centavo**. É o que o sistema antigo mostra ao loj
 
 Outras combinações testadas: `vlpago < valor` → 4.257 títulos (ignora parcial/devolução/
 desconto); `dtpago IS NULL` → 535 (coincide aqui, mas é data de baixa, não saldo).
+
+## A falha da 1ª migração real (05/11, mesmo dia da publicação)
+
+O operador subiu o backup pelo portal e a migração morreu antes de ler uma linha:
+
+```
+[Postgres] Versão do backup: 9.1.14 → imagem postgres:9.1
+[Postgres] Subindo container migrador-pg-4f97df1b988dc (porta 53545)...
+    Status: Downloaded newer image for postgres:9.1
+[Postgres] ❌ Servidor não ficou pronto a tempo.
+```
+
+**Causa:** `esperarPronto()` sondava com `docker exec … pg_isready`, e o **`pg_isready` só
+existe a partir do PostgreSQL 9.3**. O javadoc do `GerenciadorPostgres` até dizia "cobre todas
+as versões (9.3 → 17)" — o SUPERNET é o primeiro cliente em 9.1 do catálogo. Medido no
+container:
+
+```
+$ docker exec c pg_isready -U postgres
+Error: pg_wrapper: pg_isready was not found in /usr/lib/postgresql/9.1/bin   (exit 1)
+$ docker exec c psql -U postgres -c "SELECT 1"                               (exit 0)
+```
+
+O servidor estava de pé em **12 s**; o worker gastou os 120 s do timeout perguntando por um
+binário ausente.
+
+**Por que o portão não pegou:** a prova contra a base real foi feita com o Postgres subido à
+mão e os steps chamados direto (`SupernetE2E`), **pulando o `GerenciadorPostgres`** — que é o
+caminho de produção para toda origem Postgres. Provar os steps não prova a subida.
+
+**Correção:** a sonda virou uma **conexão JDBC de verdade na porta do host** — a mesma que a
+engine abre logo depois. Funciona em qualquer versão, e é mais fiel: durante o `initdb` a
+imagem oficial sobe um servidor temporário que escuta só no socket unix, então uma sonda de
+dentro do container diria "pronto" cedo demais. Também passou a abortar na hora se o container
+morreu, e a despejar `docker logs --tail 20` quando a espera estoura — a falha não some mais
+em silêncio.
 
 ## Números medidos na origem × destino
 
@@ -87,6 +123,9 @@ Os 3 primeiros títulos do destino conferem linha a linha com o Excel do operado
 | **prova contra a base real** (Postgres 9.1 → H2 modo MySQL) | tabela acima; **0 erros em todos os steps** | 05/11/2026 |
 | prova real no regime **NORMAL** | `id_cst=1` (CST '00'), cfop 289, mesmos 533 títulos | 05/11/2026 |
 | prova real no regime **SIMPLES** | `id_cst=15` (CSOSN '102'), cfop 289 | 05/11/2026 |
+| **subida pelo caminho de produção** (`GerenciadorPostgres.prepararInstancia`, backup de 152 MB do cliente) | `true` em **67 s**; restore concluído; 6.269 produtos, 533 títulos / R$ 36.463,88 lidos por JDBC | 05/11/2026 |
+| sonda nova contra 9.1 / 9.5 / 17 reais | PRONTO em 401 / 400 / 502 ms; porta fechada devolve erro em 317 ms | 05/11/2026 |
+| `run-tests.bat` depois da correção | **691 testes, 0 falhas**; `GerenciadorPostgresTest` [OK] | 05/11/2026 |
 
 ## Pendências e bloqueios
 
@@ -100,8 +139,9 @@ Os 3 primeiros títulos do destino conferem linha a linha com o Excel do operado
 
 ## PRÓXIMA AÇÃO EXATA
 
-Nenhuma. Sistema publicado. Na primeira migração real, conferir produto/cliente/receber com
-o operador — o relatório de faturas em aberto do sistema antigo é o gabarito do financeiro.
+Nenhuma no código. Pedir ao operador que **repita a migração** que falhou (job 25b616b1) e
+conferir produto/cliente/receber com ele — o relatório de faturas em aberto do sistema antigo
+é o gabarito do financeiro (533 / R$ 36.463,88).
 
 ## Último ponto seguro
 

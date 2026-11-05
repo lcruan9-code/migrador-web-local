@@ -7,8 +7,13 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
 import java.net.ServerSocket;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
@@ -18,9 +23,17 @@ import java.util.logging.Logger;
  * {@code GerenciadorFirebird}, mas em vez de iniciar um binário local, sobe um
  * container {@code postgres:<versão>} da versão exata que gerou o backup.
  *
- * <p><b>Por que Docker:</b> cobre todas as versões (9.3 → 17) com imagens oficiais,
+ * <p><b>Por que Docker:</b> cobre todas as versões (9.1 → 17) com imagens oficiais,
  * roda idêntico no Windows (Docker Desktop) e no servidor Linux (online), e isola
  * cada job em seu próprio container + porta — destruído ao final.
+ *
+ * <p><b>Nada aqui pode depender de ferramenta que só existe em versão nova.</b> O
+ * {@code pg_isready} nasceu no PostgreSQL 9.3; a sonda de prontidão usava ele e, no primeiro
+ * cliente em 9.1 (SUPERNET, 05/11/2026), o container subiu em 12 segundos e a migração morreu
+ * assim mesmo — 120 s perguntando por um binário ausente, com a mensagem inútil "servidor não
+ * ficou pronto a tempo". Medido no container: {@code pg_wrapper: pg_isready was not found in
+ * /usr/lib/postgresql/9.1/bin}. Hoje a sonda é uma conexão JDBC de verdade (ver
+ * {@link #sondar}).
  *
  * <p><b>Instância por job</b> (não estático): cada migração cria seu próprio
  * gerenciador com nome de container único, permitindo jobs concorrentes sem
@@ -46,7 +59,7 @@ public class GerenciadorPostgres {
 
     // Timeouts (segundos)
     private static final long TIMEOUT_RUN     = 600;   // inclui pull da imagem na 1ª vez
-    private static final long TIMEOUT_READY    = 120;  // espera pg_isready
+    private static final long TIMEOUT_READY    = 120;  // espera o servidor aceitar conexão
     private static final long TIMEOUT_RESTORE = 3600;  // restore de bancos grandes (até 1h)
     private static final long TIMEOUT_CURTO    = 30;
 
@@ -189,8 +202,8 @@ public class GerenciadorPostgres {
         iniciado = true; // container existe — precisa de teardown mesmo se etapas seguintes falharem
 
         // 4. Esperar o servidor aceitar conexões
-        if (!esperarPronto(log)) {
-            log.log("[Postgres] ❌ Servidor não ficou pronto a tempo.");
+        if (!esperarPronto(log, porta)) {
+            log.log("[Postgres] ❌ Servidor não ficou pronto a tempo (" + TIMEOUT_READY + "s).");
             return false;
         }
 
@@ -385,22 +398,81 @@ public class GerenciadorPostgres {
     //  Internos
     // =========================================================================
 
-    private boolean esperarPronto(LogCallback log) {
+    /**
+     * Espera o servidor do container aceitar conexão <b>na porta do host</b>.
+     *
+     * <p>A sonda é a própria conexão JDBC que a engine vai abrir logo depois — não um
+     * utilitário de linha de comando de dentro do container. Isso resolve duas coisas de uma
+     * vez: funciona em qualquer versão (o {@code pg_isready} só existe de 9.3 pra cima, e foi
+     * o que derrubou o primeiro cliente em 9.1) e testa o caminho que importa. Durante o
+     * {@code initdb} a imagem oficial sobe um servidor temporário que escuta <b>só no socket
+     * unix</b>, com {@code listen_addresses=''}; uma sonda de dentro do container daria
+     * "pronto" cedo demais, e a conexão de fora ainda falharia. Daqui, não dá.
+     */
+    private boolean esperarPronto(LogCallback log, int porta) {
         long fim = System.currentTimeMillis() + TIMEOUT_READY * 1000L;
         int tentativa = 0;
+        String ultimoErro = "(nenhuma resposta)";
         while (System.currentTimeMillis() < fim) {
             tentativa++;
-            try {
-                DockerResult r = exec(log, false, TIMEOUT_CURTO,
-                    "docker", "exec", containerName, "pg_isready", "-U", "postgres");
-                if (r.exit == 0) {
-                    log.log("[Postgres] Servidor pronto (tentativa " + tentativa + ").");
-                    return true;
-                }
-            } catch (Exception ignored) {}
+            // Container que morreu não vai ficar pronto: aborta já, em vez de gastar o timeout.
+            if (!containerRodando(log)) {
+                log.log("[Postgres] ❌ O container parou sozinho durante a subida.");
+                despejarLogDoContainer(log);
+                return false;
+            }
+            String erro = sondar("127.0.0.1", porta, PG_PASSWORD);
+            if (erro == null) {
+                log.log("[Postgres] Servidor pronto (tentativa " + tentativa + ").");
+                return true;
+            }
+            ultimoErro = erro;
             dormir(2000);
         }
+        // Falha de subida nunca em silêncio: o log do container diz o que a sonda não sabe.
+        log.log("[Postgres] Último erro da sonda: " + ultimoErro);
+        despejarLogDoContainer(log);
         return false;
+    }
+
+    /**
+     * Tenta uma conexão JDBC e um {@code SELECT 1}.
+     *
+     * @return {@code null} se o servidor respondeu; a mensagem do erro, se não.
+     */
+    static String sondar(String host, int porta, String senha) {
+        Properties p = new Properties();
+        p.setProperty("user", "postgres");
+        p.setProperty("password", senha);
+        p.setProperty("connectTimeout", "3");   // segundos — não trava a espera
+        p.setProperty("socketTimeout", "5");
+        p.setProperty("loginTimeout", "3");
+        // Banco 'postgres' sempre existe; o banco de destino do restore pode ainda não existir.
+        String url = "jdbc:postgresql://" + host + ":" + porta + "/postgres";
+        try (Connection c = DriverManager.getConnection(url, p);
+             Statement s = c.createStatement();
+             ResultSet r = s.executeQuery("SELECT 1")) {
+            return r.next() ? null : "SELECT 1 não devolveu linha";
+        } catch (Throwable e) {
+            String m = e.getMessage();
+            return (m == null || m.trim().isEmpty()) ? e.getClass().getName() : m.trim();
+        }
+    }
+
+    private boolean containerRodando(LogCallback log) {
+        DockerResult r = exec(log, false, TIMEOUT_CURTO,
+            "docker", "inspect", "-f", "{{.State.Running}}", containerName);
+        return r.exit == 0 && r.out != null && r.out.toLowerCase().contains("true");
+    }
+
+    private void despejarLogDoContainer(LogCallback log) {
+        DockerResult r = exec(log, false, TIMEOUT_CURTO,
+            "docker", "logs", "--tail", "20", containerName);
+        if (r.out == null || r.out.trim().isEmpty()) return;
+        log.log("[Postgres] Últimas linhas do container:");
+        for (String linha : quebrarLinhas(r.out)) {
+            if (!linha.trim().isEmpty()) log.log("    " + linha);
+        }
     }
 
     private static int portaLivre() {
