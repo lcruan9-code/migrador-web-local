@@ -151,6 +151,9 @@ export const SISTEMAS: Sistema[] = [
   { value: "ourofarmavsm", grupo: "mysql", label: "OURO Farma VSM",              arquivo: ".sql",   sigla: "OF" },
   // ── Access (o banco é um arquivo .mdb só, sem servidor) ──
   { value: "bstsystem", grupo: "access", label: "BST System",           arquivo: ".MDB (às vezes nomeado .sql)", sigla: "BS" },
+  // SHOFICINA (oficina mecânica): .MDB do Access. O "em aberto" dos títulos é a coluna PAGO,
+  // não a conta das colunas ECF_* — ver ShUtil.emAberto no worker.
+  { value: "shoficina", grupo: "access", label: "Shoficina",             arquivo: ".MDB / .ACCDB", sigla: "SH" },
   // ── SQLite (o banco é um arquivo só, sem servidor) ──
   { value: "navivendas", grupo: "sqlite", label: "NAVI Vendas / PDV+",   arquivo: ".db",            sigla: "NV" },
   { value: "gestorpdv", grupo: "sqlite",  label: "Gestor PDV",             arquivo: ".db",            sigla: "GP" },
@@ -326,7 +329,7 @@ export const SISTEMAS_PARADOX = new Set(["sic"]);
  * Access — por isso essa extensão também é aceita. Quem decide o formato é a assinatura do
  * cabeçalho do arquivo, no worker, não o nome.
  */
-export const SISTEMAS_ACCESS = new Set(["bstsystem"]);
+export const SISTEMAS_ACCESS = new Set(["bstsystem", "shoficina"]);
 /**
  * TORGE: o ZIP leva o SQLite do PDV MAIS os relatórios do sistema online (contas a receber e
  * custo em .csv, fornecedores em .pdf) — nenhum deles existe dentro do banco.

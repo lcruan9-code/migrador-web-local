@@ -265,6 +265,13 @@ public final class RegistroSistemas {
         // memoria sob o schema abaixo e entrega a conexao. Isolado em ...syspdv.bst.
         MAP.put("bstsystem", new Origem("access", "", "bst"));
 
+        // SHOFICINA (oficina mecanica): .MDB do Access. O GerenciadorAccess copia as
+        // tabelas para um H2 em memoria sob o schema "shoficina" — o mesmo nome que o
+        // script do setor usa. A lista de tabelas carregadas vem de
+        // GerenciadorAccess.tabelasDoSistema(): so ITENS, CLIENTES, FORNECEDORES e CONTAS,
+        // de um arquivo que tem 114 tabelas e 144 mil linhas.
+        MAP.put("shoficina", new Origem("access", "", "shoficina"));
+
         // TOTAL CONTROL / CONTROL PDV: Firebird, mas ODS 10 (Firebird 1.x/InterBase) — o
         // engine 2.5 recusa e nem diz que e' ODS. Quem roteia e' o EngineEmbedded, que ganhou
         // o Firebird-1.5.manual. Isolado em br.com.lcsistemas.syspdv.totalcontrol.

@@ -347,6 +347,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("shoficina".equalsIgnoreCase(sistema)) {
+            // SHOFICINA (oficina mecanica) — origem Access .MDB, schema "shoficina".
+            // PRODUTO / CLIENTE / FORNECEDOR + RECEBER + PAGAR + lookups. O "em aberto" dos
+            // dois financeiros e a coluna PAGO, nao a conta das colunas ECF_* (que no pagar
+            // sao sempre nulas). Isolado em br.com.lcsistemas.syspdv.shoficina.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.shoficina.MigracaoShoficina(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("planasistemasmorpheus".equalsIgnoreCase(sistema)
             || "plana".equalsIgnoreCase(sistema)) {
             // PLANA SISTEMAS (Morpheus) — origem Firebird. PRODUTO/CLIENTE/FORNECEDOR +

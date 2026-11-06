@@ -303,7 +303,8 @@ public class MigracaoEngine {
                 java.io.File mdb = new java.io.File(config.getFbArquivo());
                 origemConn = br.com.lcsistemas.syspdv.access.GerenciadorAccess
                         .abrirComoH2(mdb, config.getMysqlOrigemDatabase(),
-                                     br.com.lcsistemas.syspdv.access.GerenciadorAccess.tabelasDoBst());
+                                     br.com.lcsistemas.syspdv.access.GerenciadorAccess
+                                         .tabelasDoSistema(config.getMysqlOrigemDatabase()));
                 origemConn.setAutoCommit(true);
                 log("[3/5] Access carregado: " + mdb.getName() + " -> schema "
                     + config.getMysqlOrigemDatabase());

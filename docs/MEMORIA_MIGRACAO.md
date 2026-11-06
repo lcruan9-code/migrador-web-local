@@ -702,3 +702,33 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   um `switch` na primeira letra — e `AN`, que são **200 antibióticos** da base do VSM, viraria
   "R. AMARELA: AN". Erro sanitário, não cosmético. A tradução tem de ser por **lista fechada**,
   e o que não está nela passa com a sigla crua. Quem pegou foi o teste unitário, antes do build.
+
+* **Antes de confiar na coluna de baixa, veja se ela é nula no grupo inteiro.** No SHOFICINA
+  (Access, oficina mecânica) o script do setor decide "título em aberto" por
+  `saldo = valor − (ecf_dinheiro + ecf_cheque + ecf_cartao + ecf_boleto)`. As colunas `ECF_*`
+  são a forma de pagamento **no caixa** — e são **nulas em todos** os 4.931 títulos a pagar.
+  O script zera os nulos antes, o saldo vira igual ao valor, e `saldo > 0` passa a ser
+  verdadeiro para a tabela inteira: migraria **R$ 1.913.775,61** de contas a pagar quando o
+  que está em aberto é **R$ 46.581,42** — **97,6% do valor já estava pago**. Quem marca a
+  baixa é a coluna `PAGO` ('S'/'N', preenchida em 100% das 26.708 linhas), que o script nunca
+  olha. No receber o mesmo critério errava para o outro lado, deixando entrar 41 títulos
+  quitados (quem pagou em duas formas tem cada parcela menor que o total). **Regra: meça a
+  distribuição de nulos da coluna de baixa POR GRUPO antes de usá-la como filtro — uma coluna
+  que só o PDV preenche não serve para o contas a pagar.**
+
+* **Nome de cidade digitado no balcão precisa de chave sem acento e sem caixa.** No SHOFICINA
+  um único município aparece em **15 grafias, 322 linhas**: `CONCEICAO DO JACUIPE`,
+  `CONCEIÇÃO DO JACUIPE`, `Conceição do Jacuipe`, `Conceição do Jacuípe`,
+  `conceição do jacuipe`… e a UF vem `BA`, `Ba` e `ba`. Comparar o texto cru com a tabela
+  `cidades` do LC acha **uma** delas. Detalhe que mostra o tamanho da armadilha: contar o
+  problema com `LIKE '%JACUI%'` devolve 307 e não 322, porque as 15 linhas com `JACUÍPE`
+  acentuado não casam nem na própria contagem. Normalizar por `Normalizer.NFD` + remoção de
+  diacrítico + maiúscula resolveu 372 clientes. **Abreviação e erro de digitação continuam
+  sem casar de propósito** — adivinhar município é inventar cadastro.
+
+* **Código de fornecedor pode morar na coluna do cliente.** No SHOFICINA,
+  `CONTAS.COD_FORNECEDOR` é **zero nas 26.708 linhas**, e quem guarda o fornecedor do título
+  a pagar é `COD_CLIENTE`. Pior: 4.563 títulos têm um código que existe **nas duas** tabelas,
+  `CLIENTES` e `FORNECEDORES`. Quem decide onde procurar é o `TIPO` do título, não o código.
+  Parece erro de digitação no script do setor, e não é — vale comentário no step, senão
+  alguém "conserta".

@@ -268,6 +268,33 @@ public final class GerenciadorAccess {
         if (con != null) try { con.close(); } catch (SQLException ignored) { }
     }
 
+    /**
+     * As tabelas que o mapeamento de cada sistema Access lê, pelo <b>schema</b> registrado
+     * em {@code RegistroSistemas}.
+     *
+     * <p>Carregar só o necessário importa: o {@code .MDB} do SHOFICINA tem <b>114 tabelas</b>
+     * e 144 mil linhas, e tudo isso iria para um H2 em memória sem nenhum step olhar.
+     *
+     * <p>Sistema novo que não se declare aqui cai na lista do BST, que era o comportamento
+     * de antes — mas aí os SELECTs falham com "tabela não encontrada", que é um erro alto e
+     * fácil de ler. É de propósito: melhor quebrar claro do que carregar o banco inteiro em
+     * silêncio.
+     */
+    public static List<String> tabelasDoSistema(String schema) {
+        if ("shoficina".equalsIgnoreCase(schema)) return tabelasDoShoficina();
+        return tabelasDoBst();
+    }
+
+    /** As tabelas que o mapeamento do SHOFICINA lê (oficina mecânica). */
+    public static List<String> tabelasDoShoficina() {
+        List<String> t = new ArrayList<String>();
+        t.add("itens");
+        t.add("clientes");
+        t.add("fornecedores");
+        t.add("contas");
+        return t;
+    }
+
     /** As tabelas que o mapeamento do BST SYSTEM lê. */
     public static List<String> tabelasDoBst() {
         List<String> t = new ArrayList<String>();
