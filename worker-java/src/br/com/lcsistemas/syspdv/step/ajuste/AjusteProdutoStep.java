@@ -222,6 +222,7 @@ public class AjusteProdutoStep extends AjusteBase {
             if (isNull(p.get("pode_comissao")))             p.put("pode_comissao", "S");
             if (isNull(p.get("pode_lerpeso")))              p.put("pode_lerpeso", "N");
             if (isNull(p.get("pode_atualizarncm")))         p.put("pode_atualizarncm", "S");
+            if (isNull(p.get("pode_atualizar_fornecedor")))         p.put("pode_atualizar_fornecedor", "N");
             if (isNull(p.get("pode_saneamento_fiscal"))) p.put("pode_saneamento_fiscal", "S");
             if (isNull(p.get("pode_producao_propria")))     p.put("pode_producao_propria", "n");
             if (isNull(p.get("med_podeatualizar")))         p.put("med_podeatualizar", "S");
@@ -467,6 +468,11 @@ public class AjusteProdutoStep extends AjusteBase {
         execIgnore(c, "UPDATE "+t+" SET pode_comissao       = 'S'   WHERE pode_comissao       IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_lerpeso        = 'N'   WHERE pode_lerpeso        IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_atualizarncm  = 'S'   WHERE pode_atualizarncm   IS NULL", t);
+        // v3.2.1_18 (06/11/2026): coluna nova da `produto`. Vai 'N' por decisao do Ruan —
+        // o fornecedor do produto migrado veio do sistema antigo e nao deve ser trocado
+        // sozinho pela rotina de compra do LC. As irmas (`pode_atualizarncm`,
+        // `pode_saneamento_fiscal`) vao 'S'; esta NAO. O AJUTES 3.2.1 nao cita a coluna.
+        execIgnore(c, "UPDATE "+t+" SET pode_atualizar_fornecedor = 'N' WHERE pode_atualizar_fornecedor IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_saneamento_fiscal = 'S' WHERE pode_saneamento_fiscal IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_producao_propria = 'n' WHERE pode_producao_propria IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_balanca    = IF(SUBSTRING_INDEX(estoque,'.',-1)>0,'S','N') WHERE pode_balanca    = 'N'", t);

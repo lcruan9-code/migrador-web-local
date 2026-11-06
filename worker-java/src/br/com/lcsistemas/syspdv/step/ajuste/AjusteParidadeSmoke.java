@@ -60,6 +60,18 @@ public class AjusteParidadeSmoke {
             check("S".equals(granular.get("pode_saneamento_fiscal")),
                   "AjusteProdutoStep: pode_saneamento_fiscal = S (veio " + granular.get("pode_saneamento_fiscal") + ")");
 
+            // Coluna nova do espelho v3.2.1_18. Vai 'N', e NAO 'S' como as irmas: o
+            // fornecedor do produto migrado veio do sistema antigo e nao deve ser trocado
+            // sozinho pela rotina de compra do LC (decisao do Ruan, 06/11/2026). O valor
+            // esta travado aqui de proposito — 'S' por engano ligaria o comportamento em
+            // todo cadastro migrado, nos 70+ sistemas de uma vez.
+            check("N".equals(geral.get("pode_atualizar_fornecedor")),
+                  "AjusteGeralStep: pode_atualizar_fornecedor = N (veio "
+                  + geral.get("pode_atualizar_fornecedor") + ")");
+            check("N".equals(granular.get("pode_atualizar_fornecedor")),
+                  "AjusteProdutoStep: pode_atualizar_fornecedor = N (veio "
+                  + granular.get("pode_atualizar_fornecedor") + ")");
+
             List<String> soNoGeral = new ArrayList<>();
             for (Map.Entry<String, String> e : geral.entrySet()) {
                 if (e.getValue() != null && granular.get(e.getKey()) == null) soNoGeral.add(e.getKey());

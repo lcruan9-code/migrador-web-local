@@ -271,6 +271,11 @@ public class AjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET pode_comissao       = 'S'   WHERE pode_comissao       IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_lerpeso        = 'N'   WHERE pode_lerpeso        IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_atualizarncm  = 'S'   WHERE pode_atualizarncm   IS NULL", t);
+        // v3.2.1_18 (06/11/2026): coluna nova da `produto`. Vai 'N' por decisao do Ruan —
+        // o fornecedor do produto migrado veio do sistema antigo e nao deve ser trocado
+        // sozinho pela rotina de compra do LC. As irmas (`pode_atualizarncm`,
+        // `pode_saneamento_fiscal`) vao 'S'; esta NAO. O AJUTES 3.2.1 nao cita a coluna.
+        execIgnore(c, "UPDATE "+t+" SET pode_atualizar_fornecedor = 'N' WHERE pode_atualizar_fornecedor IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_producao_propria = 'n' WHERE pode_producao_propria IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_balanca    = IF(SUBSTRING_INDEX(estoque,'.',-1)>0,'S','N') WHERE pode_balanca    = 'N'", t);
         execIgnore(c, "UPDATE "+t+" SET pode_fracionado = IF(SUBSTRING_INDEX(estoque,'.',-1)>0,'S','N') WHERE pode_fracionado = 'N'", t);
