@@ -35,11 +35,28 @@ public class AjusteGeralStep extends StepBase {
      * Aplicado em todos os campos de texto das tabelas migradas.
      */
     private static final String[][] SUBS = {
-        {"\u00C0","A"},{"\u00C1","A"},{"\u00C3","A"},{"\u00C2","A"},
-        {"\u00C8","E"},{"\u00C9","E"},{"\u00CA","E"},
-        {"\u00CC","I"},{"\u00CD","I"},{"\u00CE","I"},
+        // Maiusculas. A familia do O estava faltando inteira menos o til: medido no VSM
+        // (05/11/2026), "ADOCANTE" saia sem cedilha e "DERMAGLOS" saia COM o acento agudo,
+        // no mesmo cadastro, porque o \u00D3 nao estava nesta lista e o \u00C7 estava.
+        {"\u00C0","A"},{"\u00C1","A"},{"\u00C2","A"},{"\u00C3","A"},{"\u00C4","A"},{"\u00C5","A"},
+        {"\u00C7","C"},
+        {"\u00C8","E"},{"\u00C9","E"},{"\u00CA","E"},{"\u00CB","E"},
+        {"\u00CC","I"},{"\u00CD","I"},{"\u00CE","I"},{"\u00CF","I"},
+        {"\u00D1","N"},
+        {"\u00D2","O"},{"\u00D3","O"},{"\u00D4","O"},{"\u00D5","O"},{"\u00D6","O"},
         {"\u00D9","U"},{"\u00DA","U"},{"\u00DB","U"},{"\u00DC","U"},
-        {"\u00C7","C"},{"\u00D5","O"},
+        {"\u00DD","Y"},
+        // Minusculas. Nao existiam: o REPLACE do MySQL e do H2 distingue caixa, entao
+        // "Jose" acentuado passava inteiro enquanto "JOSE" perdia o acento. Mapeiam para
+        // minuscula para nao estragar a caixa do texto.
+        {"\u00E0","a"},{"\u00E1","a"},{"\u00E2","a"},{"\u00E3","a"},{"\u00E4","a"},{"\u00E5","a"},
+        {"\u00E7","c"},
+        {"\u00E8","e"},{"\u00E9","e"},{"\u00EA","e"},{"\u00EB","e"},
+        {"\u00EC","i"},{"\u00ED","i"},{"\u00EE","i"},{"\u00EF","i"},
+        {"\u00F1","n"},
+        {"\u00F2","o"},{"\u00F3","o"},{"\u00F4","o"},{"\u00F5","o"},{"\u00F6","o"},
+        {"\u00F9","u"},{"\u00FA","u"},{"\u00FB","u"},{"\u00FC","u"},
+        {"\u00FD","y"},{"\u00FF","y"},
         {"A\u00A7A\u00A3","CA"},  // sequência corrompida → CA
         {"\u00B0"," "},{"\u00BA"," "},{"\u00AA"," "},
         {"\u0192",""},   // ƒ
@@ -55,17 +72,19 @@ public class AjusteGeralStep extends StepBase {
      * Cobre casos de dupla-codificação frequentes em bancos exportados com charset errado.
      */
     private static final String[][] SUBS2 = {
-        {"\u00C3\u00A7\u00C3\u00A3","CA"},
-        {"\u00C3\u00A7","C"},
-        {"\u00C3\u00A3","A"},
-        {"\u00C3\u00A2","A"},
-        {"\u00C3\u00A0","A"},
-        {"\u00C3\u00A1","A"},
-        {"\u00C3\u00A9","E"},
-        {"\u00C3\u00AA","E"},
-        {"\u00C3\u00AD","I"},
-        {"\u00C3\u00BA","U"},
-        {"\u00C3\u00B5","O"},
+        // Todos estes pares sao a forma dupla-codificada de uma letra MINUSCULA
+        // (\u00C3\u00A9 e' o "e" agudo, nao o "E"), por isso saem em minuscula.
+        {"\u00C3\u00A7\u00C3\u00A3","ca"},
+        {"\u00C3\u00A7","c"},
+        {"\u00C3\u00A3","a"},
+        {"\u00C3\u00A2","a"},
+        {"\u00C3\u00A0","a"},
+        {"\u00C3\u00A1","a"},
+        {"\u00C3\u00A9","e"},
+        {"\u00C3\u00AA","e"},
+        {"\u00C3\u00AD","i"},
+        {"\u00C3\u00BA","u"},
+        {"\u00C3\u00B5","o"},
         {"\u00C3\u009F",""},
         {"\u00C2\u00B0",""},
         {"\u00C2\u00BA",""},
@@ -73,6 +92,77 @@ public class AjusteGeralStep extends StepBase {
         {"\n\n",""},
         {"\n",""},
     };
+
+    /**
+     * A ordem de aplicacao: <b>SUBS2 antes de SUBS</b>, e e' por um motivo concreto.
+     *
+     * <p>Todo par de mojibake comeca por {@code Ã} ou {@code Â}, e a SUBS troca
+     * esses dois por {@code A} sozinhos. Rodando a SUBS primeiro, {@code Ã§} virava
+     * {@code A§} e <b>nenhuma</b> linha de acento da SUBS2 chegava a casar: a tabela
+     * inteira era codigo morto, menos as entradas de {@code <span>} e de quebra de linha.
+     *
+     * <p>A prova de que alguem ja tinha esbarrado nisso esta na propria SUBS, na entrada
+     * {@code A§A£ -> CA}: e' a forma <b>pos-SUBS</b> de {@code Ã§Ã£},
+     * remendada no lugar errado. Com a ordem corrigida ela nao se forma mais, e fica so como
+     * rede de seguranca para dado que ja tenha sido gravado assim.
+     *
+     * <p>Um lugar so, usado pelas seis chamadas (a em memoria e as cinco em SQL) — ordem
+     * divergente entre elas seria defeito silencioso.
+     */
+    private static final String[][] SUBS_NA_ORDEM = juntar(SUBS2, SUBS);
+
+    /**
+     * A mesma tabela, para o teste que roda o caminho <b>SQL</b> (o {@code REPLACE} do
+     * destino) e confere que ele concorda com o caminho em memória — inclusive na caixa.
+     */
+    static String[][] subsNaOrdemParaTeste() { return SUBS_NA_ORDEM; }
+
+    /**
+     * Aplica a tabela num campo, em SQL — o caminho usado quando não há
+     * {@code SqlMemoryStore}.
+     *
+     * <p><b>O {@code WHERE} não é enfeite, é o que paga a conta.</b> Sem ele, cada entrada da
+     * tabela reescreve a tabela inteira, mesmo onde não há nada para trocar. Na migração do
+     * VSM (58.989 produtos) o {@code AjusteGeral} já levava 528 s dos 537 s totais, e esta
+     * tabela passou de 37 para 73 entradas ao ganhar as minúsculas — dobrar a varredura seria
+     * dobrar esse tempo para todos os sistemas. Com o filtro, as linhas sem acento (a imensa
+     * maioria: 373 nomes acentuados em 54.415 no VSM) não são reescritas.
+     *
+     * <p><b>A aspa precisa ser escapada.</b> A entrada que remove {@code <span
+     * id='product_description'>} tem uma aspa simples dentro: montada sem escape, ela gerava
+     * SQL inválido e morria em silêncio dentro do {@code execIgnore}. Era a segunda entrada
+     * morta desta tabela, junto com as de mojibake.
+     *
+     * <p><b>Entrada com curinga não leva filtro.</b> {@code %} e {@code _} são curingas no
+     * {@code LIKE}, e a entrada que remove a tag {@code <span id='product_description'>} tem
+     * um {@code _}. Filtrar com ela tornaria o {@code WHERE} mais frouxo do que deveria, e
+     * escapar curinga muda de dialeto entre H2 e MySQL — mais simples e mais seguro é rodar
+     * essas poucas entradas sem filtro, como era antes. O ganho de custo está nas entradas de
+     * acento, que são a imensa maioria e não têm curinga.
+     */
+    void aplicarSubs(Connection c, String t, String campo) {
+        for (String[] s : SUBS_NA_ORDEM) {
+            String de   = s[0].replace("'", "''");
+            String para = s[1].replace("'", "''");
+            String sql  = "UPDATE " + t + " SET " + campo + " = REPLACE("
+                + campo + ",'" + de + "','" + para + "')";
+            if (!temCuringaDeLike(s[0])) {
+                sql += " WHERE " + campo + " LIKE '%" + de + "%'";
+            }
+            execIgnore(c, sql, t);
+        }
+    }
+
+    static boolean temCuringaDeLike(String v) {
+        return v.indexOf('%') >= 0 || v.indexOf('_') >= 0;
+    }
+
+    private static String[][] juntar(String[][] a, String[][] b) {
+        String[][] r = new String[a.length + b.length][];
+        System.arraycopy(a, 0, r, 0, a.length);
+        System.arraycopy(b, 0, r, a.length, b.length);
+        return r;
+    }
 
     @Override
     public void execute(MigracaoContext ctx) throws MigracaoException {
@@ -187,10 +277,9 @@ public class AjusteGeralStep extends StepBase {
         try { return String.format("%02d", Integer.parseInt(v.toString())); }
         catch (NumberFormatException e) { return v.toString(); }
     }
-    private static String applyAllSubs(String s) {
+    static String applyAllSubs(String s) {
         if (s == null) return s;
-        for (String[] sub : SUBS)  s = s.replace(sub[0], sub[1]);
-        for (String[] sub : SUBS2) s = s.replace(sub[0], sub[1]);
+        for (String[] sub : SUBS_NA_ORDEM) s = s.replace(sub[0], sub[1]);
         return s;
     }
     private static String formatCnpj(String d) {
@@ -1024,8 +1113,7 @@ public class AjusteGeralStep extends StepBase {
             + " WHERE LENGTH(cnpj_cpf)=11 AND cnpj_cpf NOT LIKE ('%.%')", t);
 
         for (String campo : new String[]{"nome","razao_social","endereco","bairro"}) {
-            for (String[] s : SUBS)  execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+",'"+s[0]+"','"+s[1]+"')", t);
-            for (String[] s : SUBS2) execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+",'"+s[0]+"','"+s[1]+"')", t);
+            aplicarSubs(c, t, campo);
         }
     }
 
@@ -1240,8 +1328,7 @@ public class AjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET codigo_barras = TRIM(codigo_barras)", t);
 
         for (String campo : new String[]{"nome","descricao"}) {
-            for (String[] s : SUBS)  execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+",'"+s[0]+"','"+s[1]+"')", t);
-            for (String[] s : SUBS2) execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+",'"+s[0]+"','"+s[1]+"')", t);
+            aplicarSubs(c, t, campo);
             execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+", LEFT("+campo+",1),'') WHERE LEFT("+campo+",1)  = ' '", t);
             execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+", RIGHT("+campo+",1),'') WHERE RIGHT("+campo+",1) = ' '", t);
         }
@@ -1251,8 +1338,7 @@ public class AjusteGeralStep extends StepBase {
         String t = "lc_sistemas." + tabela;
         execIgnore(c, "UPDATE "+t+" SET nome = '' WHERE nome IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET nome = TRIM(UPPER(nome))", t);
-        for (String[] s : SUBS)  execIgnore(c, "UPDATE "+t+" SET nome = REPLACE(nome,'"+s[0]+"','"+s[1]+"')", t);
-        for (String[] s : SUBS2) execIgnore(c, "UPDATE "+t+" SET nome = REPLACE(nome,'"+s[0]+"','"+s[1]+"')", t);
+        aplicarSubs(c, t, "nome");
         execIgnore(c, "UPDATE "+t+" SET nome = REPLACE(nome, LEFT(nome,1),'') WHERE LEFT(nome,1) = ' '", t);
         execIgnore(c, "UPDATE "+t+" SET nome = REPLACE(nome, RIGHT(nome,1),'') WHERE RIGHT(nome,1) = ' '", t);
     }
@@ -1268,8 +1354,7 @@ public class AjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET nome      = TRIM(UPPER(nome))", t);
         execIgnore(c, "UPDATE "+t+" SET descricao = TRIM(UPPER(descricao))", t);
         for (String campo : new String[]{"nome","descricao"}) {
-            for (String[] s : SUBS)  execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+",'"+s[0]+"','"+s[1]+"')", t);
-            for (String[] s : SUBS2) execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+",'"+s[0]+"','"+s[1]+"')", t);
+            aplicarSubs(c, t, campo);
             execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+", LEFT("+campo+",1),'') WHERE LEFT("+campo+",1)  = ' '", t);
             execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+", RIGHT("+campo+",1),'') WHERE RIGHT("+campo+",1) = ' '", t);
         }
@@ -1392,8 +1477,7 @@ public class AjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET bairro       = TRIM(UPPER(bairro))", t);
 
         for (String campo : new String[]{"nome","razao_social","endereco","referencia","bairro"}) {
-            for (String[] s : SUBS)  execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+",'"+s[0]+"','"+s[1]+"')", t);
-            for (String[] s : SUBS2) execIgnore(c, "UPDATE "+t+" SET "+campo+" = REPLACE("+campo+",'"+s[0]+"','"+s[1]+"')", t);
+            aplicarSubs(c, t, campo);
         }
 
         for (String campo : new String[]{"numero","cep","ie","rg","cpf_cnpj"}) {
