@@ -435,6 +435,48 @@ ok(ABAS_EXCEL.filter((a) => !ehAbaApoio(a.key)).length === 5,
 ok(!abasApoio.some((k) => ["produto","cliente","fornecedor","receber","pagar"].includes(k)),
    "nenhuma aba de cadastro foi marcada como apoio por engano");
 
+/* ── Localização do produto × estoque ──────────────────────────────────────
+   O campo `local` guarda onde a mercadoria fica na loja (prateleira, gôndola, corredor) e
+   vai para produto.local. O cabeçalho mais provável para ele é "Local de Estoque" — que
+   CONTÉM "estoque". Sem sinônimo exato, o passo "contém" entregaria essa coluna ao campo
+   `estoque` e o saldo do produto viraria um texto de prateleira; e, na outra ponta, o
+   estoque de verdade ficaria sem coluna. Mesma armadilha de `estoque` × `estoque_minimo`
+   e de `valor` × `valor parcela`. */
+const hdrLocal = ["Código", "Descrição", "Local de Estoque", "Estoque", "Estoque Mínimo"];
+const mapLocal = autoMapearColunas(hdrLocal, "produto");
+eq(mapLocal.local, "Local de Estoque", "Local de Estoque → localização, não saldo");
+eq(mapLocal.estoque, "Estoque", "e o saldo fica com a coluna Estoque");
+eq(mapLocal.estoque_minimo, "Estoque Mínimo", "o mínimo continua no lugar dele");
+
+/* A ordem das colunas não pode trocar os dois. */
+const mapLocalInv = autoMapearColunas(["Nome", "Estoque", "Local de Estoque"], "produto");
+eq(mapLocalInv.local, "Local de Estoque", "a ordem no cabeçalho não troca a localização");
+eq(mapLocalInv.estoque, "Estoque", "nem o saldo");
+
+/* Outros nomes que a mesma coisa recebe por aí. */
+eq(autoMapearColunas(["Nome", "Localização"], "produto").local, "Localização",
+   "Localização sozinha é o campo de local");
+eq(autoMapearColunas(["Nome", "Prateleira"], "produto").local, "Prateleira",
+   "Prateleira também");
+eq(autoMapearColunas(["Nome", "Localização no Estoque"], "produto").local,
+   "Localização no Estoque", "e a variação que contém 'estoque' no meio");
+
+/* "Setor" continua sendo categoria: é sinônimo dela desde antes, e local NÃO o reivindica. */
+eq(autoMapearColunas(["Nome", "Setor"], "produto").categoria, "Setor",
+   "Setor segue sendo categoria, não localização");
+
+/* Planilha sem coluna de localização não inventa uma. */
+eq(autoMapearColunas(["Nome", "Estoque"], "produto").local, undefined,
+   "sem coluna de localização o campo fica vazio");
+
+/* A linha chega com os dois campos separados. */
+const linhasLocal = linhasDaPlanilha({
+  fileName: "produtos.xlsx", headers: hdrLocal, mapping: mapLocal,
+  rows: [["912", "MAMAO", "COR 03 / GOND 12", "40", "5"]],
+}, "produto");
+eq(linhasLocal[0].local, "COR 03 / GOND 12", "a prateleira chega no campo de localização");
+eq(linhasLocal[0].estoque, "40", "e o saldo continua sendo número");
+
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);
 process.exit(falhas === 0 ? 0 : 1);

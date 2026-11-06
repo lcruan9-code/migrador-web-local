@@ -555,6 +555,11 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   { key: "preco_venda2",    label: "Preço de venda 2 (atacado)" },
   { key: "preco_venda3",    label: "Preço de venda 3" },
   { key: "preco_venda4",    label: "Preço de venda 4" },
+  // Vem ANTES do estoque de propósito: no passo "contém" do auto-mapeamento vence o campo
+  // que aparece primeiro, e cabeçalho como "Localização no Estoque" contém "estoque".
+  // Invertendo a ordem, o `estoque` levaria a coluna de localização. O contrário não
+  // acontece: "Estoque" e "Estoque Mínimo" não contêm "local".
+  { key: "local",           label: "Localização (prateleira, gôndola, corredor)" },
   { key: "estoque",         label: "Estoque (quantidade)" },
   { key: "estoque_minimo",  label: "Estoque mínimo" },
   { key: "estoque_max",     label: "Estoque máximo" },
@@ -719,6 +724,15 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
                    "tabela 3", "tabela preco 3"],
     preco_venda4: ["preco venda 4", "preco venda4", "preco 4", "preco4", "venda 4",
                    "tabela 4", "tabela preco 4"],
+    /* Onde o produto fica na loja. O sinônimo EXATO "local de estoque" é o que importa:
+       esse cabeçalho é o mais comum para este campo e contém "estoque" — sem o exato, o
+       passo "contém" entregaria a coluna para o campo `estoque` e o saldo viraria texto de
+       prateleira. Mesma armadilha de `estoque` x `estoque_minimo` e de `valor` x
+       `valor parcela`. "setor" fica de fora de propósito: já é sinônimo de `categoria`. */
+    local: ["local", "localizacao", "local de estoque", "local estoque",
+            "localizacao do produto", "local do produto", "localizacao no estoque",
+            "prateleira", "gondola", "corredor", "posicao", "endereco",
+            "endereco do produto", "deposito", "armazem"],
     estoque: ["estoque", "quantidade em estoque", "quantidade", "qtde", "saldo"],
     // Os dois precisam de sinonimo EXATO: o auto-mapeamento casa o exato antes do "contem",
     // e sem isso "Estoque Minimo" era reivindicado por `estoque` e o minimo virava saldo.

@@ -68,8 +68,9 @@ public class ExcelProdutoStep extends StepBase {
                 "estoque_minimo, estoque_max, id_ncm, id_subcategoria, id_categoria, id_unidade, id_fabricante, " +
                 "id_fornecedor, id_cest, id_cst, id_cfop, id_empresa, ativo, " +
                 "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
-                "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?)");
+                "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes, " +
+                "local) " +
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?)");
 
             for (Map<String, String> r : regs) {
                 String nome = ExcelValores.campo(r, "nome");
@@ -182,6 +183,9 @@ public class ExcelProdutoStep extends StepBase {
                     setDoubleOrNull(pst, 32, null);              // qtd_minimapv2
                     setDoubleOrNull(pst, 33, null);              // qtd_minimapv3
                     pst.setString(34, obsBarras);                // observacoes (barras original, se tratado)
+                    // local: onde o produto fica na loja (prateleira, gôndola, corredor). É o
+                    // campo que o LC mostra na conferência e no inventário. varchar(80).
+                    pst.setString(35, fit(ExcelValores.campo(r, "local"), 80));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {

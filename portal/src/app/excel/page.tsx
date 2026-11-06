@@ -72,6 +72,9 @@ const CAMPOS_PRODUTO: Campo[] = [
   { key: "preco_venda2",  label: "Preço de venda 2 (atacado)" },
   { key: "preco_venda3",  label: "Preço de venda 3" },
   { key: "preco_venda4",  label: "Preço de venda 4" },
+  // Antes do estoque: no passo "contém" vence quem vem primeiro, e "Localização no
+  // Estoque" contém "estoque". Ver a nota em lib/catalogoSistemas.ts.
+  { key: "local",         label: "Localização (prateleira, gôndola, corredor)" },
   { key: "estoque",       label: "Estoque (quantidade)" },
   { key: "balanca",       label: "Balança (S/N → pesável + fracionado)" },
   { key: "lerpeso",       label: "Balança checkout (S/N → lê o peso no caixa)" },
@@ -138,6 +141,13 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
   preco_venda2:    ["preco venda 2", "preco de venda 2", "venda 2", "preco 2", "pvenda 2", "preco atacado", "atacado", "venda atacado", "preco venda2", "preco2", "tabela 2", "tabela preco 2"],
   preco_venda3:    ["preco venda 3", "preco de venda 3", "venda 3", "preco 3", "pvenda 3", "preco venda3", "preco3", "tabela 3", "tabela preco 3"],
   preco_venda4:    ["preco venda 4", "preco de venda 4", "venda 4", "preco 4", "pvenda 4", "preco venda4", "preco4", "tabela 4", "tabela preco 4"],
+  /* O sinônimo EXATO "local de estoque" é o que segura este campo: esse cabeçalho contém
+     "estoque" e, sem o exato, o passo "contém" daria a coluna para `estoque`. "setor" fica
+     de fora: já é sinônimo de `categoria`. Ver a nota em lib/catalogoSistemas.ts. */
+  local:           ["local", "localizacao", "local de estoque", "local estoque",
+                    "localizacao do produto", "local do produto", "localizacao no estoque",
+                    "prateleira", "gondola", "corredor", "posicao", "endereco",
+                    "endereco do produto", "deposito", "armazem"],
   estoque:         ["estoque", "quantidade", "saldo", "qtde", "estoque atual", "qtd"],
   /* As duas balanças da planilha são colunas VIZINHAS e as duas falam de peso, então
      cada uma precisa do nome exato: no automap, sinônimo que casa por "contém" rouba a
