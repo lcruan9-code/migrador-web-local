@@ -182,8 +182,23 @@ public class AppWorker {
         }
     }
 
-    /** Um dia — tempo de sobra para o operador baixar o resultado antes da faxina. */
+    /** Um dia — piso da faxina; o teto quem manda e' a retencao configurada. */
     private static final long VALIDADE_TEMP_MS = 24L * 60 * 60 * 1000;
+
+    /**
+     * Idade minima para uma pasta de job poder ser apagada inteira.
+     *
+     * <p><b>Nunca menor que a retencao configurada</b> ({@code RETENCAO_HORAS}, 48h por
+     * padrao): o {@code TabelasParaImportacao.sql} entregue mora DENTRO da pasta do job,
+     * entao varrer com 24h apagaria um download que o portal ainda anuncia por mais 24h.
+     *
+     * <p>Antes de 10/11/2026 isso nao doia porque esta faxina so' rodava na subida do
+     * worker, e quase nunca pegava um job exatamente nessa janela. Ao passar a rodar de
+     * hora em hora ela ficaria certeira — por isso o piso virou o maior dos dois.
+     */
+    static long validadeTempMs() {
+        return Math.max(VALIDADE_TEMP_MS, (long) ConfigRuntime.getRetencaoHoras() * 3600_000L);
+    }
 
     /**
      * Apaga as pastas de trabalho de jobs velhos ({@code chunks-*} e {@code mig-*}).
@@ -204,7 +219,7 @@ public class AppWorker {
                 java.io.File[] pastas = base.listFiles(f -> f.isDirectory() && ehPastaDeJob(f.getName()));
                 if (pastas == null) continue;
 
-                long limite = System.currentTimeMillis() - VALIDADE_TEMP_MS;
+                long limite = System.currentTimeMillis() - validadeTempMs();
                 for (java.io.File pasta : pastas) {
                     if (pasta.lastModified() >= limite) continue;   // ainda pode estar em uso
                     long mb = tamanhoMb(pasta);
@@ -1168,6 +1183,48 @@ public class AppWorker {
         iniciarMigracao(jobId, job, sistema, finalPath.toString(), data);
     }
 
+    /**
+     * Apaga as ENTRADAS pesadas do job assim que ele termina, preservando a entrega.
+     *
+     * <p>A pasta do job guarda o arquivo que o operador subiu (um .zip de 2,3 GB no caso
+     * medido), o banco extraido dele (5,7 GB) e — no mesmo lugar — o
+     * {@code TabelasParaImportacao.sql} que o cliente vai baixar. Terminada a migracao as
+     * duas primeiras coisas nao servem mais para nada, mas ficavam ali ate' a janela de
+     * retencao, somando ~8 GB por job.
+     *
+     * <p><b>Nao da' para simplesmente apagar a pasta</b>: o .sql entregue nasce DENTRO dela
+     * ({@code sqlOut = job.tmpDir.resolve(...)}). Por isso aqui a regra e' por exclusao —
+     * some tudo MENOS o que o job aponta como entrega ({@code sqlPath} e {@code rarPath}).
+     * A pasta e o .sql continuam vivos ate' a faxina por retencao levar os dois.
+     *
+     * <p>Em 10/11/2026 o disco chegou a 94% com 16 GB de sobras de duas tentativas do mesmo
+     * arquivo; quando lota, o H2 se autofecha no meio da migracao e a falha nao parece ser
+     * de disco.
+     */
+    static void liberarEntradasDoJob(JobState job) {
+        if (job == null || job.tmpDir == null) return;
+        java.io.File dir = job.tmpDir.toFile();
+        java.io.File[] itens = dir.listFiles();
+        if (itens == null) return;
+
+        java.util.Set<String> manter = new java.util.HashSet<>();
+        if (job.sqlPath != null) manter.add(job.sqlPath.toAbsolutePath().normalize().toString());
+        if (job.rarPath != null) manter.add(job.rarPath.toAbsolutePath().normalize().toString());
+
+        long liberadoMb = 0;
+        for (java.io.File item : itens) {
+            String caminho = item.toPath().toAbsolutePath().normalize().toString();
+            if (manter.contains(caminho)) continue;
+            long mb = tamanhoMb(item);
+            if (apagarRecursivo(item)) liberadoMb += mb;
+        }
+        if (liberadoMb > 0) {
+            job.addLog("[Faxina] Arquivos de entrada removidos — " + liberadoMb
+                + " MB liberados. A entrega continua disponivel para download.");
+            salvarLogMigracao(job);
+        }
+    }
+
     /** Cancela um job (na fila ou em execução). origem = "cliente" | "admin". Retorna mensagem. */
     static String cancelarJob(String jobId, String origem) {
         if (jobId == null || jobId.isEmpty()) return "jobId ausente";
@@ -1808,6 +1865,12 @@ public class AppWorker {
             job.status = "ERRO";
             job.addLog("[Worker] ERRO: " + e.getMessage());
             latch.countDown();
+        } finally {
+            // Terminou de um jeito ou de outro: o .zip enviado e o banco extraido dele nao
+            // servem mais. Sai no finally para valer tambem no erro e no timeout de 2h —
+            // job que falha e' justamente o que mais deixava lixo (ver liberarEntradasDoJob).
+            try { liberarEntradasDoJob(job); }
+            catch (Exception e2) { job.addLog("[Faxina] ignorada: " + e2.getMessage()); }
         }
     }
 
@@ -1903,6 +1966,11 @@ public class AppWorker {
         });
         sch.scheduleAtFixedRate(() -> {
             try { limparJobsAntigos(); } catch (Exception e) { System.out.println("[Limpeza] jobs: " + e.getMessage()); }
+            // Tambem de hora em hora, nao so' na subida: pasta orfa de job perdido num
+            // restart do worker nao tem JobState nenhum, entao limparJobsAntigos() nao a
+            // enxerga. Era o caso das duas pastas de 8 GB de 10/11/2026 — elas esperariam
+            // o proximo restart E as 24h de validade para sumir.
+            try { limparTemporariosAntigos(); } catch (Exception e) { System.out.println("[Limpeza] temp: " + e.getMessage()); }
             try { pruneDocker();       } catch (Exception e) { System.out.println("[Limpeza] docker: " + e.getMessage()); }
         }, 10, 60, TimeUnit.MINUTES);   // 1ª após 10min; depois a cada 1h
         System.out.println("[Limpeza] Agendador ativo (retenção " + ConfigRuntime.getRetencaoHoras() + "h).");
