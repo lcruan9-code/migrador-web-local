@@ -78,6 +78,9 @@ const CAMPOS_PRODUTO: Campo[] = [
   { key: "estoque",       label: "Estoque (quantidade)" },
   { key: "balanca",       label: "Balança (S/N → pesável + fracionado)" },
   { key: "lerpeso",       label: "Balança checkout (S/N → lê o peso no caixa)" },
+  // Antes de `unidade`: "Unidade Tributável" contém "unidade" e seria roubada no passo
+  // "contém". Ver a nota em lib/catalogoSistemas.ts.
+  { key: "unidade_tributavel", label: "Unidade tributável (uTrib da NF-e — UN, KG…)" },
   { key: "unidade",       label: "Unidade (UN, KG…)" },
   { key: "categoria",     label: "Categoria" },
   { key: "fabricante",    label: "Fabricante / marca" },
@@ -155,6 +158,10 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
   balanca:         ["balanca", "pesavel", "produto balanca", "produto pesado", "pesado", "pesa"],
   lerpeso:         ["balanca checkout", "balanca check out", "checkout", "check out",
                     "ler peso", "lerpeso", "le o peso", "balanca caixa", "pesa no caixa"],
+  /* Sinônimo EXATO obrigatório: o cabeçalho contém "unidade" e cairia no campo da
+     unidade comercial. Ver a nota em lib/catalogoSistemas.ts. */
+  unidade_tributavel: ["unidade tributavel", "unid tributavel", "unidade trib",
+                       "unidade tributaria", "utrib", "u trib", "unidade fiscal"],
   unidade:         ["unidade", "unid", "und", "un", "medida", "unidade medida"],
   categoria:       ["categoria", "grupo", "secao", "departamento", "familia"],
   fabricante:      ["fabricante", "marca"],

@@ -477,6 +477,43 @@ const linhasLocal = linhasDaPlanilha({
 eq(linhasLocal[0].local, "COR 03 / GOND 12", "a prateleira chega no campo de localização");
 eq(linhasLocal[0].estoque, "40", "e o saldo continua sendo número");
 
+/* -- Unidade tributavel x unidade comercial ------------------------------
+   `unidade_tributavel` vira produto.trib_unidadetributavel: o uTrib da NF-e, quase sempre
+   UN ou KG. O cabecalho "Unidade Tributavel" CONTEM "unidade" — sem sinonimo exato e sem
+   vir antes na lista, o campo da unidade COMERCIAL levaria a coluna e a tributavel ficaria
+   vazia (nota com uTrib em branco e' rejeitada na SEFAZ). Mesma armadilha de `estoque` x
+   `estoque_minimo`, `valor` x `valor parcela` e `local` x `local de estoque`. */
+const hdrUtrib = ["Codigo", "Descricao", "Unidade", "Unidade Tributavel", "Estoque"];
+const mapUtrib = autoMapearColunas(hdrUtrib, "produto");
+eq(mapUtrib.unidade_tributavel, "Unidade Tributavel", "Unidade Tributavel -> unidade tributavel");
+eq(mapUtrib.unidade, "Unidade", "e a comercial fica com a coluna Unidade");
+
+/* A ordem das colunas no cabecalho nao pode trocar as duas. */
+const mapUtribInv = autoMapearColunas(["Nome", "Unidade Tributavel", "Unidade"], "produto");
+eq(mapUtribInv.unidade_tributavel, "Unidade Tributavel", "a ordem nao troca a tributavel");
+eq(mapUtribInv.unidade, "Unidade", "nem a comercial");
+
+/* Variacoes de cabecalho que a mesma coluna recebe por ai. */
+eq(autoMapearColunas(["Nome", "uTrib"], "produto").unidade_tributavel, "uTrib",
+   "uTrib e' a unidade tributavel");
+eq(autoMapearColunas(["Nome", "Unidade Tributaria"], "produto").unidade_tributavel,
+   "Unidade Tributaria", "e a grafia com 'tributaria'");
+
+/* Planilha so com a unidade comercial nao inventa uma tributavel. */
+const mapSoUn = autoMapearColunas(["Nome", "Unidade"], "produto");
+eq(mapSoUn.unidade, "Unidade", "unidade comercial sozinha continua sendo a comercial");
+eq(mapSoUn.unidade_tributavel, undefined, "e a tributavel fica sem coluna");
+
+/* A linha chega com os dois campos separados. */
+const linhasUtrib = linhasDaPlanilha({
+  fileName: "produtos.xlsx", headers: hdrUtrib, mapping: mapUtrib,
+  rows: [["912", "MAMAO", "KG", "KG", "40"], ["1", "ACHOCOLATADO", "CX", "UN", "15"]],
+}, "produto");
+eq(linhasUtrib[0].unidade_tributavel, "KG", "o hortifruti vai tributado em KG");
+eq(linhasUtrib[0].unidade, "KG", "e vendido em KG");
+eq(linhasUtrib[1].unidade_tributavel, "UN", "a caixa de achocolatado e' tributada em UN");
+eq(linhasUtrib[1].unidade, "CX", "mas vendida em CX");
+
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);
 process.exit(falhas === 0 ? 0 : 1);

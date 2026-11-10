@@ -69,8 +69,8 @@ public class ExcelProdutoStep extends StepBase {
                 "id_fornecedor, id_cest, id_cst, id_cfop, id_empresa, ativo, " +
                 "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
                 "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes, " +
-                "local) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?)");
+                "local, trib_unidadetributavel) " +
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?)");
 
             for (Map<String, String> r : regs) {
                 String nome = ExcelValores.campo(r, "nome");
@@ -186,6 +186,12 @@ public class ExcelProdutoStep extends StepBase {
                     // local: onde o produto fica na loja (prateleira, gôndola, corredor). É o
                     // campo que o LC mostra na conferência e no inventário. varchar(80).
                     pst.setString(35, fit(ExcelValores.campo(r, "local"), 80));
+                    // Unidade tributável (uTrib da NF-e). Em geral 'UN' ou 'KG'. Quando a
+                    // planilha não traz a coluna, vai 'UN' — que é o padrão do LC e o caso
+                    // da esmagadora maioria dos produtos. Sem isso o campo sairia VAZIO:
+                    // os steps de ajuste só põem '' onde está nulo, e nota com uTrib em
+                    // branco é rejeitada na SEFAZ.
+                    pst.setString(36, fit(unidadeTributavel(r), 10));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -246,6 +252,27 @@ public class ExcelProdutoStep extends StepBase {
 
     private static void setDoubleOrNull(PreparedStatement pst, int idx, Double v) throws SQLException {
         if (v != null) pst.setDouble(idx, v); else pst.setNull(idx, Types.DOUBLE);
+    }
+
+    /**
+     * A unidade tributável do produto — o {@code uTrib} da NF-e.
+     *
+     * <p>É a unidade em que a quantidade é declarada para o fisco. Quase sempre {@code UN}
+     * ou {@code KG}; por isso o padrão é <b>UN</b> quando a planilha não traz a coluna ou a
+     * célula está vazia.
+     *
+     * <p><b>Por que não deixar nulo:</b> os steps de ajuste só preenchem
+     * {@code trib_unidadetributavel} com string vazia onde ela está NULL — o produto sairia
+     * com o campo em branco, e nota fiscal com {@code uTrib} vazio é rejeitada.
+     *
+     * <p>O valor mapeado passa só por {@code trim} e maiúscula. <b>Não</b> traduzimos
+     * "Quilo" para KG nem "Peça" para UN: o operador escolheu a coluna, e adivinhar a
+     * unidade fiscal de um produto é o tipo de palpite que vira rejeição na SEFAZ.
+     */
+    static String unidadeTributavel(Map<String, String> r) {
+        String v = ExcelValores.campo(r, "unidade_tributavel");
+        String t = v == null ? "" : v.trim().toUpperCase();
+        return t.isEmpty() ? "UN" : t;
     }
 
     /** Texto → "S"/"N" (default "N"). Aceita S/SIM/1/TRUE/Y e "balança". */

@@ -568,6 +568,11 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   { key: "estoque_max",     label: "Estoque máximo" },
   { key: "balanca",         label: "Balança (S/N → pesável + fracionado)" },
   { key: "lerpeso",         label: "Balança checkout (S/N → lê o peso no caixa)" },
+  // Antes de `unidade`: no passo "contém" vence quem vem primeiro, e o cabeçalho
+  // "Unidade Tributável" CONTÉM "unidade". Invertendo a ordem, o campo da unidade comercial
+  // levaria a coluna da tributável. O contrário não acontece: "Unidade" não contém
+  // "unidade tributavel".
+  { key: "unidade_tributavel", label: "Unidade tributável (uTrib da NF-e — UN, KG…)" },
   { key: "unidade",         label: "Unidade (UN, KG…)" },
   { key: "categoria",       label: "Categoria" },
   { key: "subcategoria",    label: "Subcategoria / subgrupo" },
@@ -748,6 +753,11 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     balanca: ["produto pesado", "pesado", "balanca", "pesavel"],
     lerpeso: ["balanca checkout", "balanca check out", "checkout", "check out",
               "ler peso", "lerpeso", "le o peso", "balanca caixa", "pesa no caixa"],
+    /* Precisa do sinônimo EXATO: "Unidade Tributável" contém "unidade", e sem o exato o
+       passo "contém" entregaria a coluna ao campo `unidade`. Mesma armadilha de
+       `estoque` x `estoque_minimo`, `valor` x `valor parcela` e `local` x `local de estoque`. */
+    unidade_tributavel: ["unidade tributavel", "unid tributavel", "unidade trib",
+                         "unidade tributaria", "utrib", "u trib", "unidade fiscal"],
     unidade: ["unidade", "unid", "un"],
     categoria: ["categoria", "grupo de mercadoria", "grupo", "setor"],
     subcategoria: ["subcategoria", "subgrupo", "sub grupo", "sub categoria", "familia"],
