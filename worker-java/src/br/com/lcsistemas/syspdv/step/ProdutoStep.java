@@ -214,12 +214,9 @@ public class ProdutoStep extends StepBase {
                 // codigoDeBalanca); o original segue valendo para achar a linha principal.
                 String codigo = deBalanca ? codigoDeBalanca(codigoOriginal) : codigoOriginal;
 
-                // Uma linha por código auxiliar, como o LEFT JOIN do .txt. Produto sem código
-                // auxiliar continua rendendo UMA linha, com barras vazio — é o LEFT (não INNER).
-                java.util.List<String> codigos = mapaBarras.get(procod);
-                if (codigos == null || codigos.isEmpty()) {
-                    codigos = java.util.Collections.singletonList("");
-                }
+                // Uma linha por código auxiliar, como o LEFT JOIN do .txt.
+                java.util.List<String> codigos =
+                    barrasDoProduto(mapaBarras.get(procod), codigoOriginal, deBalanca);
 
                 if (proestmax > 1000000.0) proestmax = 0.0;
                 if (proprccst > 1000000.0) proprccst = 0.0;
@@ -338,6 +335,53 @@ public class ProdutoStep extends StepBase {
         StringBuilder sb = new StringBuilder();
         for (int i = c.length(); i < BALANCA_DIGITOS; i++) sb.append('0');
         return sb.append(c).toString();
+    }
+
+    /**
+     * Os códigos de barras que o produto vai render — um por linha no destino.
+     *
+     * <p>Normalmente são os auxiliares de {@code PRODUTOAUX}. Produto sem auxiliar continua
+     * rendendo UMA linha (é o LEFT, não o INNER do {@code .txt}), e é aí que entra a regra
+     * nova.
+     *
+     * <h3>Quando o próprio código do produto É o código de barras</h3>
+     *
+     * <p><b>Medido na base de um cliente em 10/11/2026:</b> {@code PRODUTOAUX} com
+     * <b>zero linhas</b> — a tabela inteira vazia, em 70.770 produtos — e
+     * <b>64.668 produtos (91%)</b> com um {@code PROCOD} que é GTIN escaneável. Esse
+     * cliente cadastra o EAN no código do produto e nunca usou a tabela auxiliar.
+     *
+     * <p>Que é intencional, e não número parecido com código de barras por acaso, os dados
+     * provam: dos 63.890 produtos com 13 dígitos, <b>63.457 (99,3%)</b> têm o dígito
+     * verificador correto. Em números aleatórios seriam ~10%.
+     *
+     * <p>Sem esta regra, o EAN ficava em {@code produto.codigo} e o {@code codigo_barras}
+     * saía <b>vazio nos 70.754</b> — nada bipava no caixa. Era a reclamação do cliente. A
+     * regra do chamador que esvazia o {@code codigo} quando ele é igual ao código de barras
+     * nunca disparava, porque não havia barras com que comparar.
+     *
+     * <h3>Item de balança fica de fora</h3>
+     *
+     * <p>São 2.332 na base medida, 973 deles com {@code PROCOD} escaneável. O código do
+     * item de balança é reescrito em formato próprio ({@code codigoDeBalanca}) <b>porque é
+     * assim que a balança acha o produto</b>; mexer nele quebraria a balança do cliente.
+     * Decisão do Ruan em 10/11/2026: aplicar a correção <b>sem tocar na balança</b>.
+     *
+     * <p>Cliente que usa a {@code PRODUTOAUX} normalmente não é afetado: a condição exige
+     * que <b>não haja</b> auxiliar nenhum.
+     *
+     * @param auxiliares     os {@code PROCODAUX} do produto, ou {@code null} se não houver
+     * @param codigoOriginal o {@code PROCOD} aparado e sem zeros à esquerda
+     * @param deBalanca      item de balança — nunca entra na regra nova
+     */
+    static java.util.List<String> barrasDoProduto(java.util.List<String> auxiliares,
+                                                  String codigoOriginal,
+                                                  boolean deBalanca) {
+        if (auxiliares != null && !auxiliares.isEmpty()) return auxiliares;
+        if (!deBalanca && GtinValidator.escaneavel(codigoOriginal)) {
+            return java.util.Collections.singletonList(codigoOriginal);
+        }
+        return java.util.Collections.singletonList("");
     }
 
     @Override
