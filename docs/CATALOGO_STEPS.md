@@ -72,6 +72,7 @@
 | ourofarmavsm | ourofarma | mysqldump | MigracaoOurofarma | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | shoficina | shoficina | access | MigracaoShoficina | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | hiper | hiper | sqlserver | MigracaoHiper | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
+| hos | hos | firebird (padrão) | MigracaoHos | Categoria Cest Cliente **Convenio ConvenioCliente** Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | hotline | **`host_hotline`** (fora de `syspdv`) | firebird (padrão) | MigracaoHostHotline | 24 steps próprios — pacote auto-contido, ver a pasta |
 | interage | interage | firebird (padrão) | MigracaoInterage | Cadastros Cliente Fornecedor Pagar Produto Receber |
 | jcsistemas | jc | sqlserver | MigracaoJc | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |

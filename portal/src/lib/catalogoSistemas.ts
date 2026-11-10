@@ -161,6 +161,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "datacaixatopmaster", grupo: "firebird", label: "Datacaixa TOP Master", arquivo: ".FDB / .FBK", sigla: "DT" },
   { value: "solucaomendes", grupo: "firebird", label: "Solução Mendes",       arquivo: ".GDB / .FDB / .FBK", sigla: "SM" },
   { value: "gigatron", grupo: "firebird", label: "Gigatron",                  arquivo: ".FDB / .FBK", sigla: "GI" },
+  { value: "hos",      grupo: "firebird", label: "HOS",                       arquivo: ".FDB / .FBK", sigla: "HO" },
   // Vendido em duas versoes: .FDB num cliente, .MDF/.BAK noutro. Ver SISTEMAS_DOIS_BANCOS.
   { value: "lsinsgestor", grupo: "firebird", label: "LSI Nsgestor / NS Gestor", arquivo: ".FDB / .FBK · .BAK / .MDF", sigla: "LN" },
   // ── NexusDB (a origem e' uma pasta com um arquivo por tabela) ──

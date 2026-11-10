@@ -732,3 +732,70 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   `CLIENTES` e `FORNECEDORES`. Quem decide onde procurar é o `TIPO` do título, não o código.
   Parece erro de digitação no script do setor, e não é — vale comentário no step, senão
   alguém "conserta".
+
+## HOS (farmácia) — Firebird 4.0, medido em 10/11/2026
+
+* **O script do setor pode estar num dialeto que não é o da origem.** O do HOS é MySQL
+  contra um schema `hos` — porque o setor converte a base antes de rodá-lo. O cliente entrega
+  um `.FDB` (ODS 13 → FB 4.0). Nada no script pode ser usado sem conferir tabela e coluna
+  contra o Firebird: três coisas que ele assume não existem lá.
+
+* **Comparar texto com acento num filtro é bomba-relógio.** O script filtra
+  `pago = 'Não'`; a base grava `'NÃO'`. O contas a pagar sairia com **0 linhas, sem erro
+  nenhum** — o tipo de falha que passa na conferência e chega ao cliente. São 419 títulos,
+  R$ 312.678,68. E `PAGO` nem é coluna armazenada: é **calculada**
+  (`TOTAL_PAGO_LIQUIDO >= TOTAL`). Quando existe a conta por trás, filtre pela conta, não
+  pelo rótulo.
+
+* **Código numérico em origem que usa DOUBLE não pode passar por `getString`.** No HOS,
+  `CODIGO`, `COD_BARRA`, `CODIGO_CEST` e `COD_NBM` são DOUBLE PRECISION. O Jaybird devolve
+  `7.896026170635E12` para o EAN `7896026170635`: o produto chega ao LC com um código que não
+  bipa. Converter por `BigDecimal` resolve, e vale um teste próprio — foi o primeiro que
+  escrevi aqui. Pelo mesmo motivo o **CEST perde o zero à esquerda** (`0300504` gravado
+  `300504`), e aí não casa com tabela nenhuma.
+
+* **`numBR` não serve para coluna que é DOUBLE de verdade.** Ele existe para origem que
+  guarda número como texto. Num DOUBLE grande o driver devolve notação científica e o
+  `numBR` limpa o "E": `1.0E7` vira `1.07`. Em coluna genuinamente numérica, `getDouble`
+  com `wasNull` é o certo — e o comentário tem de dizer por quê, senão parece violação da
+  regra da casa.
+
+* **A coluna que o script não preenche pode ser a que o grupo de tributação usa.** O script
+  do HOS não leva `trib_icmsaliqsaida`. É justamente por ela que o `GrupoTributacaoStep`
+  agrupa: sem ela, os 65.817 produtos caem num grupo só com **ICMS 0%** e o PDV do cliente
+  para de cobrar imposto. Aqui a alíquota estava escrita dentro do texto da própria origem
+  (`ICMS 17,50%`), e foi extraída de lá. **Antes de entregar, olhe o que alimenta o
+  `GrupoTributacaoStep`.**
+
+* **"Classificação" quase nunca quer dizer a mesma coisa em duas tabelas.** Em
+  `PRODUTOS.CLASSIFICACAO` é a categoria comercial (BOMBONIERE, ÁGUA E BEBIDAS); em
+  `CLASSIFICACAO_NBM.CLASSIFICACAO` é o NCM de 8 dígitos. Casar as duas por texto devolve
+  **zero**; a ponte certa é `PRODUTOS.COD_NBM = CLASSIFICACAO_NBM.CODIGO`, que casa 65.816
+  dos 65.817.
+
+* **Duas fontes de estoque que discordam em 10x.** `ESTOQUES.EST_ATUAL` soma 480.792 em
+  4.469 produtos; `PRODUTOS.EST_ATUAL` soma 48.088 em 2.244. Não dá para escolher no
+  palpite — é pergunta para o operador. (Aqui ficou `ESTOQUES`, a tabela própria, que é
+  também a do script.)
+
+* **Contas a receber que não existe como título.** No HOS o fiado é um livro-caixa
+  (`CREDIARIOS`): cada linha é COMPRA, PAGAMENTO, RENEGOCIACAO, ESTORNO ou DESCONTO, e o
+  título é o que sobra. Qual crédito abate é **decisão de negócio**, não detalhe técnico: só
+  PAGAMENTO dá 4.171 títulos e R$ 81.949,55; abatendo também a renegociação some R$ 652,24
+  que o cliente já renegociou. Pergunte antes de escolher.
+
+* **Lista de balcão não se herda de outro sistema.** Além de BALCAO e CONSUMIDOR, esta base
+  tem **VENDA A PRAZO** como cadastro de cliente. E a comparação tem de ser **exata sobre o
+  nome normalizado**: um `startsWith("BALCAO")` apagaria um cliente de verdade chamado
+  "BALCAO DA SORTE" — e o título dele junto.
+
+* **Não complete código fiscal curto.** O CEST de 6 dígitos é zero à esquerda perdido e se
+  recupera; o de 5 dígitos (`17097`) não é CEST nenhum, e completar até sete inventa um
+  código que ninguém cadastrou. Ficar sem é o resultado certo. Foi um teste que pegou isso
+  no meu próprio código.
+
+* **Convênio existe no destino desde sempre e ninguém usava.** `lc_sistemas.convenio` e
+  `conveniocliente` já estavam no `banco_novo.sql`, com as colunas certas; o HOS é o primeiro
+  sistema do worker a preenchê-las. Quando a tabela da origem vem **vazia** (é o caso desta
+  base), o SELECT tem de ser adaptativo (`probeColumns` + `colExpr`): sem nenhuma linha para
+  conferir, cravar nome de coluna é apostar na base do próximo cliente.
