@@ -229,6 +229,21 @@ final class HosUtil {
         return txt(bruto);
     }
 
+
+    /**
+     * Origem do produto para o LC ({@code produto.origem_produto}, varchar(1)): 0 nacional,
+     * 1 importação direta, 2 mercado interno importado, até 8.
+     *
+     * <p>No HOS mora em {@code PRODUTOS.ORIGEM_CST}, INTEGER. Na BENDITA FARMA é 0 nos 65.817
+     * produtos — mas é lido, não fixado: numa farmácia com importado o valor existe, e gravar
+     * "nacional" por causa de uma medição feita noutro cliente seria inventar dado fiscal.
+     *
+     * <p>Valor fora da faixa cai em 0, que é o que o script do setor faz ao descartar qualquer
+     * coisa com mais de um dígito (lá a coluna às vezes vem com um CST inteiro dentro).
+     */
+    static String origemProduto(int bruto) {
+        return (bruto >= 0 && bruto <= 8) ? String.valueOf(bruto) : "0";
+    }
     static String somenteDigitos(String s) {
         if (s == null) return "";
         StringBuilder sb = new StringBuilder();

@@ -799,3 +799,31 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   sistema do worker a preenchê-las. Quando a tabela da origem vem **vazia** (é o caso desta
   base), o SELECT tem de ser adaptativo (`probeColumns` + `colExpr`): sem nenhuma linha para
   conferir, cravar nome de coluna é apostar na base do próximo cliente.
+
+* **Valor medido numa base só não vira constante no código.** Eu tinha fixado
+  `origem_produto = "0"` porque `ORIGEM_CST` é 0 nos 65.817 produtos da base de referência.
+  O HOS tem 10 migrações: na primeira farmácia com produto importado isso sairia como
+  "nacional" num campo fiscal — e em silêncio, porque ninguém confere coluna que sempre teve
+  o mesmo valor. Coluna que existe na origem se **lê**; o padrão é para quando ela falta.
+
+* **Constante "neutra" deixa de ser neutra quando o sistema passa a preencher a tabela.**
+  `ID_CONVENIO = 1` é inofensivo nos 68 sistemas em que `convenio` fica vazia — 1 não é
+  convênio nenhum. No HOS, que é o primeiro a preencher a tabela, o id 1 vira o primeiro
+  convênio migrado, e os títulos de fiado de balcão sairiam todos atribuídos a ele. Ao
+  implementar o primeiro sistema que popula uma tabela até então vazia, **revise as
+  constantes que apontam para ela**.
+
+* **Plano de contas: lançamento vai em conta ANALÍTICA.** O script do HOS usa
+  `id_planocontas = 28`, que no `banco_novo.sql` é "Receitas Operacionais", **sintética** —
+  cabeçalho de agrupamento. A constante da casa (`ID_PLANOCONTAS_REC = 29`) é "Vendas",
+  analítica. Antes de aceitar um id de plano de contas vindo de script, confira o
+  `categoria_conta` da linha.
+
+* **Tirar um sistema implementado do catálogo de 836 quebra a busca da tela.** O
+  `sistemasCatalogados.ts` não é lista de "ainda não implementados": é de lá que
+  `SISTEMAS_UI` tira `migracoes`/`temScript` do sistema implementado (o status vira "ok"
+  sozinho). Apagar a entrada do HOS "por ser duplicada" zerou as 10 migrações dele e a busca
+  por "HOS" passou a devolver **"Delphos Sistemas"** (Delp·**hos** contém o termo). Como o
+  fluxo de solicitação chama `buscarSistemas(nome, 1)` e **seleciona o topo sozinho**, uma
+  migração de cliente real entrou como `delphossistemas` e morreu procurando a tabela
+  `C000025` do whitelabel na base do HOS. Travado em `portal/scripts/teste-busca-sistemas.mjs`.

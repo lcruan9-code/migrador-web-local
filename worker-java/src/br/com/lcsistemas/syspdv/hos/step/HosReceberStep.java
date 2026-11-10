@@ -56,6 +56,15 @@ public class HosReceberStep extends StepBase {
         double total = 0.0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
+            /*
+             * id_convenio = 0, e NÃO a constante ID_CONVENIO (=1) que os outros sistemas usam.
+             *
+             * Nos outros 68 sistemas o 1 é inofensivo porque `convenio` nasce vazia no
+             * banco_novo.sql — 1 não é convênio nenhum. O HOS é o PRIMEIRO sistema que preenche
+             * essa tabela: depois do HosConvenioStep, o id 1 passa a ser o primeiro convênio
+             * migrado de verdade. Carimbar os títulos com ele atribuiria todo o fiado de balcão
+             * a um convênio que não tem nada com aquilo. O script do setor também grava 0.
+             */
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.receber(id_cliente, id_empresa, id_usuario, "
                 + "id_cobrador, id_vendedor, id_operador, id_pagamento, id_planocontas, "
@@ -65,7 +74,7 @@ public class HosReceberStep extends StepBase {
                 + "agencia, conta, conciliado, numero_cheque, numero_boleto, historico, obs) "
                 + "VALUES (?, " + ID_EMPRESA + ", " + ID_USUARIO + ", " + ID_COBRADOR + ", "
                 + ID_VENDEDOR + ", " + ID_OPERADOR + ", " + ID_PAGAMENTO_REC + ", "
-                + ID_PLANOCONTAS_REC + ", " + ID_CONTAMOV_REC + ", " + ID_CONVENIO + ", "
+                + ID_PLANOCONTAS_REC + ", " + ID_CONTAMOV_REC + ", 0, "
                 + "'FD', 'CA', ?, '', ?, ?, ?, '1/1', ?, 0.000, NULL, 0.000, 0.000, 0.000, "
                 + "0.000, 0.000, '', '', '', '', '', ?, ?)");
 

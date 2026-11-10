@@ -266,10 +266,29 @@ export function sistemasDoGrupo(grupo: string): SistemaUI[] {
 export function buscarSistemas(termo: string, limite = 36): SistemaUI[] {
   const alvo = normalizarTexto(termo);
   if (alvo.length < 2) return [];
+  const semEspaco = alvo.replace(/ /g, "");
   const ordem: Record<StatusSistema, number> = { ok: 0, mapeado: 1, incompleto: 2 };
+
+  /**
+   * Nome EXATO na frente, depois quem COMEÇA com o termo, e só então quem o contém no meio.
+   *
+   * Sem isso, o desempate caía em número de migrações e um nome curto perdia a busca pelo
+   * próprio nome: "HOS" devolvia "Delphos Sistemas" (Delp·hos) em 1º. Não é detalhe de
+   * ordenação — `acharSistemaSugerido` chama esta função com limite 1 e seleciona o topo
+   * sozinho, então em 10/11/2026 a solicitação de um cliente HOS entrou como delphossistemas
+   * e a migração morreu no ProdutoStep procurando a tabela C000025 do whitelabel.
+   */
+  const posto = (s: SistemaUI) => {
+    const label = normalizarTexto(s.label);
+    if (label === alvo || s.value === semEspaco) return 0;
+    if (label.startsWith(alvo) || s.value.startsWith(semEspaco)) return 1;
+    return 2;
+  };
+
   return SISTEMAS_UI
-    .filter((s) => normalizarTexto(s.label).includes(alvo) || s.value.includes(alvo.replace(/ /g, "")))
-    .sort((a, b) => ordem[a.status] - ordem[b.status]
+    .filter((s) => normalizarTexto(s.label).includes(alvo) || s.value.includes(semEspaco))
+    .sort((a, b) => posto(a) - posto(b)
+      || ordem[a.status] - ordem[b.status]
       || (b.migracoes ?? 0) - (a.migracoes ?? 0)
       || a.label.localeCompare(b.label, "pt-BR"))
     .slice(0, limite);

@@ -228,4 +228,32 @@ class HosRegrasTest {
         assertEquals("(75)9981-4219",  HosUtil.telefoneOuVazio("(75)9981-4219"));
         assertEquals("(75)99986-7243", HosUtil.telefoneOuVazio("(75)99986-7243"));
     }
+
+    // ── 8. Origem do produto vem da base, não de uma medição antiga ──────────────
+
+    /**
+     * <b>O que eu tinha errado e a comparação com o script pegou.</b> Eu fixava {@code "0"}
+     * porque {@code ORIGEM_CST} vale 0 nos 65.817 produtos da BENDITA FARMA. O HOS tem 10
+     * migrações no catálogo: na primeira farmácia com produto importado, a origem existe na
+     * base e sair "nacional" é informação fiscal errada — e errada em silêncio, porque
+     * nenhuma conferência olha coluna que sempre teve o mesmo valor.
+     */
+    @Test
+    void origem_do_produto_atravessa_quando_e_valida() {
+        assertEquals("0", HosUtil.origemProduto(0));   // nacional
+        assertEquals("1", HosUtil.origemProduto(1));   // importação direta
+        assertEquals("2", HosUtil.origemProduto(2));   // mercado interno, importado
+        assertEquals("8", HosUtil.origemProduto(8));   // último código válido
+    }
+
+    /**
+     * Fora da faixa cai em nacional — mesma saída do script do setor, que descarta o que tem
+     * mais de um dígito. Vale porque nesta origem a coluna às vezes recebe um CST inteiro.
+     */
+    @Test
+    void origem_invalida_cai_em_nacional() {
+        assertEquals("0", HosUtil.origemProduto(102));
+        assertEquals("0", HosUtil.origemProduto(9));
+        assertEquals("0", HosUtil.origemProduto(-1));
+    }
 }

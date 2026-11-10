@@ -146,13 +146,65 @@ de clone carregavam **1.017 unidades a mais**. Corrigido em `HosUtil.estoqueDaLi
 - 1 produto (`CODIGO` 0, sem descrição e sem código de barras) é descartado pelo `WHERE` do
   step e não aparece em "ignorados". Some do destino sem deixar rastro no contador.
 
+## 10/11/2026 (tarde) — a migração que entrou pelo sistema errado
+
+Chegou o log de um cliente novo (BA, EUCLIDES DA CUNHA, regime **NORMAL**, `CADASTRO.FDB`
+de 310 MB) com `sistema=delphossistemas` e a base do HOS. O worker recusou no `ProdutoStep`
+("C000025 (PRODUTO) não existe nesta base") e **não gerou `.sql`** — falhou alto, como deve.
+
+**A causa não foi o operador.** O fluxo de solicitação auto-seleciona por
+`acharSistemaSugerido` → `buscarSistemas(nome, 1)`, que pega o topo sozinho. "Delphos
+Sistemas" contém "hos" (Delp·**hos**) e o desempate era por número de migrações — com o HOS
+em 0, porque **a entrada dele em `sistemasCatalogados.ts` foi apagada no commit `22c1c9b`
+por parecer duplicada**. É dessa entrada que `SISTEMAS_UI` tira `migracoes`/`temScript`; o
+Delphos está nas duas listas pelo mesmo motivo. Medido: dos 107 sistemas implementados, o
+HOS era **o único** que perdia a busca pelo próprio nome.
+
+### As cinco correções
+
+| # | onde | o quê |
+|---|---|---|
+| 1 | `sistemasCatalogados.ts` | entrada do HOS de volta (`migracoes: 10`), com comentário de "não apagar" |
+| 2 | `catalogoSistemas.ts` | `buscarSistemas` desempata por **nome exato → começa com → contém no meio** |
+| 3 | `scripts/teste-busca-sistemas.mjs` | novo no portão: todo implementado vence a busca pelo próprio nome |
+| 4 | `HosUtil.origemProduto` + `HosProdutoStep` | `origem_produto` lido de `ORIGEM_CST`, não mais fixo em `"0"` |
+| 5 | `HosReceberStep` | `id_convenio = 0`, não a constante `ID_CONVENIO` (=1) |
+
+Os dois últimos são defeitos que a comparação com o script do setor achou, e nenhum deles
+aparecia na base da BENDITA FARMA — os dois esperavam o próximo cliente:
+
+- **`origem_produto`** estava fixo em `"0"` porque `ORIGEM_CST` vale 0 nos 65.817 produtos
+  daquela base. Numa farmácia com produto importado, sairia "nacional" num campo fiscal.
+- **`id_convenio = 1`** é inofensivo nos outros 68 sistemas porque `convenio` nasce vazia no
+  `banco_novo.sql`. **O HOS é o primeiro sistema que preenche essa tabela**: depois do
+  `HosConvenioStep`, o id 1 passa a ser um convênio de verdade, e os títulos de crediário
+  (fiado de balcão) sairiam carimbados com ele.
+
+### Conferência contra o script do setor
+
+O `1 - SCRIPT COMPLETO.txt` reenviado é **byte a byte o mesmo** já usado no mapeamento
+(MD5 `941de4e8618663cfcf35340ba6d93caa`). Dos 18 blocos, 12 reproduzem a regra sem desvio.
+Duas conferências que faltavam, agora fechadas:
+
+- **Agrupamento do crediário.** O método do script (`GROUP BY cupom, venda_origem, debito`
+  com LEFT JOIN) dá **4.164 títulos / R$ 81.949,55** — idêntico ao worker. Os 5.441 grupos
+  são iguais às 5.441 linhas de COMPRA: o agrupamento nunca funde nada, e os 47
+  `VENDA_ORIGEM` repetidos não mudam conta nenhuma.
+- **`id_planocontas`.** O script usa 28, o worker usa 29 (constante da casa). No
+  `banco_novo.sql`, **28 é "Receitas Operacionais", SINTÉTICA**, e **29 é "Vendas",
+  ANALÍTICA**. O título tem que cair na analítica — o 28 do script é um defeito dele.
+
 ## PRÓXIMA AÇÃO EXATA
 
-Nada pendente para entregar. Quando chegar a base de um cliente HOS **com convênio
-preenchido**, conferir o `HosConvenioStep` contra dado real — ele nunca rodou com linha
-nenhuma, e é o único step do pacote sem prova.
+Refazer a migração do cliente de EUCLIDES DA CUNHA escolhendo **HOS**. É a **primeira vez
+que o regime NORMAL** roda contra base real do HOS (a BENDITA FARMA era SIMPLES): o ramo da
+tabela A/CST tem teste de unidade, mas não tem prova de campo. Conferir `id_cst` e CFOP no
+fim.
+
+Segue valendo: quando chegar base com **convênio preenchido**, conferir o `HosConvenioStep`
+contra dado real — é o único step do pacote que nunca rodou com uma linha.
 
 ## Último ponto seguro
 
-Commitado e empurrado para `backup main`. Último commit anterior a esta tarefa: `b260a9c`
-(faxina do temp).
+Commitado e empurrado para `backup main`. Commits: `22c1c9b` (entrega do HOS) e o desta
+rodada de cinco correções. Anterior à tarefa: `b260a9c` (faxina do temp).

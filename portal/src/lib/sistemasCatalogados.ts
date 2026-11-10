@@ -320,6 +320,13 @@ export const SISTEMAS_CATALOGADOS: SistemaCatalogado[] = [
   { value: "hlsgestor", grupo: "firebird", label: "HLS Gestor", arquivo: ".FDB / .FBK", sigla: "HG", status: "mapeado", cobertura: ["produto", "fornecedores", "cliente", "estoque", "receber", "pagar"], faltando: [], migracoes: 1, temScript: true },
   { value: "homepdv", grupo: "excel", label: "HOME PDV", arquivo: ".xlsx · .xls · .csv", sigla: "HP", status: "incompleto", cobertura: ["produto", "estoque"], faltando: ["fornecedores", "cliente", "receber", "pagar"], migracoes: 1, temScript: true },
   { value: "horus", grupo: "excel", label: "Horus", arquivo: ".xlsx · .xls · .csv", sigla: "HO", status: "incompleto", cobertura: ["produto"], faltando: ["fornecedores", "cliente", "estoque", "receber", "pagar"], migracoes: 1, temScript: true },
+  /* NÃO APAGAR por parecer duplicado do catalogoSistemas: sistema implementado continua aqui
+     porque é DESTA entrada que SISTEMAS_UI tira `migracoes` e `temScript` (o status vira "ok"
+     sozinho). Apagar esta linha em 10/11/2026 zerou as 10 migrações do HOS e, no desempate da
+     busca, "Delphos Sistemas" — que contém "hos" no meio — passou na frente: a solicitação
+     auto-selecionou delphossistemas e a migração de um cliente de verdade morreu no
+     ProdutoStep procurando a tabela C000025. O Delphos está nas duas listas pelo mesmo motivo. */
+  { value: "hos", grupo: "firebird", label: "HOS", arquivo: ".FDB / .FBK", sigla: "HO", status: "mapeado", cobertura: ["produto", "fornecedores", "cliente", "estoque", "receber", "pagar"], faltando: [], migracoes: 10, temScript: true },
   { value: "i9bitz", grupo: "excel", label: "I9bitz", arquivo: ".xlsx · .xls · .csv", sigla: "I9", status: "incompleto", cobertura: ["produto"], faltando: ["fornecedores", "cliente", "estoque", "receber", "pagar"], migracoes: 1, temScript: true },
   { value: "igorcassanego", grupo: "excel", label: "IGOR Cassanego", arquivo: ".xlsx · .xls · .csv", sigla: "IC", status: "incompleto", cobertura: ["produto"], faltando: ["fornecedores", "cliente", "estoque", "receber", "pagar"], migracoes: 1, temScript: true },
   { value: "imarket", grupo: "sqlserver", label: "Imarket", arquivo: ".BAK / .MDF", sigla: "IM", status: "incompleto", cobertura: ["produto", "estoque"], faltando: ["fornecedores", "cliente", "receber", "pagar"], migracoes: 1, temScript: true },

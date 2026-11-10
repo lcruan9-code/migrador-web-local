@@ -86,7 +86,7 @@ public class HosProdutoStep extends StepBase {
                 + "p.COMISSAO, p.CONTROLADO, p.DATACADASTRO, p.CUSTOMEDIO, p.STATUS, "
                 + "p.NR_REG_MS, p.PMC, p.REDUCAO_BASE, p.PRC_FARMACIA_POPULAR, p.PROLONGADO, "
                 + "p.CLASSIFICACAO, p.FABRICANTE, p.UNIDADE, p.GRUPO, p.LOCALIZACAO, "
-                + "p.COD_NBM, p.CODIGO_CEST, p.ALIQUOTA, p.COD_PISCOFINS, "
+                + "p.COD_NBM, p.CODIGO_CEST, p.ALIQUOTA, p.COD_PISCOFINS, p.ORIGEM_CST, "
                 + "e.EST_ATUAL AS ESTOQUE_EMPRESA "
                 + "FROM PRODUTOS p "
                 + "LEFT JOIN ESTOQUES e ON e.CODIGO = p.CODIGO AND e.EMPRESA = " + ID_EMPRESA + " "
@@ -242,8 +242,8 @@ public class HosProdutoStep extends StepBase {
         pst.setDouble(23, HosUtil.num(rs, "REDUCAO_BASE"));
         pst.setDouble(24, HosUtil.num(rs, "PRC_FARMACIA_POPULAR"));
         pst.setString(25, fit(HosUtil.txt(rs.getString("PROLONGADO")), 3));
-        // ORIGEM_CST é 0 nos 65.817 produtos — nacional, que é o padrão do LC.
-        pst.setString(26, "0");
+        // Origem do produto: lida da base, não fixada — ver HosUtil.origemProduto.
+        pst.setString(26, HosUtil.origemProduto((int) HosUtil.num(rs, "ORIGEM_CST")));
         pst.setString(27, fit(HosUtil.txt(rs.getString("LOCALIZACAO")), 80));
         setIdOuNulo(pst, 28, mapaSubcategoria, HosUtil.normalizar(rs.getString("CLASSIFICACAO")));
         setIdOuNulo(pst, 29, mapaFabricante,   HosUtil.normalizar(rs.getString("FABRICANTE")));
