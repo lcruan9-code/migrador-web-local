@@ -1106,6 +1106,68 @@ public class AppWorker {
         salvarLogMigracao(job);
     }
 
+    /**
+     * Junta os pedacos do upload, descompacta, restaura .fbk se houver e enfileira a
+     * migracao — <b>fora</b> da requisicao HTTP do /api/finalize.
+     *
+     * <p>Esta era a parte sincrona do finalize, e por isso o portal via "Falha ao finalizar
+     * chunks no worker" em arquivo grande: juntar 2,3 GB e extrair 5,7 GB leva minutos, e
+     * tres tetos diferentes derrubam a requisicao antes — o fetch do portal, a funcao da
+     * Vercel e os 100 s do tunel da Cloudflare. Aumentar o tempo de espera nao resolveria:
+     * o teto mais curto nao e' nosso.
+     *
+     * <p>Quem chama ja' respondeu ao portal e ja' criou o job, entao <b>falha aqui vira
+     * ERRO no job</b>, que aparece na tela de acompanhamento. Nao ha mais a quem responder.
+     */
+    private static void prepararEIniciar(String jobId, JobState job, Path chunkDir,
+                                         java.io.File[] chunkFiles, Path fdbPath,
+                                         String safeName, String filename, String sistema,
+                                         MultipartData data) throws Exception {
+        try (OutputStream out = new FileOutputStream(fdbPath.toFile())) {
+            for (java.io.File chunk : chunkFiles) {
+                try (InputStream in = new FileInputStream(chunk)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                }
+                chunk.delete();
+            }
+        }
+        fdbPath.toFile().setReadable(true, false);
+
+        long totMb = 0; try { totMb = Files.size(fdbPath) / 1048576; } catch (Exception ignored) {}
+        job.addLog("[Upload] Upload concluído (" + chunkFiles.length + " parte(s), " + totMb + " MB). Arquivo montado: " + safeName);
+
+        // .zip/.rar → extrai antes de qualquer outro tratamento. O fluxo
+        // original (inclusive a restauração .fbk abaixo) segue com o arquivo
+        // de dentro, sem saber que veio compactado.
+        if (br.com.lcsistemas.syspdv.util.Descompactador.ehCompactado(filename)) {
+            Path extractDir = chunkDir.resolve("extraido");
+            job.addLog("[Descompactador] Arquivo compactado recebido: " + filename);
+            Path escolhido = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
+                fdbPath, extractDir,
+                br.com.lcsistemas.syspdv.util.Descompactador.extensoesDoSistema(sistema),
+                job::addLog);
+            long escMb = 0;
+            try { escMb = Files.size(escolhido) / 1048576; } catch (Exception ignored) {}
+            job.addLog("[Descompactador] Arquivo escolhido: " + escolhido.getFileName() + " — " + escMb + " MB.");
+            fdbPath  = escolhido;
+            filename = escolhido.getFileName().toString();
+        }
+
+        // .FBK → restaura antes de migrar
+        Path finalPath = fdbPath;
+        String lname = filename.toLowerCase();
+        if (lname.endsWith(".fbk") || lname.endsWith(".gbk")) {
+            String fdbName = filename.substring(0, filename.lastIndexOf('.')) + ".fdb";
+            Path restoredPath = chunkDir.resolve(fdbName);
+            job.addLog("[Worker] Arquivo .FBK detectado — iniciando restauração gbak...");
+            restaurarFbk(fdbPath, restoredPath, job);
+            finalPath = restoredPath;
+        }
+
+        iniciarMigracao(jobId, job, sistema, finalPath.toString(), data);
+    }
+
     /** Cancela um job (na fila ou em execução). origem = "cliente" | "admin". Retorna mensagem. */
     static String cancelarJob(String jobId, String origem) {
         if (jobId == null || jobId.isEmpty()) return "jobId ausente";
@@ -2383,16 +2445,8 @@ public class AppWorker {
                 if (safeName.isEmpty()) safeName = "upload.fdb";
                 Path fdbPath = chunkDir.resolve(safeName);
 
-                try (OutputStream out = new FileOutputStream(fdbPath.toFile())) {
-                    for (java.io.File chunk : chunkFiles) {
-                        try (InputStream in = new FileInputStream(chunk)) {
-                            byte[] buf = new byte[65536]; int n;
-                            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-                        }
-                        chunk.delete();
-                    }
-                }
-                fdbPath.toFile().setReadable(true, false);
+                // A juncao dos pedacos e tudo o que vem depois rodam FORA da requisicao
+                // (ver o comentario em prepararEIniciar).
 
                 // Monta MultipartData artificial com os campos do formulário
                 MultipartData data = new MultipartData();
@@ -2435,42 +2489,50 @@ public class AppWorker {
                 // Traz os logs da recepção (upload em partes) para o INÍCIO do log do job
                 List<String> upBuf = UPLOAD_LOGS.remove(jobId);
                 if (upBuf != null) synchronized (upBuf) { for (String l : upBuf) job.addLog(l); }
-                long totMb = 0; try { totMb = Files.size(fdbPath) / 1048576; } catch (Exception ignored) {}
-                job.addLog("[Upload] Upload concluído (" + chunkFiles.length + " parte(s), " + totMb + " MB). Arquivo montado: " + safeName);
-
-                // .zip/.rar → extrai antes de qualquer outro tratamento. O fluxo
-                // original (inclusive a restauração .fbk abaixo) segue com o arquivo
-                // de dentro, sem saber que veio compactado.
-                if (br.com.lcsistemas.syspdv.util.Descompactador.ehCompactado(filename)) {
-                    Path extractDir = chunkDir.resolve("extraido");
-                    job.addLog("[Descompactador] Arquivo compactado recebido: " + filename);
-                    Path escolhido = br.com.lcsistemas.syspdv.util.Descompactador.extrair(
-                        fdbPath, extractDir,
-                        br.com.lcsistemas.syspdv.util.Descompactador.extensoesDoSistema(sistema),
-                        job::addLog);
-                    long escMb = 0;
-                    try { escMb = Files.size(escolhido) / 1048576; } catch (Exception ignored) {}
-                    job.addLog("[Descompactador] Arquivo escolhido: " + escolhido.getFileName() + " — " + escMb + " MB.");
-                    fdbPath  = escolhido;
-                    filename = escolhido.getFileName().toString();
-                }
-
-                // .FBK → restaura antes de migrar
-                Path finalPath = fdbPath;
-                String lname = filename.toLowerCase();
-                if (lname.endsWith(".fbk") || lname.endsWith(".gbk")) {
-                    String fdbName = filename.substring(0, filename.lastIndexOf('.')) + ".fdb";
-                    Path restoredPath = chunkDir.resolve(fdbName);
-                    job.addLog("[Worker] Arquivo .FBK detectado — iniciando restauração gbak...");
-                    restaurarFbk(fdbPath, restoredPath, job);
-                    finalPath = restoredPath;
-                }
-
-                iniciarMigracao(jobId, job, sistema, finalPath.toString(), data);
+                // ===== RESPONDE AGORA, antes de juntar e extrair =====================
+                // O que vinha depois deste ponto — juntar 47 pedacos de 50 MB, extrair um
+                // .zip de 2,3 GB em 5,7 GB, as vezes ainda restaurar um .fbk com gbak —
+                // levava MINUTOS, e a requisicao ficava aberta esperando. Tres tetos
+                // diferentes matavam ela antes: o fetch do portal (60 s), a funcao
+                // serverless da Vercel e os 100 s que o tunel da Cloudflare da a uma
+                // origem que ainda nao respondeu. O portal entao dizia "Falha ao finalizar
+                // chunks no worker" — culpando o worker por um trabalho que ele estava
+                // fazendo certo, e que terminava sozinho depois (medido em 10/11/2026: o
+                // operador viu o erro e a migracao rodou assim mesmo).
+                //
+                // Agora o job ja' existe e o portal ja' pode acompanhar pelo /api/status;
+                // o preparo acontece numa thread e qualquer falha dele vira ERRO no job,
+                // visivel na tela — em vez de um HTTP 500 que o operador nao sabe ler.
+                // PENDENTE, e nao um status novo: o portal ja' publicado so' conhece
+                // PENDENTE/FILA/PROCESSANDO/CONCLUIDO/ERRO/CANCELADO, e o `isRunning` dele
+                // inclui PENDENTE. Inventar "PREPARANDO" deixaria a tela sem o progresso
+                // ate' o portal ser republicado; assim a correcao vale com o portal de hoje.
+                job.status = "PENDENTE";
+                job.addLog("[Upload] " + chunkFiles.length + " parte(s) recebida(s). Montando o arquivo...");
+                salvarLogMigracao(job);
 
                 ObjectNode resp = JSON.createObjectNode();
                 resp.put("jobId", jobId);
                 respond(ex, 200, JSON.writeValueAsString(resp));
+
+                final String  fSistema  = sistema;
+                final String  fFilename = filename;
+                final String  fSafeName = safeName;
+                final Path    fFdbPath  = fdbPath;
+                final java.io.File[] fChunks = chunkFiles;
+                Thread preparo = new Thread(() -> {
+                    try {
+                        prepararEIniciar(jobId, job, chunkDir, fChunks, fFdbPath,
+                                         fSafeName, fFilename, fSistema, data);
+                    } catch (Throwable t) {
+                        job.status = "ERRO";
+                        job.finalizadoEm = System.currentTimeMillis();
+                        job.addLog("[Worker] Falha ao preparar o arquivo: " + t);
+                        salvarLogMigracao(job);
+                    }
+                }, "preparo-" + jobId.substring(0, 8));
+                preparo.setDaemon(true);
+                preparo.start();
 
             } catch (Exception e) {
                 e.printStackTrace();
