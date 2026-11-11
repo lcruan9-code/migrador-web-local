@@ -60,8 +60,10 @@ public class RmReceberStep extends StepBase {
                 "id_cliente, id_operador, id_empresa, id_usuario, id_cobrador, id_vendedor, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +
                 "tipo, status, documento, n_documento, lancamento, emissao, vencimento, parcela, " +
-                "valor_original, historico, obs) " +
-                "VALUES (?,?,?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?, ?, ?, ?)");
+                "valor_original, valor_rec, data_rec, juros_rec, multa_rec, retencao_rec, " +
+                "valor_arec, valor_desconto, historico, obs) " +
+                "VALUES (?,?,?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?, ?, " +
+                "0.000, NULL, 0.000, 0.000, 0.000, 0.000, 0.000, ?, ?)");
 
             String stamp = new Timestamp(System.currentTimeMillis()).toString();
 

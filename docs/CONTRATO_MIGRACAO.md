@@ -93,6 +93,14 @@ inventada. Em geral o teste é a data de baixa nula, mas **confira o que a orige
 "aberto"**: já houve sistema em que a coluna `STATUS` significava outra coisa (no TEK,
 `'C'` era *venda cancelada*, não "em aberto").
 
+**O saldo devido mora no `valor_original`, não no `valor_arec`.** No título migrado nada foi
+recebido ainda: o bloco da baixa (`valor_rec`, `juros_rec`, `multa_rec`, `retencao_rec`), o
+`valor_arec` e o `valor_desconto` vão **0.000**, e só `data_rec` fica NULL — data não tem
+zero. Medido em 11/11/2026 numa base LC em uso diário (gabarito `lcsistemas`, 216.124
+títulos): o `valor_arec` está preenchido em **203 linhas (0%)**, enquanto `valor_rec` aparece
+em 96% — ou seja, o LC não usa o `valor_arec` como saldo em aberto. **Não copie o valor do
+título para lá** (o `GigatronReceberStep` ainda faz isso; pendente de conferência com o setor).
+
 **Estoque negativo** é zerado pelo `AjusteGeralStep`, no fim, para todos os sistemas — não
 zere no step.
 

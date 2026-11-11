@@ -858,3 +858,26 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   streams sem compressão) a posição vem de `Td` acumulado: **sem zerar no `BT`** as
   coordenadas explodem (deu y=131340 numa página de 842pt). Scripts em
   `scratchpad/conect/linhas.mjs` e `pdftexto.mjs`.
+
+## O formato do título em aberto — medido em 11/11/2026
+
+* **O `valor_arec` não é o saldo em aberto.** O nome sugere "valor a receber", e é fácil
+  mandar o saldo para lá. Não é o que o LC faz: no gabarito `lcsistemas` — uma base em **uso
+  diário**, 216.124 títulos — o `valor_arec` aparece preenchido em **203 linhas (0%)**,
+  enquanto `valor_rec`/`data_rec` aparecem em **96%** (as baixas). Quem guarda o devido é o
+  `valor_original` com a baixa vazia. **O `GigatronReceberStep` copia o saldo para o
+  `valor_arec`** (mesmo `?` do `valor_original`) — é o único que faz isso, e ficou pendente de
+  conferência com o setor.
+
+* **Coluna fora da lista do INSERT entra NULL, não zero** — e isso não é defeito, é falta de
+  uniformidade. 8 steps (Cmm, Cplus, Gfil, Moderniza, Prodo, Rm, Sga, Sw) omitiam o bloco da
+  baixa inteiro; 60 gravavam 0,000. Os gabaritos mostram **as duas formas em migrações
+  aceitas** — `adminfarma`, `alterdata` e `cplus` com `valor_arec` 0.0000 em 100% das linhas,
+  `cmmsistemas` e `jcsistemas` com ele na lista de "sempre vazias". Uniformizados para 0,000
+  em 11/11/2026, com a ressalva registrada: **nenhum cliente reclamou do NULL**.
+
+* **O que o `validar_colunas.ps1` pega e o compilador não.** O SQL do step é String: coluna
+  com nome errado compila e só estoura na casa do cliente, derrubando a entidade inteira. O
+  validador confere os 721 INSERTs contra o `banco_novo.sql` — é ele, não o `javac`, que
+  aprova uma edição em massa de INSERT. Complemento barato: `ValoresDoTituloAbertoTest`
+  executa o formato de 28 colunas contra o schema real no H2.

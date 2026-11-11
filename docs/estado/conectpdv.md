@@ -102,8 +102,12 @@ GrupoTributacao 1. Todos com 0 erros.
 
 ## Pendências e bloqueios
 
-- **Outros 8 steps de receber não gravam `valor_arec`**: Cmm, Cplus, Gfil, Moderniza, Prodo,
-  Rm, Sga, Sw. Ficam com nulo onde 60 dos 69 gravam 0,000. Não medi o efeito no LC.
+- ~~**Outros 8 steps de receber não gravam `valor_arec`**~~ — **fechado em 11/11/2026.** Cmm,
+  Cplus, Gfil, Moderniza, Prodo, Rm, Sga e Sw passaram a gravar o bloco zerado
+  (`valor_rec`, `juros_rec`, `multa_rec`, `retencao_rec`, `valor_arec`, `valor_desconto` =
+  0.000, `data_rec` NULL), igual aos outros 60. A medição mudou o tamanho do problema: na base
+  LC em uso diário o `valor_arec` está preenchido em 0% dos títulos, então o NULL **não estava
+  errado** — era falta de uniformidade, não defeito. Detalhe em `docs/MEMORIA_MIGRACAO.md`.
 - **`DIVIDA` não decresce de forma monotônica** entre as parcelas de um mesmo cliente (há
   parcelas com saldo parcial em valores irregulares). A soma fecha com o relatório, mas a
   semântica linha a linha não foi validada com o setor.

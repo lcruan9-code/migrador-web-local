@@ -42,8 +42,10 @@ public class ProdoReceberStep extends StepBase {
                 "id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, id_operador, " +
                 "id_pagamento, id_planocontas, id_contamovimento, id_convenio, " +
                 "tipo, status, documento, n_documento, lancamento, emissao, vencimento, parcela, " +
-                "valor_original, historico, obs) " +
-                "VALUES (?, 1, 1, 1, 1, 1, 6, 29, 1, 1, 'FD', 'CA', '00', ?, ?, ?, ?, '1/1', ?, ?, ?)");
+                "valor_original, valor_rec, data_rec, juros_rec, multa_rec, retencao_rec, " +
+                "valor_arec, valor_desconto, historico, obs) " +
+                "VALUES (?, 1, 1, 1, 1, 1, 6, 29, 1, 1, 'FD', 'CA', '00', ?, ?, ?, ?, '1/1', ?, " +
+                "0.000, NULL, 0.000, 0.000, 0.000, 0.000, 0.000, ?, ?)");
 
             String stamp   = new Timestamp(System.currentTimeMillis()).toString();
             String horaNow = new Time(System.currentTimeMillis()).toString();
