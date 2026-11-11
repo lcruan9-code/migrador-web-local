@@ -827,3 +827,34 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   fluxo de solicitação chama `buscarSistemas(nome, 1)` e **seleciona o topo sozinho**, uma
   migração de cliente real entrou como `delphossistemas` e morreu procurando a tabela
   `C000025` do whitelabel na base do HOS. Travado em `portal/scripts/teste-busca-sistemas.mjs`.
+
+## CONECT PDV — Firebird 2.5, medido em 11/11/2026
+
+* **Tabela com nome de recebível pode não ser o recebível.** O step do CONECT PDV lia
+  `CONTA` — nome perfeito, schema perfeito, e **7 linhas**. O crediário estava em `PARCELAS`
+  (1.236 linhas, R$ 225 mil). Foi para produção e o cliente recebeu 7 títulos de um total de
+  R$ 227 mil. Antes de escolher a tabela do financeiro, **conte as linhas de todas as
+  candidatas**: o nome não decide, o volume decide.
+
+* **O relatório que vem junto com a base é a especificação.** O cliente mandou o extrato que
+  o próprio sistema emite, e o **filtro impresso no cabeçalho** dizia a resposta:
+  "TODAS AS CONTAS A PRAZO **+ PARCELAMENTOS**" — duas origens, e o step só lia uma. O total
+  do relatório (R$ 227.083,03) virou o critério de aceite, e foi ele que decidiu que o título
+  sai pela coluna `DIVIDA` e não pela `VALOR`.
+
+* **"Em aberto" na boca do cliente pode ser "vencido".** Ele falou em "mais de 100 em aberto";
+  o relatório que mandou com esse nome era o de **vencidos** (131 clientes, R$ 106 mil). O
+  aberto de verdade eram 190 clientes e R$ 227 mil. Confira qual filtro gerou o número antes
+  de persegui-lo.
+
+* **Parcela paga que muda de tabela.** Nesta origem a quitada sai de `PARCELAS` e entra em
+  `PARCELASQUITADAS` (3.761 linhas). Onde isso acontece, não existe filtro de "pago" para
+  procurar — e quem procura uma coluna de status conclui, errado, que a tabela toda está em
+  aberto. Vale o mesmo para `CONTA`/`CONTASQUITADAS`.
+
+* **Relatório Rave/QuickReport que vem no .rar dá para ler sem abrir o sistema.** No HTML
+  cada palavra é um DIV absoluto e **metade usa `text-align:right;left:0;width:W`** — o x
+  real é o `width`, e ignorar isso some com a coluna de valor inteira. No PDF (Nevrona,
+  streams sem compressão) a posição vem de `Td` acumulado: **sem zerar no `BT`** as
+  coordenadas explodem (deu y=131340 numa página de 842pt). Scripts em
+  `scratchpad/conect/linhas.mjs` e `pdftexto.mjs`.
