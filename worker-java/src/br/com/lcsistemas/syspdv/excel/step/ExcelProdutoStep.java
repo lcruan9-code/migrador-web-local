@@ -36,6 +36,29 @@ public class ExcelProdutoStep extends StepBase {
     private static final int CFOP_VENDA = 289;
     private static final int CFOP_ST    = 355;
 
+    /**
+     * O INSERT do produto. É constante para o teste poder executá-lo contra o
+     * {@code banco_novo.sql} de verdade: o compilador não lê SQL em String, e a contagem de
+     * {@code ?} contra a lista de colunas só estoura em produção — foi assim que um INSERT com
+     * 11 {@code ?} e 10 parâmetros chegou na casa do cliente (contrato, seção 8).
+     *
+     * <p>Os índices dos parâmetros estão escritos um a um no bind, logo abaixo. Coluna nova
+     * entra no <b>fim</b> da lista: no meio, ela renumeraria todos os índices seguintes em
+     * silêncio. A 24ª é {@code id_empresa}, literal {@code 1}, e por isso o parâmetro N
+     * corresponde à coluna N+1 daí em diante.
+     */
+    static final String SQL_INSERT =
+        "INSERT INTO lc_sistemas.produto(" +
+        "pode_lerpeso, pode_balanca, pode_fracionado, codigo, codigo_barras, referencia, " +
+        "nome, estoque, trib_icmsaliqsaida, preco_custo, preco_venda, descricao, " +
+        "estoque_minimo, estoque_max, id_ncm, id_subcategoria, id_categoria, id_unidade, id_fabricante, " +
+        "id_fornecedor, id_cest, id_cst, id_cfop, id_empresa, ativo, " +
+        "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
+        "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes, " +
+        "local, trib_unidadetributavel, " +
+        "id_unidadeatacado2, id_unidadeatacado3, id_unidadeatacado4) " +
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+
     @Override
     public void execute(MigracaoContext ctx) throws MigracaoException {
         Connection my = ctx.getDestinoConn();
@@ -61,16 +84,7 @@ public class ExcelProdutoStep extends StepBase {
         int ins = 0, err = 0, ign = 0;
         PreparedStatement pst = null;
         try {
-            pst = prepararInsert(my, 
-                "INSERT INTO lc_sistemas.produto(" +
-                "pode_lerpeso, pode_balanca, pode_fracionado, codigo, codigo_barras, referencia, " +
-                "nome, estoque, trib_icmsaliqsaida, preco_custo, preco_venda, descricao, " +
-                "estoque_minimo, estoque_max, id_ncm, id_subcategoria, id_categoria, id_unidade, id_fabricante, " +
-                "id_fornecedor, id_cest, id_cst, id_cfop, id_empresa, ativo, " +
-                "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
-                "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes, " +
-                "local, trib_unidadetributavel) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            pst = prepararInsert(my, SQL_INSERT);
 
             for (Map<String, String> r : regs) {
                 String nome = ExcelValores.campo(r, "nome");
@@ -192,6 +206,13 @@ public class ExcelProdutoStep extends StepBase {
                     // os steps de ajuste só põem '' onde está nulo, e nota com uTrib em
                     // branco é rejeitada na SEFAZ.
                     pst.setString(36, fit(unidadeTributavel(r), 10));
+                    // A unidade de venda das tabelas 2, 3 e 4 — a caixa, o fardo, o pacote.
+                    // Coluna não mapeada (ou sigla que não virou unidade) fica NULL, e não 0:
+                    // o ExcelAjusteGeralStep é quem decide o default no fim, e ele só mexe no
+                    // que está nulo. Zerar aqui apagaria essa decisão.
+                    setIntOrNull(pst, 37, idUnidadeAtacado(r, "unidade_atacado2", mUnid));
+                    setIntOrNull(pst, 38, idUnidadeAtacado(r, "unidade_atacado3", mUnid));
+                    setIntOrNull(pst, 39, idUnidadeAtacado(r, "unidade_atacado4", mUnid));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -219,6 +240,29 @@ public class ExcelProdutoStep extends StepBase {
     private static Double precoOpcional(Map<String, String> r, String campo) {
         String bruto = ExcelValores.campo(r, campo);
         return bruto.isEmpty() ? null : clamp(ExcelValores.parseNumero(bruto));
+    }
+
+    /**
+     * A unidade em que uma tabela de preço é vendida → {@code produto.id_unidadeatacado2..4}.
+     *
+     * <p>A planilha traz a sigla ("UN", "CX", "FD"), não o id. Ela resolve contra o MESMO mapa
+     * da unidade do produto, que o {@link ExcelUnidadeStep} já encheu com as siglas das quatro
+     * colunas — por isso "UN" aqui é a mesma linha de "UN" lá, e não uma unidade duplicada.
+     *
+     * <p>Devolve {@code null} quando a coluna não foi mapeada ou veio vazia. Nulo é a resposta
+     * certa, não zero: quem decide o default é o {@code ExcelAjusteGeralStep} no fim da
+     * migração, e ele só preenche o que está nulo. Diferente da unidade do produto, aqui
+     * <b>não</b> se cai para "UN": vender a tabela 2 em unidade quando a planilha não disse
+     * nada é inventar preço de atacado.
+     *
+     * <p>Sigla que o LC não tinha não cai aqui: o {@link ExcelUnidadeStep} cria a unidade
+     * antes, exatamente como já fazia com a coluna da unidade do produto. A planilha é quem
+     * manda — "FD6" e "PCT" são unidades de verdade do cliente, não lixo.
+     */
+    static Integer idUnidadeAtacado(Map<String, String> r, String campo, Map<String, Integer> mUnid) {
+        String sigla = ExcelValores.campo(r, campo).trim().toUpperCase();
+        if (sigla.isEmpty()) return null;
+        return mUnid.get(fit(sigla, 6).toUpperCase());
     }
 
     /** SIMPLES usa tabela 'B'; NORMAL usa 'A'. Espelha o LinkProProdutoStep. */

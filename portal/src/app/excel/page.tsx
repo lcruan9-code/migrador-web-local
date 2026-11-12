@@ -69,6 +69,12 @@ const CAMPOS_PRODUTO: Campo[] = [
   { key: "cofins_aliquota", label: "Alíquota COFINS (%)" },
   { key: "preco_custo",   label: "Preço de custo" },
   { key: "preco_venda",   label: "Preço de venda" },
+  // Antes dos preços 2/3/4: no passo "contém" vence quem vem primeiro, e `preco_venda2` tem
+  // o sinônimo solto "atacado", que casa com o cabeçalho "Unidade Atacado 2". Ver a nota em
+  // lib/catalogoSistemas.ts.
+  { key: "unidade_atacado2", label: "Unidade do preço 2 (atacado — UN, CX, FD…)" },
+  { key: "unidade_atacado3", label: "Unidade do preço 3" },
+  { key: "unidade_atacado4", label: "Unidade do preço 4" },
   { key: "preco_venda2",  label: "Preço de venda 2 (atacado)" },
   { key: "preco_venda3",  label: "Preço de venda 3" },
   { key: "preco_venda4",  label: "Preço de venda 4" },
@@ -144,6 +150,18 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
   preco_venda2:    ["preco venda 2", "preco de venda 2", "venda 2", "preco 2", "pvenda 2", "preco atacado", "atacado", "venda atacado", "preco venda2", "preco2", "tabela 2", "tabela preco 2"],
   preco_venda3:    ["preco venda 3", "preco de venda 3", "venda 3", "preco 3", "pvenda 3", "preco venda3", "preco3", "tabela 3", "tabela preco 3"],
   preco_venda4:    ["preco venda 4", "preco de venda 4", "venda 4", "preco 4", "pvenda 4", "preco venda4", "preco4", "tabela 4", "tabela preco 4"],
+  /* A unidade em que cada tabela de preço é vendida (produto.id_unidadeatacado2..4). Vem como
+     sigla — "UN", "CX", "FD" — e resolve na MESMA tabela `unidade` do campo `unidade`. O
+     sinônimo NUMERADO é obrigatório nas três: o passo "exato" roda antes do "contém" e é só
+     ele que impede "Unidade Atacado 3" de cair em `unidade_atacado2`, cujo último sinônimo é
+     "unidade atacado" solto (para a planilha que traz uma coluna só de atacado). */
+  unidade_atacado2: ["unidade atacado 2", "unidade atacado2", "un atacado 2", "und atacado 2",
+                     "unidade preco 2", "unidade venda 2", "unidade tabela 2",
+                     "unidade de atacado", "unidade atacado"],
+  unidade_atacado3: ["unidade atacado 3", "unidade atacado3", "un atacado 3", "und atacado 3",
+                     "unidade preco 3", "unidade venda 3", "unidade tabela 3"],
+  unidade_atacado4: ["unidade atacado 4", "unidade atacado4", "un atacado 4", "und atacado 4",
+                     "unidade preco 4", "unidade venda 4", "unidade tabela 4"],
   /* O sinônimo EXATO "local de estoque" é o que segura este campo: esse cabeçalho contém
      "estoque" e, sem o exato, o passo "contém" daria a coluna para `estoque`. "setor" fica
      de fora: já é sinônimo de `categoria`. Ver a nota em lib/catalogoSistemas.ts. */

@@ -28,6 +28,21 @@ public class ExcelUnidadeStep extends StepBase {
 
     private static final int MAX_DESC = 6;
 
+    /**
+     * As colunas da planilha que trazem sigla de unidade.
+     *
+     * <p>Além da unidade do produto, cada tabela de preço do LC pode ser vendida numa unidade
+     * diferente — a caixa com 12, o fardo com 6 — e isso vira
+     * {@code produto.id_unidadeatacado2..4}. Todas resolvem contra ESTA tabela: o "UN" da
+     * coluna de atacado e o "UN" da coluna de unidade são a mesma linha, não duas. Por isso a
+     * criação acontece aqui, e não no step de produto: se a sigla do atacado não existisse na
+     * {@code unidade}, o produto sairia com a unidade de atacado vazia e o operador só
+     * descobriria na tela do PDV.
+     */
+    static final String[] COLUNAS_UNIDADE = {
+        "unidade", "unidade_atacado2", "unidade_atacado3", "unidade_atacado4"
+    };
+
     @Override
     @SuppressWarnings("unchecked")
     public void execute(MigracaoContext ctx) throws MigracaoException {
@@ -57,13 +72,15 @@ public class ExcelUnidadeStep extends StepBase {
                 "datahora_alteracao, ativo) VALUES (?, ?, 1, CURRENT_TIMESTAMP, '1')");
             Set<String> vistos = new HashSet<>();
             for (Map<String, String> r : regs) {
-                String desc = fit(ExcelValores.campo(r, "unidade"), MAX_DESC);
-                if (desc.isEmpty()) continue;
-                String key = desc.toUpperCase();
-                if (existentes.contains(key) || !vistos.add(key)) continue;
-                pst.setString(1, desc);
-                pst.setString(2, desc);
-                try { pst.executeUpdate(); ins++; } catch (SQLException e) { /* duplicado */ }
+                for (String coluna : COLUNAS_UNIDADE) {
+                    String desc = fit(ExcelValores.campo(r, coluna), MAX_DESC);
+                    if (desc.isEmpty()) continue;
+                    String key = desc.toUpperCase();
+                    if (existentes.contains(key) || !vistos.add(key)) continue;
+                    pst.setString(1, desc);
+                    pst.setString(2, desc);
+                    try { pst.executeUpdate(); ins++; } catch (SQLException e) { /* duplicado */ }
+                }
             }
             my.commit();
         } catch (SQLException e) {
@@ -71,14 +88,27 @@ public class ExcelUnidadeStep extends StepBase {
         } finally { close(pst); }
 
         // descricao(UPPER) → id (inclui as fixas: UN, KG, ...)
+        //
+        // A `descricao` NÃO é única nas 36 de fábrica do LC — quem distingue é o `nome`.
+        // Medido no banco_novo.sql em 12/11/2026: 'CX' aparece 6 vezes (id 4 CAIXA, 32 CX3,
+        // 33 CX06, 34 CX12, 35 CX24, 36 CX48) e 'PC' duas (16 PACOTE, 18 PECA). Com um `put`
+        // solto, a ÚLTIMA linha vencia e a planilha que dizia "CX" saía como CX48 — caixa com
+        // 48 — e "PC" como PEÇA. Ordenando por id e guardando só o primeiro, vence a genérica:
+        // as específicas (CX3..CX48) foram acrescentadas depois e têm id mais alto.
+        //
+        // 'PC' continua sendo um palpite: PACOTE e PEÇA são os dois plausíveis numa planilha
+        // de varejo, e o critério do id só garante que a escolha é a mesma toda vez. Se o
+        // setor decidir outra, é aqui que muda.
         Map<String, Integer> mapa = new HashMap<>();
         Statement sm = null; ResultSet rm = null;
         try {
             sm = my.createStatement();
-            rm = sm.executeQuery("SELECT id, descricao FROM lc_sistemas.unidade");
+            rm = sm.executeQuery("SELECT id, descricao FROM lc_sistemas.unidade ORDER BY id");
             while (rm.next()) {
                 String d = rm.getString(2);
-                if (d != null) mapa.put(d.trim().toUpperCase(), rm.getInt(1));
+                if (d == null) continue;
+                String key = d.trim().toUpperCase();
+                if (!key.isEmpty() && !mapa.containsKey(key)) mapa.put(key, rm.getInt(1));
             }
         } catch (SQLException e) {
             LOG.warning("[ExcelUnidadeStep] mapa: " + e.getMessage());

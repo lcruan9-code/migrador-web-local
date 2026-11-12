@@ -514,6 +514,48 @@ eq(linhasUtrib[0].unidade, "KG", "e vendido em KG");
 eq(linhasUtrib[1].unidade_tributavel, "UN", "a caixa de achocolatado e' tributada em UN");
 eq(linhasUtrib[1].unidade, "CX", "mas vendida em CX");
 
+/* -- Unidade de cada tabela de preco (atacado) ---------------------------
+   Cada tabela de preco do LC pode ser vendida numa unidade diferente: o preco 1 na unidade
+   do produto (`id_unidade`), e os precos 2/3/4 em `id_unidadeatacado2..4` — a caixa, o
+   fardo. A armadilha aqui e' DUPLA e as duas ja aconteceram com os vizinhos:
+     1. "Unidade Atacado 2" CONTEM "unidade" → sem vir antes na lista, o campo da unidade
+        comercial levaria a coluna, como quase aconteceu com a tributavel;
+     2. "Unidade Atacado 2" CONTEM "atacado", que e' sinonimo SOLTO de `preco_venda2` → sem
+        vir antes DELE, o campo do PRECO levaria a coluna da unidade e o preco de atacado
+        sumiria da planilha sem aviso.
+   Por isso os tres campos ficam antes dos tres precos na lista. */
+const hdrAtac = ["Descricao", "Unidade", "Preco Venda", "Unidade Atacado 2", "Preco Venda 2"];
+const mapAtac = autoMapearColunas(hdrAtac, "produto");
+eq(mapAtac.unidade_atacado2, "Unidade Atacado 2", "a unidade do preco 2 fica com a coluna dela");
+eq(mapAtac.preco_venda2, "Preco Venda 2", "e o preco 2 continua com a sua");
+eq(mapAtac.unidade, "Unidade", "a unidade comercial nao e' roubada");
+
+/* As tres numeradas, cada uma na sua — o passo "exato" e' quem garante isto. */
+const mapTres = autoMapearColunas(
+  ["Nome", "Unidade Atacado 2", "Unidade Atacado 3", "Unidade Atacado 4"], "produto");
+eq(mapTres.unidade_atacado2, "Unidade Atacado 2", "atacado 2 na sua coluna");
+eq(mapTres.unidade_atacado3, "Unidade Atacado 3", "atacado 3 na sua coluna");
+eq(mapTres.unidade_atacado4, "Unidade Atacado 4", "atacado 4 na sua coluna");
+
+/* Planilha com UMA coluna de atacado so': cai na tabela 2, que e' a do atacado no LC. */
+const mapUmaAtac = autoMapearColunas(["Nome", "Unidade Atacado"], "produto");
+eq(mapUmaAtac.unidade_atacado2, "Unidade Atacado", "coluna unica de atacado vira a unidade da tabela 2");
+eq(mapUmaAtac.unidade_atacado3, undefined, "e nao se espalha para a 3");
+
+/* Sem coluna de atacado nenhuma, ninguem inventa uma. */
+const mapSemAtac = autoMapearColunas(["Nome", "Unidade", "Preco Venda 2"], "produto");
+eq(mapSemAtac.unidade_atacado2, undefined, "sem coluna, a unidade do preco 2 fica vazia");
+eq(mapSemAtac.preco_venda2, "Preco Venda 2", "e o preco 2 continua mapeado");
+
+/* A linha chega com a sigla de cada tabela separada. */
+const linhasAtac = linhasDaPlanilha({
+  fileName: "produtos.xlsx", headers: hdrAtac, mapping: mapAtac,
+  rows: [["REFRIGERANTE 2L", "UN", "7,99", "CX", "84,00"]],
+}, "produto");
+eq(linhasAtac[0].unidade, "UN", "vendido a unidade no varejo");
+eq(linhasAtac[0].unidade_atacado2, "CX", "e em caixa no atacado");
+eq(linhasAtac[0].preco_venda2, "84,00", "com o preco da caixa na tabela 2");
+
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);
 process.exit(falhas === 0 ? 0 : 1);

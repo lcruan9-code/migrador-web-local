@@ -575,6 +575,14 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   { key: "cofins_aliquota", label: "Alíquota COFINS (%)" },
   { key: "preco_custo",     label: "Preço de custo" },
   { key: "preco_venda",     label: "Preço de venda" },
+  // As unidades de atacado vêm ANTES dos preços 2/3/4 de propósito. No passo "contém" do
+  // auto-mapeamento vence o campo que aparece primeiro, e `preco_venda2` tem o sinônimo solto
+  // "atacado" — que CONTÉM-casa com o cabeçalho "Unidade Atacado 2" e levaria a coluna da
+  // unidade para o campo do preço. O contrário não acontece: nenhum sinônimo de unidade de
+  // atacado está contido em "preco atacado".
+  { key: "unidade_atacado2", label: "Unidade do preço 2 (atacado — UN, CX, FD…)" },
+  { key: "unidade_atacado3", label: "Unidade do preço 3" },
+  { key: "unidade_atacado4", label: "Unidade do preço 4" },
   { key: "preco_venda2",    label: "Preço de venda 2 (atacado)" },
   { key: "preco_venda3",    label: "Preço de venda 3" },
   { key: "preco_venda4",    label: "Preço de venda 4" },
@@ -752,6 +760,20 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
                    "tabela 3", "tabela preco 3"],
     preco_venda4: ["preco venda 4", "preco venda4", "preco 4", "preco4", "venda 4",
                    "tabela 4", "tabela preco 4"],
+    /* A unidade em que cada tabela de preço é vendida (produto.id_unidadeatacado2..4 no LC).
+       Vem como sigla — "UN", "CX", "FD" — e resolve na MESMA tabela `unidade` do campo
+       `unidade`, então "UN" da coluna de atacado e "UN" da coluna de unidade são a mesma
+       linha, não duas. O sinônimo NUMERADO precisa existir para as três: o passo "exato"
+       roda antes do "contém" e é só ele que impede a coluna "Unidade Atacado 3" de ser
+       capturada por `unidade_atacado2` (cujo último sinônimo é "unidade atacado" solto, para
+       a planilha que traz UMA coluna só de atacado). */
+    unidade_atacado2: ["unidade atacado 2", "unidade atacado2", "un atacado 2", "und atacado 2",
+                       "unidade preco 2", "unidade venda 2", "unidade tabela 2",
+                       "unidade de atacado", "unidade atacado"],
+    unidade_atacado3: ["unidade atacado 3", "unidade atacado3", "un atacado 3", "und atacado 3",
+                       "unidade preco 3", "unidade venda 3", "unidade tabela 3"],
+    unidade_atacado4: ["unidade atacado 4", "unidade atacado4", "un atacado 4", "und atacado 4",
+                       "unidade preco 4", "unidade venda 4", "unidade tabela 4"],
     /* Onde o produto fica na loja. O sinônimo EXATO "local de estoque" é o que importa:
        esse cabeçalho é o mais comum para este campo e contém "estoque" — sem o exato, o
        passo "contém" entregaria a coluna para o campo `estoque` e o saldo viraria texto de
