@@ -124,12 +124,35 @@ public final class DetectorPostgres {
         return null;
     }
 
+    /**
+     * A tag mais antiga que a imagem oficial {@code postgres} publica.
+     *
+     * <p>Conferido no Docker Hub em 11/11/2026: {@code postgres:9.0} e {@code postgres:8.4}
+     * <b>não existem</b> (o {@code docker manifest inspect} devolve erro), e a 9.1 é o piso.
+     * Isso importa porque backup antigo existe: o R3 Software / R3 Nucleo chegou de um
+     * servidor <b>8.4.22</b>. Sem o piso, o detector resolvia {@code postgres:8.4}, o
+     * {@code docker run} morria no pull e a migração terminava sem nenhuma linha — com a
+     * mensagem errada, falando de imagem em vez de versão.
+     *
+     * <p>O {@code pg_restore} de uma versão mais nova lê archive mais antigo, então subir o
+     * backup de 8.4 numa 9.1 é o caminho suportado; o que não dá é o contrário.
+     */
+    static final String TAG_MAIS_ANTIGA = "9.1";
+
     /** Mapeia a versão completa para a tag da imagem Docker oficial (sem o "postgres:"). */
     public static String imagemTag(String versao) {
         if (versao == null || versao.isEmpty()) return null;
         String[] p = versao.split("\\.");
-        int major;
+        int major, minor = 0;
         try { major = Integer.parseInt(p[0]); } catch (NumberFormatException e) { return null; }
+        if (p.length >= 2) {
+            try { minor = Integer.parseInt(p[1]); } catch (NumberFormatException ignored) {}
+        }
+        if (major < 9 || (major == 9 && minor < 1)) {
+            LOG.info("[DetectorPostgres] origem " + versao + " é anterior à imagem oficial mais "
+                + "antiga — restaurando na postgres:" + TAG_MAIS_ANTIGA + ".");
+            return TAG_MAIS_ANTIGA;
+        }
         if (major <= 9 && p.length >= 2) {
             return p[0] + "." + p[1];   // 9.6.x → "9.6"
         }

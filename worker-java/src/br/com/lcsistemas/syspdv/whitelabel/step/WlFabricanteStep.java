@@ -48,7 +48,7 @@ public class WlFabricanteStep extends WlStepBase {
         Statement st = null; ResultSet rs = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + sel + " FROM " + EsquemaWhitelabel.T_MARCA);
+            rs = st.executeQuery("SELECT " + sel + " FROM " + esq.tabela(EsquemaWhitelabel.T_MARCA));
             while (rs.next()) {
                 String d = sCol(rs, "nome_marca").toUpperCase();
                 if (d.length() >= 1 && !d.equals("GERAL") && !d.equals("PADRAO")) nomes.add(d);

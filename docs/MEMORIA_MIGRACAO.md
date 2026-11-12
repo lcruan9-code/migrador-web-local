@@ -881,3 +881,28 @@ se for EAN e não houver segundo, sobe para `codigo_barras`". Sem contas a pagar
   validador confere os 721 INSERTs contra o `banco_novo.sql` — é ele, não o `javac`, que
   aprova uma edição em massa de INSERT. Complemento barato: `ValoresDoTituloAbertoTest`
   executa o formato de 28 colunas contra o schema real no H2.
+
+## O banco não é parte da marca — R3 Software, 12/11/2026
+
+O motor white-label (`cXXXXXX`) sempre rodou em Firebird, e o `RegistroSistemas` não tinha
+entrada para o `r3software`. Resultado: o tipo caiu no default `firebird`, o worker tentou
+abrir um `pg_dump` como banco Firebird e a migração morreu em
+`is not a valid database` (ISC 335544323). **O arquivo era PostgreSQL 8.4.22** (banco
+`C3_NUCLEO`), com as mesmas tabelas `cXXXXXX` de sempre.
+
+Três coisas que valem para o próximo caso parecido:
+
+- **Identificador citado muda tudo, em silêncio.** Em Firebird a tabela criada sem aspas vira
+  MAIÚSCULA e é encontrada sem aspas. No Postgres do R3 o DDL veio com aspas: a tabela se
+  chama literalmente `"C000025"` e a coluna `"CODIGO"`. Sem aspas o Postgres rebaixa para
+  minúscula e responde *relation "c000025" does not exist* — e aí a sondagem conclui que a
+  base não tem nenhuma das nove tabelas, cada step sai com `ins=0` "porque o cliente não tem o
+  módulo", e a migração termina **verde e vazia**. Por isso o modo é descoberto (tenta sem
+  aspas, depois com), nunca configurado: o caminho das 28 marcas Firebird não muda.
+- **A imagem Docker mais antiga do Postgres oficial é a 9.1.** `postgres:8.4` e `postgres:9.0`
+  não existem no Hub — o `docker manifest inspect` erra. Backup de 8.4 restaura na 9.1 sem
+  problema (1 erro inócuo, `language "plpgsql" already exists`); o contrário é que não vai.
+  O `DetectorPostgres` agora tem piso.
+- **Medir a origem antes evita discussão depois.** Das 16 linhas de `C000017` (grupo), 4 têm o
+  nome vazio — a migração entregou 12 categorias e isso **está certo**. Sem a contagem feita
+  antes, 12 de 16 parece perda.

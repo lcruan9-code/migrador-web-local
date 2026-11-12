@@ -95,7 +95,7 @@ public class WlClienteStep extends WlStepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + sel + " FROM " + T);
+            rs = st.executeQuery("SELECT " + sel + " FROM " + esq.tabela(T));
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.cliente(numero_cartao, nome, razao_social, apelido_adi, endereco, bairro, " +
                 "cep, referencia, telefone, tel_comercial, obs, email_adi, rg, ie, cpf_cnpj, conjuje, limite_credito, " +

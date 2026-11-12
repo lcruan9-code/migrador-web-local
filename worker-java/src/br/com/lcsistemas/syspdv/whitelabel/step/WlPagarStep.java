@@ -78,7 +78,7 @@ public class WlPagarStep extends WlStepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + sel + " FROM " + T);
+            rs = st.executeQuery("SELECT " + sel + " FROM " + esq.tabela(T));
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.pagar(id_fornecedor, id_usuario, id_empresa, id_pagamento, id_planocontas, " +
                 "id_contamovimento, tipo, status, documento, numero_nf, lancamento, emissao, vencimento, competencia, " +

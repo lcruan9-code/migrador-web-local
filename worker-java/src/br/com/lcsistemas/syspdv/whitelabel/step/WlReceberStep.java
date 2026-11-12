@@ -77,7 +77,7 @@ public class WlReceberStep extends WlStepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + sel + " FROM " + T);
+            rs = st.executeQuery("SELECT " + sel + " FROM " + esq.tabela(T));
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.receber(id_cliente, id_empresa, id_usuario, id_cobrador, id_vendedor, " +
                 "id_operador, id_pagamento, id_planocontas, id_contamovimento, id_convenio, tipo, status, documento, " +

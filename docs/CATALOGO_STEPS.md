@@ -118,7 +118,7 @@
 | trido | trido | postgres | MigracaoTrido | Cest Cliente Fabricante Fornecedor Ncm Produto Unidade |
 | — | unificador | — | — | CadastroAuxiliar Cliente Conferencia Contagem Estoque Financeiro Fornecedor MapaCliente MapaFornecedor MapaProduto Produto Unificador |
 | vrsystem | vrsystem | sqlserver | MigracaoVrSystem | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria |
-| 30 marcas (MarcaWhitelabel.contem) | whitelabel | firebird (padrão) | MigracaoWhitelabel | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
+| 30 marcas (MarcaWhitelabel.contem) | whitelabel | firebird (28) + postgres (r3software, bemasoft) | MigracaoWhitelabel | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | yzidro | yzidro | postgres | MigracaoYzidro | Categoria Cliente CstCfop Estado Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 
 ## Casos que a tabela não cobre sozinha
@@ -129,7 +129,10 @@
 - **`extracao`** e **`unificador`** não são sistemas do portal: são operações do worker
   (`/api/unificar` e a extração). Por isso a chave é `—`, e eles não herdam `StepBase`.
 - **`whitelabel`** é um motor só para **30 marcas**: a chave não vem de um `if` na fábrica,
-  vem do mapa em `MarcaWhitelabel` (`put("agnus", …)`, 30 entradas).
+  vem do mapa em `MarcaWhitelabel` (`put("agnus", …)`, 30 entradas). **O banco não é parte da
+  marca:** 28 chegam em Firebird e duas (`r3software`, `bemasoft`) em PostgreSQL, com o mesmo
+  padrão `cXXXXXX`. Lá o DDL veio com o nome entre aspas em maiúscula (`"C000025"."CODIGO"`),
+  e o `EsquemaWhitelabel` descobre isso sozinho na sondagem — não há configuração.
 - **`clipp`/`clippro`** e **`digisat`** têm adapter alternativo — o arquivo enviado decide
   qual roda.
 - **`syspdv/gerado/`** guarda o que a MIA gera (10 classes de step: microtech,

@@ -82,7 +82,7 @@ public class WlFornecedorStep extends WlStepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + sel + " FROM " + T);
+            rs = st.executeQuery("SELECT " + sel + " FROM " + esq.tabela(T));
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.fornecedor(nome, razao_social, endereco, bairro, cep, fone, fax, obs, " +
                 "email_site, cnpj_cpf, ie, numero, id_cidade, id_estado, id_empresa) " +

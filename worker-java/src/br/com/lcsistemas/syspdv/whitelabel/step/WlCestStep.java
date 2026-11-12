@@ -46,7 +46,7 @@ public class WlCestStep extends WlStepBase {
         Statement st = null; ResultSet rs = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT DISTINCT " + coluna + " AS cest_origem FROM " + EsquemaWhitelabel.T_PRODUTO);
+            rs = st.executeQuery("SELECT DISTINCT " + coluna + " AS cest_origem FROM " + esq.tabela(EsquemaWhitelabel.T_PRODUTO));
             while (rs.next()) {
                 String c = digits(sCol(rs, "cest_origem"));
                 if (c.length() == 7 && numVal(c) > 0) cests.add(c);

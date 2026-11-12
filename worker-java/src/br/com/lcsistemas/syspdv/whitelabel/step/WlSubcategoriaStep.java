@@ -47,7 +47,7 @@ public class WlSubcategoriaStep extends WlStepBase {
         Statement st = null; ResultSet rs = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + sel + " FROM " + EsquemaWhitelabel.T_SUBGRUPO);
+            rs = st.executeQuery("SELECT " + sel + " FROM " + esq.tabela(EsquemaWhitelabel.T_SUBGRUPO));
             while (rs.next()) {
                 String d = sCol(rs, "nome_subgrupo").toUpperCase();
                 if (d.length() >= 1 && !d.equals("GERAL") && !d.equals("PADRAO")) nomes.add(d);

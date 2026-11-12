@@ -105,6 +105,18 @@ public final class RegistroSistemas {
         // referencia), schema public, 211 tabelas. Produto partido em cadpro + estsal (por
         // filial), tributacao na tabicm. Isolado em br.com.lcsistemas.syspdv.atualsistemas.
         MAP.put("atualsistemas", new Origem("postgres", "public", "postgres"));
+        // R3 SOFTWARE / R3 NUCLEO e BEMASOFT: as duas rodam o padrao white-label cXXXXXX
+        // (MarcaWhitelabel), mas em PostgreSQL — nao em Firebird como as outras 28 marcas.
+        // Sem estas duas linhas o tipo caia no default "firebird" e o worker tentava abrir o
+        // .backup como banco Firebird: foi o que derrubou a 1a migracao do R3 em 11/11/2026
+        // ("is not a valid database", ISC 335544323). Medido no backup de referencia: pg_dump
+        // custom, banco C3_NUCLEO, servidor 8.4.22, schema public, tabelas e colunas com o
+        // nome ENTRE ASPAS em maiuscula ("C000025"."CODIGO") — o EsquemaWhitelabel descobre
+        // isso sozinho na sondagem.
+        MAP.put("r3software", new Origem("postgres", "public", "postgres"));
+        // BEMASOFT: registrada pelo catalogo do portal (grupo postgres, arquivo .backup).
+        // SEM backup em maos para provar — ver docs/estado/r3software.md.
+        MAP.put("bemasoft", new Origem("postgres", "public", "postgres"));
         // (novos sistemas Postgres entram aqui)
 
         // ── Sistemas MySQL ─────────────────────────────────────────────────────

@@ -63,7 +63,8 @@ public class WlNcmStep extends WlStepBase {
         try {
             st = fb.createStatement();
             // Lido como VARCHAR: comparar coluna de texto com número quebra no Firebird (22018).
-            rs = st.executeQuery("SELECT DISTINCT " + coluna + " AS ncm_origem FROM " + EsquemaWhitelabel.T_PRODUTO);
+            rs = st.executeQuery("SELECT DISTINCT " + esq.coluna(EsquemaWhitelabel.T_PRODUTO, coluna)
+                + " AS ncm_origem FROM " + esq.tabela(EsquemaWhitelabel.T_PRODUTO));
             while (rs.next()) {
                 String n = digits(sCol(rs, "ncm_origem"));
                 if (n.length() == 8 && numVal(n) > 0) ncms.add(n);
@@ -104,7 +105,7 @@ public class WlNcmStep extends WlStepBase {
         String melhor = presentes.get(0);
         int melhorQtd = -1;
         for (String c : presentes) {
-            int q = contarValidos(fb, c);
+            int q = contarValidos(fb, esq, c);
             LOG.info("[Whitelabel] C000025." + c + ": " + q + " NCM(s) de 8 dígitos");
             if (q > melhorQtd) { melhorQtd = q; melhor = c; }
         }
@@ -112,12 +113,13 @@ public class WlNcmStep extends WlStepBase {
     }
 
     /** Conta valores de 8 dígitos não zerados; erro de leitura conta como zero. */
-    private int contarValidos(Connection fb, String coluna) {
+    private int contarValidos(Connection fb, EsquemaWhitelabel esq, String coluna) {
         int n = 0;
         Statement st = null; ResultSet rs = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + coluna + " AS v FROM " + EsquemaWhitelabel.T_PRODUTO);
+            rs = st.executeQuery("SELECT " + esq.coluna(EsquemaWhitelabel.T_PRODUTO, coluna)
+                + " AS v FROM " + esq.tabela(EsquemaWhitelabel.T_PRODUTO));
             while (rs.next()) {
                 String d = digits(sCol(rs, "v"));
                 if (d.length() == 8 && numVal(d) > 0) n++;

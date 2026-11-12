@@ -59,14 +59,35 @@ public final class EsquemaWhitelabel {
     };
 
     private final Map<String, Set<String>> colunas = new LinkedHashMap<String, Set<String>>();
+    /** Por tabela: NOME_EM_MAIUSCULA → grafia exata que o banco guardou. */
+    private final Map<String, Map<String, String>> grafias = new LinkedHashMap<String, Map<String, String>>();
     private final String marca;
+
+    /**
+     * Esta origem exige identificador entre aspas?
+     *
+     * <p>Em Firebird o identificador criado sem aspas vira MAIÚSCULA e é encontrado sem aspas —
+     * é o caso das 28 marcas que chegam em {@code .FDB}. Já o R3 Software / R3 Nucleo roda o
+     * MESMO padrão {@code cXXXXXX} num <b>PostgreSQL</b> (medido 11/11/2026: base
+     * {@code C3_NUCLEO}, servidor 8.4.22), e lá o DDL veio com aspas: a tabela se chama
+     * literalmente {@code "C000025"} e a coluna {@code "CODIGO"}. Sem aspas o Postgres rebaixa
+     * para minúscula e responde <i>relation "c000025" does not exist</i> — a sondagem acharia
+     * que a base inteira está vazia e a migração sairia com zero linhas, sem erro visível.
+     *
+     * <p>Por isso o modo é <b>descoberto</b>, não configurado: tenta sem aspas (o que sempre
+     * valeu) e só adota as aspas se a origem recusar. Base Postgres com nome em minúscula
+     * responde ao primeiro teste e continua no caminho antigo.
+     */
+    private boolean comAspas;
 
     private EsquemaWhitelabel(String marca) { this.marca = marca; }
 
     /** Sonda a origem uma vez. Nunca lança: tabela ilegível conta como ausente. */
     public static EsquemaWhitelabel sondar(Connection origem, String marca) {
         EsquemaWhitelabel e = new EsquemaWhitelabel(marca);
-        for (String t : TODAS) e.colunas.put(t, ler(origem, t));
+        e.comAspas = precisaDeAspas(origem);
+        if (e.comAspas) LOG.info("[Whitelabel] origem exige identificador entre aspas (padrão PostgreSQL com DDL citado).");
+        for (String t : TODAS) e.ler(origem, t);
         String frase = "[Whitelabel] " + e.descricao();
         if (e.incompleto()) LOG.warning(frase); else LOG.info(frase);
         return e;
@@ -77,12 +98,23 @@ public final class EsquemaWhitelabel {
      * colunas que as bases reais produzem, inclusive as que nenhum backup em mãos tem.
      */
     public static EsquemaWhitelabel paraTeste(Map<String, Set<String>> mapa) {
+        return paraTeste(mapa, false);
+    }
+
+    /** Idem, podendo fixar o modo com aspas (o do R3 Software em PostgreSQL). */
+    public static EsquemaWhitelabel paraTeste(Map<String, Set<String>> mapa, boolean comAspas) {
         EsquemaWhitelabel e = new EsquemaWhitelabel("teste");
+        e.comAspas = comAspas;
         for (String t : TODAS) {
             Set<String> c = mapa.get(t);
             Set<String> up = new LinkedHashSet<String>();
-            if (c != null) for (String x : c) up.add(x.toUpperCase());
+            Map<String, String> g = new LinkedHashMap<String, String>();
+            if (c != null) for (String x : c) {
+                up.add(x.toUpperCase());
+                g.put(x.toUpperCase(), comAspas ? x.toUpperCase() : x);
+            }
             e.colunas.put(t, up);
+            e.grafias.put(t, g);
         }
         return e;
     }
@@ -101,10 +133,31 @@ public final class EsquemaWhitelabel {
         return c != null && coluna != null && c.contains(coluna.toUpperCase());
     }
 
-    /** Primeiro candidato que existe na tabela, em minúsculas; null se nenhum existir. */
+    /**
+     * Primeiro candidato que existe na tabela, <b>pronto para entrar no SQL</b>; null se
+     * nenhum existir. Sem aspas sai em minúsculas (como sempre saiu); com aspas sai na grafia
+     * exata que o banco guardou, entre aspas.
+     */
     public String qual(String tabela, String... candidatos) {
-        for (String c : candidatos) if (tem(tabela, c)) return c.toLowerCase();
+        for (String c : candidatos) if (tem(tabela, c)) return coluna(tabela, c);
         return null;
+    }
+
+    /**
+     * O nome da tabela pronto para o {@code FROM}. Todo step passa por aqui em vez de usar a
+     * constante {@code T_*} direto — é o único ponto que sabe se esta origem quer aspas.
+     */
+    public String tabela(String t) {
+        return comAspas ? "\"" + t.toUpperCase() + "\"" : t;
+    }
+
+    /** Uma coluna conhecida, pronta para o SQL; null quando a tabela não a tem. */
+    public String coluna(String tabela, String nome) {
+        if (!tem(tabela, nome)) return null;
+        if (!comAspas) return nome.toLowerCase();
+        Map<String, String> g = grafias.get(tabela);
+        String real = g != null ? g.get(nome.toUpperCase()) : null;
+        return "\"" + (real != null ? real : nome.toUpperCase()) + "\"";
     }
 
     // ── Projeção adaptativa ──────────────────────────────────────────────────
@@ -173,15 +226,20 @@ public final class EsquemaWhitelabel {
         return sb.toString();
     }
 
-    private static Set<String> ler(Connection conn, String tabela) {
+    private void ler(Connection conn, String tabela) {
         Set<String> out = new LinkedHashSet<String>();
+        Map<String, String> grafia = new LinkedHashMap<String, String>();
         Statement st = null;
         ResultSet rs = null;
         try {
             st = conn.createStatement();
-            rs = st.executeQuery("SELECT * FROM " + tabela + " WHERE 1=0");
+            rs = st.executeQuery("SELECT * FROM " + tabela(tabela) + " WHERE 1=0");
             ResultSetMetaData m = rs.getMetaData();
-            for (int i = 1; i <= m.getColumnCount(); i++) out.add(m.getColumnName(i).toUpperCase());
+            for (int i = 1; i <= m.getColumnCount(); i++) {
+                String nome = m.getColumnName(i);
+                out.add(nome.toUpperCase());
+                grafia.put(nome.toUpperCase(), nome);
+            }
         } catch (SQLException e) {
             // Ausente é o caso normal aqui (o cliente não tem aquele módulo), não uma falha:
             // quem decide o que fazer com isso é o step, que sabe se consegue seguir sem.
@@ -190,6 +248,40 @@ public final class EsquemaWhitelabel {
             if (rs != null) try { rs.close(); } catch (SQLException ignored) {}
             if (st != null) try { st.close(); } catch (SQLException ignored) {}
         }
-        return out;
+        colunas.put(tabela, out);
+        grafias.put(tabela, grafia);
+    }
+
+    /**
+     * Esta origem só responde com o identificador entre aspas?
+     *
+     * <p>Pergunta na ordem que não muda o que já funciona: varre as nove tabelas sem aspas e,
+     * se <b>nenhuma</b> responder, tenta de novo com aspas. Se a segunda rodada achar alguma,
+     * é uma base como a do R3 Software (PostgreSQL com DDL citado em maiúscula). Se nenhuma
+     * das duas achar nada, devolve false e a descrição no log sai com "NENHUMA" — o mesmo
+     * recado de antes, e o operador vê que o backup não é desse padrão.
+     */
+    private static boolean precisaDeAspas(Connection conn) {
+        if (algumaResponde(conn, false)) return false;
+        return algumaResponde(conn, true);
+    }
+
+    private static boolean algumaResponde(Connection conn, boolean comAspas) {
+        for (String t : TODAS) {
+            String ident = comAspas ? "\"" + t + "\"" : t;
+            Statement st = null;
+            ResultSet rs = null;
+            try {
+                st = conn.createStatement();
+                rs = st.executeQuery("SELECT * FROM " + ident + " WHERE 1=0");
+                return true;
+            } catch (SQLException ignored) {
+                // tabela ausente nesta base — segue para a próxima
+            } finally {
+                if (rs != null) try { rs.close(); } catch (SQLException ignored) {}
+                if (st != null) try { st.close(); } catch (SQLException ignored) {}
+            }
+        }
+        return false;
     }
 }

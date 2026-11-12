@@ -131,7 +131,7 @@ public class WlProdutoStep extends WlStepBase {
                     esq.texto(EsquemaWhitelabel.T_ESTOQUE, "e_produto", "codproduto", "cod_produto", "codigo_produto"),
                     esq.numero(EsquemaWhitelabel.T_ESTOQUE, "e_saldo", "estoque_atual", "saldo", "estoque"));
                 st = fb.createStatement();
-                rs = st.executeQuery("SELECT " + selE + " FROM " + EsquemaWhitelabel.T_ESTOQUE);
+                rs = st.executeQuery("SELECT " + selE + " FROM " + esq.tabela(EsquemaWhitelabel.T_ESTOQUE));
                 while (rs.next()) estoquePorProd.put(iCol(rs, "e_produto"), dCol(rs, "e_saldo"));
                 close(rs); close(st);
             }
@@ -209,7 +209,7 @@ public class WlProdutoStep extends WlStepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + sel + " FROM " + T);
+            rs = st.executeQuery("SELECT " + sel + " FROM " + esq.tabela(T));
             pst = my.prepareStatement(
                 "INSERT INTO lc_sistemas.produto(codigo, nome, datahora_cadastro, preco_custo, preco_compra, " +
                 "custo_medio, preco_venda, preco_venda2, preco_venda3, preco_venda4, preco_promocao, " +
@@ -423,7 +423,7 @@ public class WlProdutoStep extends WlStepBase {
             esq.texto(tabela, "k_cod", candCod),
             esq.texto(tabela, "k_nome", candNome));
         Statement st = fb.createStatement();
-        ResultSet rs = st.executeQuery("SELECT " + sel + " FROM " + tabela);
+        ResultSet rs = st.executeQuery("SELECT " + sel + " FROM " + esq.tabela(tabela));
         while (rs.next()) dest.put(numVal(rs.getString("k_cod")), s(rs.getString("k_nome")));
         close(rs); close(st);
     }

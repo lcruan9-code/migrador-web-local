@@ -70,7 +70,7 @@ public class WlUnidadeStep extends WlStepBase {
         Set<String> unidades = new LinkedHashSet<String>();
         try {
             st = fb.createStatement();
-            rs = st.executeQuery("SELECT " + coluna + " AS unidade_origem FROM " + EsquemaWhitelabel.T_PRODUTO);
+            rs = st.executeQuery("SELECT " + coluna + " AS unidade_origem FROM " + esq.tabela(EsquemaWhitelabel.T_PRODUTO));
             while (rs.next()) {
                 String u = limparUnidade(sCol(rs, "unidade_origem"));
                 if (u.length() >= 1) unidades.add(fit(u, 6));
