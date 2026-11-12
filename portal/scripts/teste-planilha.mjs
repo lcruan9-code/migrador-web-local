@@ -556,6 +556,45 @@ eq(linhasAtac[0].unidade, "UN", "vendido a unidade no varejo");
 eq(linhasAtac[0].unidade_atacado2, "CX", "e em caixa no atacado");
 eq(linhasAtac[0].preco_venda2, "84,00", "com o preco da caixa na tabela 2");
 
+/* -- Quantidade minima de atacado (0 a 999) ------------------------------
+   A partir de quantas unidades a tabela de preco passa a valer (qtd_minimapv2..4). O
+   cabecalho "Qtd Minima Atacado 2" cai em TRES armadilhas: contem "minima" (sinonimo solto de
+   estoque_minimo), contem "quantidade"/"qtd" (de estoque) e contem "atacado" (de
+   preco_venda2). Por isso os tres campos vem antes dos tres na lista. */
+const hdrQtd = ["Descricao", "Estoque", "Estoque Minimo", "Preco Venda 2",
+                "Qtd Minima Atacado 2", "Unidade Atacado 2"];
+const mapQtd = autoMapearColunas(hdrQtd, "produto");
+eq(mapQtd.qtd_minima2, "Qtd Minima Atacado 2", "a minima do atacado fica com a coluna dela");
+eq(mapQtd.estoque_minimo, "Estoque Minimo", "e o estoque minimo com a dele");
+eq(mapQtd.estoque, "Estoque", "o saldo nao e' roubado");
+eq(mapQtd.preco_venda2, "Preco Venda 2", "nem o preco 2");
+eq(mapQtd.unidade_atacado2, "Unidade Atacado 2", "nem a unidade do atacado");
+
+/* As tres numeradas, cada uma na sua. */
+const mapQtd3 = autoMapearColunas(
+  ["Nome", "Qtd Minima 2", "Qtd Minima 3", "Qtd Minima 4"], "produto");
+eq(mapQtd3.qtd_minima2, "Qtd Minima 2", "minima 2 na sua coluna");
+eq(mapQtd3.qtd_minima3, "Qtd Minima 3", "minima 3 na sua coluna");
+eq(mapQtd3.qtd_minima4, "Qtd Minima 4", "minima 4 na sua coluna");
+
+/* Planilha com UMA coluna de minima so': cai na tabela 2, igual a unidade. */
+const mapQtdUma = autoMapearColunas(["Nome", "Qtd Minima Atacado"], "produto");
+eq(mapQtdUma.qtd_minima2, "Qtd Minima Atacado", "coluna unica cai na tabela 2");
+
+/* Planilha sem coluna de minima nenhuma: o estoque minimo continua inteiro. */
+const mapSemQtd = autoMapearColunas(["Nome", "Estoque Minimo"], "produto");
+eq(mapSemQtd.estoque_minimo, "Estoque Minimo", "sem minima de atacado, o estoque minimo fica");
+eq(mapSemQtd.qtd_minima2, undefined, "e a minima de atacado fica sem coluna");
+
+/* A linha chega com a minima separada do estoque minimo. */
+const linhasQtd = linhasDaPlanilha({
+  fileName: "produtos.xlsx", headers: hdrQtd, mapping: mapQtd,
+  rows: [["REFRIGERANTE 2L", "120", "10", "84,00", "12", "CX"]],
+}, "produto");
+eq(linhasQtd[0].estoque, "120", "saldo");
+eq(linhasQtd[0].estoque_minimo, "10", "estoque minimo da loja");
+eq(linhasQtd[0].qtd_minima2, "12", "e a minima do atacado, que e' outra coisa");
+
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);
 process.exit(falhas === 0 ? 0 : 1);

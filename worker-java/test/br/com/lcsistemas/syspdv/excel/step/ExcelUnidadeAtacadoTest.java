@@ -87,23 +87,30 @@ class ExcelUnidadeAtacadoTest {
             pst.setString(34, "");
             pst.setString(35, "");
             pst.setString(36, "UN");
+            pst.setDouble(32, 12);            // qtd_minimapv2 — vende a partir de 12
+            pst.setObject(33, null);
             pst.setInt(37, 7);                // id_unidadeatacado2 — a caixa
             pst.setObject(38, null);
             pst.setObject(39, null);
+            pst.setObject(40, null);          // qtd_minimapv4
             pst.executeUpdate();
         }
 
         try (Statement s = h2.createStatement();
              ResultSet r = s.executeQuery(
                  "SELECT preco_venda, preco_venda2, id_unidade, id_unidadeatacado2, "
-                 + "id_unidadeatacado3 FROM lc_sistemas.produto ORDER BY id DESC LIMIT 1")) {
+                 + "id_unidadeatacado3, qtd_minimapv2, qtd_minimapv4 "
+                 + "FROM lc_sistemas.produto ORDER BY id DESC LIMIT 1")) {
             assertTrue(r.next(), "a linha tem de ter entrado");
             assertEquals(7.99, r.getDouble("preco_venda"), 0.0001);
             assertEquals(84.00, r.getDouble("preco_venda2"), 0.0001);
             assertEquals(1, r.getInt("id_unidade"), "o varejo sai na unidade do produto");
             assertEquals(7, r.getInt("id_unidadeatacado2"), "e a tabela 2 na unidade dela");
+            assertEquals(12.0, r.getDouble("qtd_minimapv2"), 0.0001, "com a mínima dela");
             r.getInt("id_unidadeatacado3");
             assertTrue(r.wasNull(), "tabela sem unidade na planilha fica NULA para o ajuste decidir");
+            r.getDouble("qtd_minimapv4");
+            assertTrue(r.wasNull(), "e a qtd_minimapv4, que o INSERT nem carregava antes");
         }
     }
 
@@ -181,6 +188,54 @@ class ExcelUnidadeAtacadoTest {
         assertEquals(Integer.valueOf(4), mapa.get("CX"), "CX é CAIXA, não CX48");
         assertEquals(Integer.valueOf(16), mapa.get("PC"), "PC é PACOTE, não PECA");
         assertEquals(Integer.valueOf(1), mapa.get("UN"), "e a unidade continua sendo a 1");
+    }
+
+    // ── A quantidade mínima de atacado (0 a 999) ─────────────────────────────
+
+    /**
+     * A partir de quantas unidades a tabela de preço vale ({@code qtd_minimapv2..4}). Vem da
+     * coluna da planilha ou do campo digitado no portal — o portal preenche o campo da linha
+     * nos dois casos, então o worker tem um caminho só.
+     */
+    @Test
+    void a_quantidade_minima_vem_da_linha_como_inteiro() {
+        assertEquals(Double.valueOf(12),
+            ExcelProdutoStep.qtdMinima(linha("qtd_minima2", "12"), "qtd_minima2", null));
+        assertEquals(Double.valueOf(6),
+            ExcelProdutoStep.qtdMinima(linha("qtd_minima3", "6,0"), "qtd_minima3", null),
+            "planilha pt-BR manda 6,0 e continua sendo 6");
+        assertEquals(Double.valueOf(0),
+            ExcelProdutoStep.qtdMinima(linha("qtd_minima2", "0"), "qtd_minima2", null),
+            "zero é valor válido da faixa, não ausência");
+    }
+
+    @Test
+    void sem_coluna_a_minima_fica_nula_para_o_ajuste_decidir() {
+        assertNull(ExcelProdutoStep.qtdMinima(linha("nome", "X"), "qtd_minima2", null));
+        assertNull(ExcelProdutoStep.qtdMinima(linha("qtd_minima2", "  "), "qtd_minima2", null));
+    }
+
+    /**
+     * Fora de 0..999 o worker <b>corta e mantém o registro</b>, como faz com campo maior que a
+     * coluna (contrato §5). O portal já barra na tela, mas a planilha traz qualquer coisa e um
+     * produto não pode cair por causa de uma quantidade mínima.
+     */
+    @Test
+    void fora_da_faixa_corta_e_mantem_o_registro() {
+        assertEquals(Double.valueOf(999),
+            ExcelProdutoStep.qtdMinima(linha("qtd_minima2", "1500"), "qtd_minima2", null),
+            "acima do teto vira o teto");
+        assertEquals(Double.valueOf(0),
+            ExcelProdutoStep.qtdMinima(linha("qtd_minima2", "-5"), "qtd_minima2", null),
+            "negativo vira zero");
+        assertEquals(999, ExcelProdutoStep.QTD_MINIMA_MAX, "a faixa pedida foi 0 a 999");
+    }
+
+    @Test
+    void fracao_da_planilha_desce_para_o_inteiro() {
+        assertEquals(Double.valueOf(12),
+            ExcelProdutoStep.qtdMinima(linha("qtd_minima2", "12,9"), "qtd_minima2", null),
+            "mínima é contagem de unidade: 12,9 caixas não existe");
     }
 
     /**

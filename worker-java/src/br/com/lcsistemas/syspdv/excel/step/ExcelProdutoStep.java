@@ -56,8 +56,8 @@ public class ExcelProdutoStep extends StepBase {
         "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
         "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes, " +
         "local, trib_unidadetributavel, " +
-        "id_unidadeatacado2, id_unidadeatacado3, id_unidadeatacado4) " +
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+        "id_unidadeatacado2, id_unidadeatacado3, id_unidadeatacado4, qtd_minimapv4) " +
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
 
     @Override
     public void execute(MigracaoContext ctx) throws MigracaoException {
@@ -194,8 +194,13 @@ public class ExcelProdutoStep extends StepBase {
                     setDoubleOrNull(pst, 29, precoVenda2);       // preco_venda2 (coluna mapeada do Excel)
                     setDoubleOrNull(pst, 30, precoVenda3);       // preco_venda3
                     setDoubleOrNull(pst, 31, precoVenda4);       // preco_venda4
-                    setDoubleOrNull(pst, 32, null);              // qtd_minimapv2
-                    setDoubleOrNull(pst, 33, null);              // qtd_minimapv3
+                    // A partir de quantas unidades cada tabela de preço passa a valer. Antes
+                    // ia NULL fixo, e isso tinha um efeito que não era óbvio: o
+                    // ExcelAjusteGeralStep só herda a unidade de atacado quando
+                    // qtd_minimapv > 0, então a tabela de atacado chegava no LC sem mínima
+                    // E sem unidade. Agora vem da planilha ou do valor digitado no portal.
+                    setDoubleOrNull(pst, 32, qtdMinima(r, "qtd_minima2", ctx));
+                    setDoubleOrNull(pst, 33, qtdMinima(r, "qtd_minima3", ctx));
                     pst.setString(34, obsBarras);                // observacoes (barras original, se tratado)
                     // local: onde o produto fica na loja (prateleira, gôndola, corredor). É o
                     // campo que o LC mostra na conferência e no inventário. varchar(80).
@@ -213,6 +218,7 @@ public class ExcelProdutoStep extends StepBase {
                     setIntOrNull(pst, 37, idUnidadeAtacado(r, "unidade_atacado2", mUnid));
                     setIntOrNull(pst, 38, idUnidadeAtacado(r, "unidade_atacado3", mUnid));
                     setIntOrNull(pst, 39, idUnidadeAtacado(r, "unidade_atacado4", mUnid));
+                    setDoubleOrNull(pst, 40, qtdMinima(r, "qtd_minima4", ctx));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -226,6 +232,14 @@ public class ExcelProdutoStep extends StepBase {
         } catch (SQLException e) {
             throw new MigracaoException(getNome(), "Erro inserindo produto: " + e.getMessage(), e);
         } finally { close(pst); }
+
+        // Quantidade mínima fora de 0..999 não derruba o produto, mas o operador precisa saber
+        // que um número da planilha foi cortado — senão a mínima errada só aparece no PDV.
+        Object ajust = ctx.get(CHAVE_QTD_AJUSTADA);
+        if (ajust instanceof Integer && ((Integer) ajust).intValue() > 0) {
+            LOG.warning("[ExcelProdutoStep] " + ajust + " quantidade(s) mínima(s) de atacado fora "
+                + "da faixa 0..999 — ajustada(s) para o limite, registro mantido.");
+        }
 
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
@@ -259,6 +273,38 @@ public class ExcelProdutoStep extends StepBase {
      * antes, exatamente como já fazia com a coluna da unidade do produto. A planilha é quem
      * manda — "FD6" e "PCT" são unidades de verdade do cliente, não lixo.
      */
+    /** O teto da quantidade mínima de atacado. Acima disso não é mínima, é digitação errada. */
+    static final int QTD_MINIMA_MAX = 999;
+
+    /** Quantas linhas tiveram a quantidade mínima cortada — vai para o log do job. */
+    static final String CHAVE_QTD_AJUSTADA = "excelQtdMinimaAjustada";
+
+    /**
+     * A partir de quantas unidades a tabela de preço passa a valer →
+     * {@code produto.qtd_minimapv2..4}.
+     *
+     * <p>Chega da coluna da planilha ou do campo "Qtd. mínima atacado (padrão)" do portal — o
+     * portal preenche o campo da linha nos dois casos, então aqui o caminho é um só. O valor é
+     * um <b>inteiro de 0 a 999</b>.
+     *
+     * <p>Fora da faixa, <b>corta e mantém o registro</b>, como o resto do worker faz com campo
+     * maior que a coluna: negativo vira 0 e acima de 999 vira 999, com a contagem no log. O
+     * portal já barra na tela, mas a planilha pode trazer qualquer coisa e um produto não pode
+     * cair por causa disso. Coluna ausente ou vazia devolve {@code null}, e aí quem decide é o
+     * {@code ExcelAjusteGeralStep}.
+     */
+    static Double qtdMinima(Map<String, String> r, String campo, MigracaoContext ctx) {
+        String bruto = ExcelValores.campo(r, campo);
+        if (bruto.trim().isEmpty()) return null;
+        double v = ExcelValores.parseNumero(bruto);
+        double corrigido = v < 0 ? 0 : (v > QTD_MINIMA_MAX ? QTD_MINIMA_MAX : v);
+        if (corrigido != v && ctx != null) {
+            Object n = ctx.get(CHAVE_QTD_AJUSTADA);
+            ctx.put(CHAVE_QTD_AJUSTADA, Integer.valueOf((n instanceof Integer ? (Integer) n : 0) + 1));
+        }
+        return Double.valueOf(Math.floor(corrigido));
+    }
+
     static Integer idUnidadeAtacado(Map<String, String> r, String campo, Map<String, Integer> mUnid) {
         String sigla = ExcelValores.campo(r, campo).trim().toUpperCase();
         if (sigla.isEmpty()) return null;

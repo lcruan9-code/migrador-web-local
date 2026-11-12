@@ -580,9 +580,16 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   // "atacado" — que CONTÉM-casa com o cabeçalho "Unidade Atacado 2" e levaria a coluna da
   // unidade para o campo do preço. O contrário não acontece: nenhum sinônimo de unidade de
   // atacado está contido em "preco atacado".
+  // A quantidade mínima tem a MESMA exigência de ordem, por outros dois motivos: o cabeçalho
+  // "Qtd Minima Atacado 2" contém "minima" (sinônimo solto de `estoque_minimo`) e contém
+  // "quantidade"/"qtd" (sinônimos de `estoque`). Os dois campos vêm depois na lista, então
+  // ficar aqui em cima resolve os três conflitos de uma vez.
   { key: "unidade_atacado2", label: "Unidade do preço 2 (atacado — UN, CX, FD…)" },
+  { key: "qtd_minima2",      label: "Qtd. mínima do preço 2 (atacado — 0 a 999)" },
   { key: "unidade_atacado3", label: "Unidade do preço 3" },
+  { key: "qtd_minima3",      label: "Qtd. mínima do preço 3 (0 a 999)" },
   { key: "unidade_atacado4", label: "Unidade do preço 4" },
+  { key: "qtd_minima4",      label: "Qtd. mínima do preço 4 (0 a 999)" },
   { key: "preco_venda2",    label: "Preço de venda 2 (atacado)" },
   { key: "preco_venda3",    label: "Preço de venda 3" },
   { key: "preco_venda4",    label: "Preço de venda 4" },
@@ -774,6 +781,18 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
                        "unidade preco 3", "unidade venda 3", "unidade tabela 3"],
     unidade_atacado4: ["unidade atacado 4", "unidade atacado4", "un atacado 4", "und atacado 4",
                        "unidade preco 4", "unidade venda 4", "unidade tabela 4"],
+    /* A partir de quantas unidades o preço daquela tabela passa a valer
+       (produto.qtd_minimapv2..4). Inteiro de 0 a 999 — acima disso não é quantidade mínima de
+       atacado, é erro de digitação, e o worker corta. Mesma regra do sinônimo numerado das
+       unidades: sem o exato, "Qtd Minima Atacado 3" cairia em `qtd_minima2`, cujo último
+       sinônimo é solto para a planilha que traz uma coluna só. */
+    qtd_minima2: ["qtd minima 2", "quantidade minima 2", "qtd min 2", "minimo atacado 2",
+                  "qtd minima atacado 2", "quantidade minima atacado 2",
+                  "qtd minima atacado", "quantidade minima atacado", "minimo atacado"],
+    qtd_minima3: ["qtd minima 3", "quantidade minima 3", "qtd min 3", "minimo atacado 3",
+                  "qtd minima atacado 3", "quantidade minima atacado 3"],
+    qtd_minima4: ["qtd minima 4", "quantidade minima 4", "qtd min 4", "minimo atacado 4",
+                  "qtd minima atacado 4", "quantidade minima atacado 4"],
     /* Onde o produto fica na loja. O sinônimo EXATO "local de estoque" é o que importa:
        esse cabeçalho é o mais comum para este campo e contém "estoque" — sem o exato, o
        passo "contém" entregaria a coluna para o campo `estoque` e o saldo viraria texto de

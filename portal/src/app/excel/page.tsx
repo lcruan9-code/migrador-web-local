@@ -72,9 +72,15 @@ const CAMPOS_PRODUTO: Campo[] = [
   // Antes dos preços 2/3/4: no passo "contém" vence quem vem primeiro, e `preco_venda2` tem
   // o sinônimo solto "atacado", que casa com o cabeçalho "Unidade Atacado 2". Ver a nota em
   // lib/catalogoSistemas.ts.
+  // A qtd. mínima tem a MESMA exigência de ordem: "Qtd Minima Atacado 2" contém "minima"
+  // (sinônimo solto de estoque_minimo) e "quantidade"/"qtd" (de estoque), e os dois vêm
+  // depois na lista. Ver a nota em lib/catalogoSistemas.ts.
   { key: "unidade_atacado2", label: "Unidade do preço 2 (atacado — UN, CX, FD…)" },
+  { key: "qtd_minima2",      label: "Qtd. mínima do preço 2 (atacado — 0 a 999)" },
   { key: "unidade_atacado3", label: "Unidade do preço 3" },
+  { key: "qtd_minima3",      label: "Qtd. mínima do preço 3 (0 a 999)" },
   { key: "unidade_atacado4", label: "Unidade do preço 4" },
+  { key: "qtd_minima4",      label: "Qtd. mínima do preço 4 (0 a 999)" },
   { key: "preco_venda2",  label: "Preço de venda 2 (atacado)" },
   { key: "preco_venda3",  label: "Preço de venda 3" },
   { key: "preco_venda4",  label: "Preço de venda 4" },
@@ -162,6 +168,15 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
                      "unidade preco 3", "unidade venda 3", "unidade tabela 3"],
   unidade_atacado4: ["unidade atacado 4", "unidade atacado4", "un atacado 4", "und atacado 4",
                      "unidade preco 4", "unidade venda 4", "unidade tabela 4"],
+  /* A partir de quantas unidades o preço daquela tabela passa a valer (qtd_minimapv2..4).
+     Inteiro de 0 a 999. Ver a nota em lib/catalogoSistemas.ts. */
+  qtd_minima2:     ["qtd minima 2", "quantidade minima 2", "qtd min 2", "minimo atacado 2",
+                    "qtd minima atacado 2", "quantidade minima atacado 2",
+                    "qtd minima atacado", "quantidade minima atacado", "minimo atacado"],
+  qtd_minima3:     ["qtd minima 3", "quantidade minima 3", "qtd min 3", "minimo atacado 3",
+                    "qtd minima atacado 3", "quantidade minima atacado 3"],
+  qtd_minima4:     ["qtd minima 4", "quantidade minima 4", "qtd min 4", "minimo atacado 4",
+                    "qtd minima atacado 4", "quantidade minima atacado 4"],
   /* O sinônimo EXATO "local de estoque" é o que segura este campo: esse cabeçalho contém
      "estoque" e, sem o exato, o passo "contém" daria a coluna para `estoque`. "setor" fica
      de fora: já é sinônimo de `categoria`. Ver a nota em lib/catalogoSistemas.ts. */
@@ -394,6 +409,10 @@ export default function ExcelImportPage() {
   // corpo do /api/finalize — o worker recebia false e o pacote LC WEB nunca saía.
   const [gerarLcWeb, setGerarLcWeb] = useState(false);
   const [ncmPadrao, setNcmPadrao] = useState("");
+  /* Qtd. mínima de atacado digitada: vale para as tabelas 2, 3 e 4 que tiverem preço e NÃO
+     tiverem coluna própria na planilha. A coluna, quando existe, sempre vence — é o dado do
+     cliente. Mesmo desenho do NCM padrão logo acima. */
+  const [qtdMinAtacado, setQtdMinAtacado] = useState("");
   const [estados, setEstados]     = useState<Estado[]>([]);
   const [cidades, setCidades]     = useState<Cidade[]>([]);
   const [erro, setErro]           = useState("");
@@ -546,6 +565,13 @@ export default function ExcelImportPage() {
         if (rc !== "") reg[f.destino] = rc;
       }
       if (ent === "produto" && ncmPadrao && !reg["ncm"]) reg["ncm"] = ncmPadrao;
+      // Qtd. mínima digitada: só onde a tabela TEM preço e a planilha não trouxe a coluna.
+      // Sem o preço, a mínima não significa nada — e o ajuste geral zeraria os dois no fim.
+      if (ent === "produto" && qtdMinAtacado) {
+        for (const n of ["2", "3", "4"]) {
+          if (reg["preco_venda" + n] && !reg["qtd_minima" + n]) reg["qtd_minima" + n] = qtdMinAtacado;
+        }
+      }
       if ((reg[chave] || "").length > 0) out.push(reg);
     }
     return out;
@@ -933,6 +959,16 @@ export default function ExcelImportPage() {
               <label style={labelStyle}>NCM padrão (produtos)</label>
               <input style={selectStyle} value={ncmPadrao} maxLength={8} placeholder="00000000"
                 onChange={(e) => setNcmPadrao(e.target.value.replace(/\D/g, ""))} />
+            </div>
+            <div>
+              <label style={labelStyle}>Qtd. mínima atacado (padrão)</label>
+              <input style={selectStyle} type="number" min={0} max={999} step={1} placeholder="0 a 999"
+                value={qtdMinAtacado}
+                onChange={(e) => {
+                  // 0 a 999: acima disso não é quantidade mínima de atacado, é digitação errada.
+                  const n = e.target.value.replace(/\D/g, "");
+                  setQtdMinAtacado(n === "" ? "" : String(Math.min(999, Number(n))));
+                }} />
             </div>
             <div>
               <label style={labelStyle}>CNPJ destino (opcional)</label>
