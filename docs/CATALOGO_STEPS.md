@@ -76,6 +76,7 @@
 | hotline | **`host_hotline`** (fora de `syspdv`) | firebird (padrão) | MigracaoHostHotline | 24 steps próprios — pacote auto-contido, ver a pasta |
 | interage | interage | firebird (padrão) | MigracaoInterage | Cadastros Cliente Fornecedor Pagar Produto Receber |
 | jcsistemas | jc | sqlserver | MigracaoJc | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
+| lcdashboard | lcdashboard | mysqldump | MigracaoLcDashboard | Cadastro Categoria Fabricante Produto Subcategoria |
 | lcweb | lcweb | postgres | MigracaoLcWeb | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | lestore | lestore | postgres | MigracaoLestore | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | linkpro | linkpro | postgres | MigracaoLinkPro | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |

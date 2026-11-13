@@ -34,11 +34,33 @@ public final class RegistroSistemas {
          */
         public final java.util.List<String> tabelas;
 
+        /**
+         * O cliente entrega <b>um dump por tabela</b>, não um dump só.
+         *
+         * <p>Existe por causa do LC DASHBOARD: o `.rar` dele traz seis `.sql` separados
+         * (`db_23012_produto.sql`, `db_23012_saldoproduto.sql`, …). O
+         * {@code Descompactador.extrair} devolve o MAIOR arquivo aceito, então o worker
+         * restauraria só o `produto.sql` e o `saldoproduto.sql` — que é <b>onde mora o estoque
+         * inteiro</b> — nunca seria lido. Não daria erro: a migração terminaria com 645
+         * produtos e saldo zero.
+         *
+         * <p>É opt-in porque os outros sistemas {@code mysqldump} entregam um arquivo só, e
+         * restaurar os vizinhos mudaria o comportamento deles sem necessidade — inclusive em
+         * `.rar` que por acaso traga dois bancos diferentes.
+         */
+        public final boolean dumpPorTabela;
+
         public Origem(String tipo, String schema, String database) {
-            this(tipo, schema, database, new String[0]);
+            this(tipo, schema, database, new String[0], false);
         }
 
         public Origem(String tipo, String schema, String database, String[] tabelas) {
+            this(tipo, schema, database, tabelas, false);
+        }
+
+        public Origem(String tipo, String schema, String database, String[] tabelas,
+                      boolean dumpPorTabela) {
+            this.dumpPorTabela = dumpPorTabela;
             this.tipo     = tipo;
             this.schema   = schema;
             // Default "postgres" só faz sentido p/ Postgres; demais tipos passam o nome explícito.
@@ -185,6 +207,18 @@ public final class RegistroSistemas {
         // padrao da linha de comando, entao apontar para o nome errado daria migracao vazia
         // sem erro nenhum (mesma armadilha do i9amazon).
         MAP.put("ourofarmavsm", new Origem("mysqldump", "", "myouro"));
+
+        // LC DASHBOARD: o painel na nuvem da propria LC (RDS da AWS). O cliente entrega um
+        // .rar com UM DUMP POR TABELA -- db_<codigo>_produto.sql, _saldoproduto.sql,
+        // _categoria.sql, _subcategoria.sql, _fabricante.sql, _empresa.sql -- e NENHUM deles
+        // tem USE nem CREATE DATABASE (conferido nos 6, 13/11/2026), entao quem nomeia o
+        // schema e' este registro. O nome do banco na origem carrega o codigo do cliente
+        // (db_23012), nunca "lc_dashboard"; por isso o schema aqui e' nosso, nao o dele.
+        //
+        // dumpPorTabela=true e' o que impede a perda silenciosa: sem ele o Descompactador
+        // devolveria so' o maior arquivo (produto.sql) e o estoque, que mora inteiro no
+        // saldoproduto.sql, nao seria restaurado.
+        MAP.put("lcdashboard", new Origem("mysqldump", "", "lc_dashboard", new String[0], true));
 
         // ── Sistemas SQL Server (restaurado/anexado em container Docker 2022) ───
         // E-Trade / VR System: tabelas no schema "dbo" do banco anexado "vr_system".

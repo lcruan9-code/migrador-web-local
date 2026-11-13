@@ -149,6 +149,10 @@ export const SISTEMAS: Sistema[] = [
   // VSM (farmácia): dump de mysqldump com CREATE DATABASE/USE — o banco chama-se "myouro",
   // não "ouro_farma". 1.056 tabelas, ~2,4 GB; o restore completo levou 209 s na medição.
   { value: "ourofarmavsm", grupo: "mysql", label: "OURO Farma VSM",              arquivo: ".sql",   sigla: "OF" },
+  // LC DASHBOARD: o painel na nuvem da própria LC. O cliente manda um .rar com UM DUMP POR
+  // TABELA (db_<codigo>_produto.sql, _saldoproduto.sql, …) — por isso o arquivo aceito é o
+  // compactado, e não um .sql solto: sozinho, o dump do produto vem sem o estoque.
+  { value: "lcdashboard", grupo: "mysql",   label: "LC Dashboard",           arquivo: ".rar · .zip",    sigla: "LD" },
   // ── Access (o banco é um arquivo .mdb só, sem servidor) ──
   { value: "bstsystem", grupo: "access", label: "BST System",           arquivo: ".MDB (às vezes nomeado .sql)", sigla: "BS" },
   // SHOFICINA (oficina mecânica): .MDB do Access. O "em aberto" dos títulos é a coluna PAGO,

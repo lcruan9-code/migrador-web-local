@@ -264,8 +264,83 @@ public class GerenciadorMysqlDump {
             return false;
         }
         log.log("[MysqlDump] ✅ Dump restaurado com sucesso.");
+        if (!importarIrmaos(config, sqlFile, log)) return false;
         ajustarSchemaDoDump(config, log);
         log.log("[MysqlDump] Instância pronta: " + config.buildUrlMysqlOrigem());
+        return true;
+    }
+
+    /**
+     * Restaura os OUTROS {@code .sql} da mesma pasta, para o sistema que entrega
+     * <b>um dump por tabela</b>.
+     *
+     * <p><b>Por que existe.</b> O {@code Descompactador.extrair} devolve o MAIOR arquivo
+     * aceito do {@code .rar}. O LC DASHBOARD entrega seis dumps separados, e o maior é o
+     * {@code produto.sql} — o {@code saldoproduto.sql}, que guarda o <b>estoque inteiro</b>,
+     * jamais seria restaurado. E não daria erro nenhum: a migração terminaria com os produtos
+     * certos e saldo zero em todos, que é o tipo de defeito que só aparece na loja do cliente.
+     *
+     * <p><b>Por que é opt-in</b> ({@code RegistroSistemas.Origem.dumpPorTabela}): os outros
+     * dez sistemas {@code mysqldump} entregam um arquivo só. Restaurar os vizinhos sem pedir
+     * mudaria o comportamento deles — inclusive num {@code .rar} que por acaso traga o dump de
+     * dois bancos diferentes, caso em que a detecção de schema passaria a ver dois candidatos.
+     *
+     * <p>Não usa o {@link #restaurarEm}: aquele faz {@code DROP DATABASE} antes de importar,
+     * e aqui cada arquivo tem de SOMAR ao schema que já está de pé.
+     */
+    private boolean importarIrmaos(MigracaoConfig config, File sqlFile, LogCallback log) {
+        if (sqlFile == null) return true;
+        br.com.lcsistemas.syspdv.config.RegistroSistemas.Origem origem =
+            br.com.lcsistemas.syspdv.config.RegistroSistemas.origem(config.getSistema());
+        if (!origem.dumpPorTabela) return true;
+
+        File pasta = sqlFile.getParentFile();
+        File[] todos = (pasta == null) ? null : pasta.listFiles();
+        if (todos == null) return true;
+
+        java.util.List<File> irmaos = new java.util.ArrayList<File>();
+        for (File f : todos) {
+            if (!f.isFile()) continue;
+            if (f.getName().equalsIgnoreCase(sqlFile.getName())) continue;
+            if (f.getName().toLowerCase().endsWith(".sql")) irmaos.add(f);
+        }
+        if (irmaos.isEmpty()) {
+            log.log("[MysqlDump] Sistema entrega um dump por tabela, mas só veio "
+                + sqlFile.getName() + " — nada mais a restaurar.");
+            return true;
+        }
+        // Ordem fixa para o log ser comparável entre execuções. A ordem em si não importa:
+        // FOREIGN_KEY_CHECKS está desligado e estes dumps não têm FK declarada.
+        java.util.Collections.sort(irmaos, new java.util.Comparator<File>() {
+            @Override public int compare(File a, File b) { return a.getName().compareToIgnoreCase(b.getName()); }
+        });
+
+        log.log("[MysqlDump] Dump partido por tabela: mais " + irmaos.size()
+            + " arquivo(s) .sql na pasta para restaurar.");
+        for (File f : irmaos) {
+            log.log("[MysqlDump]   restaurando " + f.getName() + "...");
+            DockerResult r = exec(log, true, TIMEOUT_RESTORE, f,
+                "docker", "exec", "-i", containerName,
+                "sh", "-c", "{ echo 'SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0;'; "
+                    + "sed '1s/^\\xef\\xbb\\xbf//'; } | "
+                    + "mysql --force --max-allowed-packet=512M -uroot -p" + config.getMysqlOrigemSenha()
+                    + " --default-character-set=utf8mb4 "
+                    + config.getMysqlOrigemDatabase());
+            if (r.exit != 0) {
+                log.log("[MysqlDump] ❌ Falha restaurando " + f.getName() + " (exit " + r.exit + "): "
+                    + abbrev(r.out));
+                return false;
+            }
+            // Mesmo motivo do restore principal: com --force o cliente sai 0 mesmo depois de
+            // perder o servidor, e aí o dump entrou pela metade.
+            if (perdeuOServidor(r.out)) {
+                log.log("[MysqlDump] ❌ O servidor caiu restaurando " + f.getName()
+                    + " (\"server has gone away\"): o dump entrou pela metade.");
+                return false;
+            }
+        }
+        log.log("[MysqlDump] ✅ " + (irmaos.size() + 1) + " arquivo(s) restaurado(s) em "
+            + config.getMysqlOrigemDatabase() + ".");
         return true;
     }
 

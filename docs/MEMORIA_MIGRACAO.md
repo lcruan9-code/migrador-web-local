@@ -906,3 +906,32 @@ Três coisas que valem para o próximo caso parecido:
 - **Medir a origem antes evita discussão depois.** Das 16 linhas de `C000017` (grupo), 4 têm o
   nome vazio — a migração entregou 12 categorias e isso **está certo**. Sem a contagem feita
   antes, 12 de 16 parece perda.
+
+## Um dump por tabela — LC DASHBOARD, 13/11/2026
+
+O LC DASHBOARD é o painel na nuvem da própria LC (RDS da AWS). O cliente entrega um `.rar`
+com **seis `.sql` separados, um por tabela** — e não um dump só, como todos os outros sistemas
+`mysqldump`.
+
+- **O `Descompactador` devolve o MAIOR arquivo aceito.** Com um dump por tabela, isso é o
+  `produto.sql`; o `saldoproduto.sql` — onde mora o **estoque inteiro** — nunca seria
+  restaurado. Nada falharia: a migração entregaria os 645 produtos certos, todos com saldo 0,
+  e o defeito só apareceria na loja. Daí o `dumpPorTabela` no `RegistroSistemas` e o
+  `importarIrmaos` no `GerenciadorMysqlDump`. É **opt-in**: os outros dez sistemas
+  `mysqldump` entregam arquivo único, e restaurar vizinhos mudaria o que já funciona —
+  inclusive num `.rar` que traga dois bancos, caso em que a detecção de schema veria dois
+  candidatos.
+- **`restaurarEm` não serve para somar.** Ele faz `DROP DATABASE` antes de importar (existe
+  para o unificador, que põe cada loja num schema). Para empilhar arquivos no mesmo schema é
+  preciso um import aditivo.
+- **`produto.estoque` existe e é mentira.** Chega zerado nas 645 linhas; o saldo está em
+  `saldoproduto`, por produto e por empresa. O step **soma** entre empresas — o script do setor
+  usa `JOIN` direto, que com filial pegaria uma linha qualquer.
+- **Contar linha não é contar saldo.** As 625 linhas de `saldoproduto` são 531 com saldo > 0 e
+  **94 com saldo exatamente 0**. Com os 20 produtos sem linha, dá 114 produtos com estoque 0.
+- **Origem sem nenhuma coluna fiscal.** Deixar `id_cst` nulo faz o `AjusteGeralStep` preencher
+  15, que é CSOSN **102 — tabela B, Simples Nacional**: certo no Simples, errado no Normal.
+  Quando a origem não tem CST, resolver pelo **regime do portal** (contrato §5), não deixar o
+  default decidir.
+- O schema do dump carrega o **código do cliente** (`db_23012`), nunca "lc_dashboard", e
+  nenhum dos seis arquivos tem `USE` nem `CREATE DATABASE` — quem nomeia o schema é o worker.

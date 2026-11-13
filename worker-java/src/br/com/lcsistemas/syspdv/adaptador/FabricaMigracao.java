@@ -669,6 +669,15 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("lcdashboard".equalsIgnoreCase(sistema)) {
+            // LC DASHBOARD (dump MySQL, painel na nuvem da propria LC) — PRODUTO + ESTOQUE,
+            // e so' isso: a origem nao tem cliente, fornecedor, financeiro nem coluna fiscal.
+            // O estoque vem do saldoproduto, NAO do produto.estoque (que chega zerado).
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.lcdashboard.MigracaoLcDashboard(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("jcsistemas".equalsIgnoreCase(sistema)) {
             // JC SISTEMAS (SQL Server, banco "Agenda") — PRODUTO (Produtos) / CLIENTE e
             // FORNECEDOR (CadCli, separados pela coluna C18) + lookups (Grupos, Marca, unidade
