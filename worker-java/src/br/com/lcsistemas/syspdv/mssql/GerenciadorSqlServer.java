@@ -110,6 +110,13 @@ public class GerenciadorSqlServer {
     private static boolean isVersaoMaisNova(String out) {
         if (out == null) return false;
         String o = out.toLowerCase();
+        // "non-release version (N) is not supported" (Msg 950) é o banco ANTIGO DEMAIS, não o
+        // mais novo — e ele casa com o par "upgrade"+"not supported" abaixo. Até 13/11/2026 o
+        // SYSMARKET (versão 539, SQL Server 2000) era classificado como "mais novo" e fazia o
+        // worker baixar a imagem 2025 de ~1 GB para falhar exatamente igual. Quem barra esse
+        // caso agora é o DetectorMdf, antes do container; aqui só garantimos que o texto dele
+        // não dispare a troca de imagem se chegar por outro caminho (um .BAK, por exemplo).
+        if (o.contains("non-release version")) return false;
         return (o.contains("database version") && o.contains("incompatible"))
             || o.contains("cannot be opened because it is version")
             || o.contains("was backed up on a server running database version")
@@ -132,6 +139,15 @@ public class GerenciadorSqlServer {
             if (bak == null || !bak.isFile()) { log.log("[SqlServer] ❌ .BAK não encontrado: " + bak); return false; }
         } else {
             if (mdf == null || !mdf.isFile()) { log.log("[SqlServer] ❌ .MDF não encontrado: " + mdf); return false; }
+            // Antes de subir container: a versão de formato está DENTRO do arquivo. Banco
+            // antigo demais não abre em imagem nenhuma, e tentar custa um attach, a cópia do
+            // .LDF (que costuma ter GBs) e o download da imagem de fallback (~1 GB) — tudo
+            // para terminar no mesmo Msg 950, que não diz ao operador o que pedir ao setor.
+            int versaoMdf = DetectorMdf.versaoDoArquivo(mdf);
+            if (DetectorMdf.antigoDemais(versaoMdf)) {
+                log.log(DetectorMdf.recadoAntigoDemais(versaoMdf));
+                return false;
+            }
         }
 
         String edicao = config.getMsEdicao();

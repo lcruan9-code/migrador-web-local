@@ -964,3 +964,33 @@ errado ele falha alto na primeira tabela que não existe, que é o erro certo pa
 Lição geral: **"não achei" e "não consegui olhar" não são a mesma resposta.** Toda sondagem que
 decide caminho precisa separar as duas, e o lado seguro do empate é o que falha, não o que
 entrega menos calado.
+
+## MDF velho demais não abre em container nenhum — SYSMARKET, 13/11/2026
+
+O SYSMARKET chegou como `.MDF` de 2,09 GB + `.LDF`. O attach morreu com
+`Msg 950 — cannot be upgraded because its non-release version (539) is not supported`.
+
+**A versão está DENTRO do arquivo.** A *boot page* (página 9, offsets 0x64 e 0x66) trazia 539
+nos dois campos — banco criado nessa versão e nunca atualizado. Ler isso custa um `seek`, e
+confirma o diagnóstico sem depender da mensagem do engine.
+
+**539 = SQL Server 2000** (compat. 80). O mapeamento número → produto não é documentado pela
+Microsoft; é o que a comunidade consolidou: 539=2000 · 611/612=2005 · 655=2008 · 661=2008 R2 ·
+706=2012 · 782=2014 · 852=2016 · 869=2017 · 904=2019 · 957=2022.
+
+**Não existe caminho em container.** A imagem 2022 (e a 2025) só anexa banco de **2008 (655)**
+para cima, e o **SQL Server para Linux só existe de 2017 em diante** — não há imagem de 2000,
+2005 ou 2008 para servir de degrau. A cadeia 2000 → 2005/2008 → 2022 exige uma instância
+Windows no meio. Para esses arquivos o worker não tem o que fazer, e o certo é dizer de cara.
+
+**O defeito que o caso expôs.** O `isVersaoMaisNova` do `GerenciadorSqlServer` casava com o par
+`"upgrade"` + `"not supported"` — que é **exatamente o texto do Msg 950 do banco velho demais**.
+Resultado: "antigo demais" era lido como "mais novo que a imagem", e o worker gastava um
+attach, a cópia do `.LDF` (GBs no caso geral), um segundo attach e o **download da imagem 2025
+(~1 GB)** para terminar no mesmo erro. Agora o `DetectorMdf` lê a versão antes do container e
+barra com um recado que diz **o que pedir ao setor**.
+
+Lição geral, irmã da do Clipp: **o arquivo quase sempre sabe responder antes de você tentar
+abri-lo.** `DetectorPostgres` lê o header do `.backup`, o ODS identifica o Firebird, e agora o
+`DetectorMdf` lê a boot page. Tentar-e-falhar custa minutos e gigabytes, e devolve a mensagem
+do engine em vez da instrução para o operador.
