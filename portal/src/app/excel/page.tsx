@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 // Partes do envio e download vão DIRETO ao worker quando NEXT_PUBLIC_WORKER_URL
 // está definida (a função serverless da Vercel tem teto de 4,5 MB por corpo).
 import { urlPesada } from "@/lib/migracaoApi";
+import { ehSysmarketTxt, lerSysmarketTxt } from "@/lib/sysmarketTxt";
 
 /* Paleta — espelha a do portal principal (page.tsx). */
 const C = {
@@ -88,6 +89,11 @@ const CAMPOS_PRODUTO: Campo[] = [
   // Estoque" contém "estoque". Ver a nota em lib/catalogoSistemas.ts.
   { key: "local",         label: "Localização (prateleira, gôndola, corredor)" },
   { key: "estoque",       label: "Estoque (quantidade)" },
+  // `estoque_minimo` e `fornecedor` existiam no catálogo (lib/catalogoSistemas.ts) e no worker,
+  // mas faltavam nesta tela desde a v1 — planilha que os trazia perdia os dois em silêncio.
+  // Apareceu no export do SYSMARKET, que tem as duas colunas.
+  { key: "estoque_minimo", label: "Estoque mínimo" },
+  { key: "fornecedor",    label: "Fornecedor (só o nome já serve)" },
   { key: "balanca",       label: "Balança (S/N → pesável + fracionado)" },
   { key: "lerpeso",       label: "Balança checkout (S/N → lê o peso no caixa)" },
   // Antes de `unidade`: "Unidade Tributável" contém "unidade" e seria roubada no passo
@@ -185,6 +191,10 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
                     "prateleira", "gondola", "corredor", "posicao", "endereco",
                     "endereco do produto", "deposito", "armazem"],
   estoque:         ["estoque", "quantidade", "saldo", "qtde", "estoque atual", "qtd"],
+  /* Sinônimo EXATO obrigatório: "Estoque Minimo" contém "estoque", e sem o exato o passo
+     "contém" daria a coluna para o campo `estoque` — o saldo viraria o mínimo. */
+  estoque_minimo:  ["estoque minimo", "est minimo", "estoque min", "minimo", "minima"],
+  fornecedor:      ["fornecedor", "nome fornecedor", "razao social fornecedor", "forn"],
   /* As duas balanças da planilha são colunas VIZINHAS e as duas falam de peso, então
      cada uma precisa do nome exato: no automap, sinônimo que casa por "contém" rouba a
      coluna do vizinho (medido no CPLUG, cabeçalho "Produto Pesado" | "Balança CheckOut"). */
@@ -408,6 +418,10 @@ export default function ExcelImportPage() {
   // Mesma lacuna que a tela do VELO tinha: o campo de CNPJ estava aqui, mas a flag não ia no
   // corpo do /api/finalize — o worker recebia false e o pacote LC WEB nunca saía.
   const [gerarLcWeb, setGerarLcWeb] = useState(false);
+  /* Qual sistema vai no payload. "excel" é o importador genérico; o export de largura fixa do
+     SYSMARKET manda "sysmarket" para o job aparecer com o nome dele no log e no relatório de
+     migrações, em vez de virar mais um "excel" sem dono. */
+  const [sistemaOrigem, setSistemaOrigem] = useState("excel");
   const [ncmPadrao, setNcmPadrao] = useState("");
   /* Qtd. mínima de atacado digitada: vale para as tabelas 2, 3 e 4 que tiverem preço e NÃO
      tiverem coluna própria na planilha. A coluna, quando existe, sempre vence — é o dado do
@@ -450,6 +464,24 @@ export default function ExcelImportPage() {
     if (!f) return;
     try {
       const buf = await f.arrayBuffer();
+
+      // SYSMARKET: export de LARGURA FIXA, não planilha — o SheetJS não lê isto. A origem é
+      // windows-1252 (medido: 0xC7 = Ç uma vez por linha, no "PREÇO" da cobrança); ler como
+      // UTF-8 estraga todo nome acentuado. O layout é fixo, então o mapeamento já vem pronto
+      // e não há passo de mapear — ver lib/sysmarketTxt.ts.
+      if (f.name.toLowerCase().endsWith(".txt")) {
+        const texto = new TextDecoder("windows-1252").decode(buf);
+        if (!ehSysmarketTxt(texto)) {
+          setErro("Este .txt não é o export de produtos do SYSMARKET (confiro o cabeçalho e a "
+                + "largura da linha). Para outras origens, envie .xlsx, .xls ou .csv.");
+          return;
+        }
+        const { headers, rows, mapping } = lerSysmarketTxt(texto);
+        setSistemaOrigem("sysmarket");
+        setDs({ fileName: f.name, headers, rows, mapping });
+        return;
+      }
+
       const wb = XLSX.read(buf, { type: "array", cellDates: true });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false, defval: "" });
@@ -624,7 +656,7 @@ export default function ExcelImportPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          sistema: "excel",
+          sistema: sistemaOrigem,
           uf,
           cidade,
           regime,
@@ -731,7 +763,7 @@ export default function ExcelImportPage() {
             border: `1px solid ${C.indigo}`, color: "#fff", padding: "10px 16px", borderRadius: 10, fontSize: 13, fontWeight: 600,
           }}>
             📄 Escolher arquivo
-            <input type="file" accept=".xlsx,.xls,.csv" onChange={onFile} style={{ display: "none" }} />
+            <input type="file" accept=".xlsx,.xls,.csv,.txt" onChange={onFile} style={{ display: "none" }} />
           </label>
           {ds.fileName && (
             <p style={{ marginTop: 12, color: C.textDim, fontSize: 13 }}>

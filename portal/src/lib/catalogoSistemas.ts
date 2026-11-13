@@ -179,6 +179,10 @@ export const SISTEMAS: Sistema[] = [
   { value: "velosistemas", grupo: "excel", label: "VELO Sistemas",          arquivo: ".xlsx · .xls · .csv", sigla: "VS" },
   { value: "meuerponline", grupo: "excel", label: "MEU ERP Online",         arquivo: ".xlsx · .xls · .csv", sigla: "ME" },
   { value: "smbstore", grupo: "excel",     label: "SMB Store",              arquivo: ".xlsx · .xls · .csv", sigla: "SS" },
+  // SYSMARKET: o banco é SQL Server 2000 e o .MDF não abre em container nenhum. A origem
+  // prática é o export de produtos do próprio sistema — um .txt de LARGURA FIXA, que a tela
+  // de planilha reconhece sozinha pelo cabeçalho e pela largura da linha (lib/sysmarketTxt.ts).
+  { value: "sysmarket", grupo: "excel",    label: "Sysmarket",              arquivo: ".txt (export do sistema)", sigla: "SK" },
 ];
 
 export const SISTEMAS_GRUPOS = [
@@ -394,7 +398,7 @@ export const ARQUIVOS_DO_PACOTE: Record<string, ArquivoDoPacote[]> = {
  * clientes, contas a receber) e mapeia as colunas na tela. O VELO entra aqui porque o
  * sistema não entrega banco — o que ele exporta são esses relatórios.
  */
-export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas", "meuerponline", "smbstore"]);
+export const SISTEMAS_PLANILHA = new Set(["excel", "velosistemas", "meuerponline", "smbstore", "sysmarket"]);
 
 /**
  * Sistemas que migram das DUAS formas — banco ou planilha —, e quem escolhe é o operador.

@@ -342,6 +342,16 @@ public final class RegistroSistemas {
         // SMB Store: exportacao de tabelas em planilha (.xlsx/.csv) via utilitario do suporte —
         // produtos, clientes, fornecedores, contas a receber e pagar (despesas). Mesmo motor Excel.
         MAP.put("smbstore", new Origem("excel", "", ""));
+        // SYSMARKET: o banco e' SQL Server 2000 e o .MDF NAO abre em container nenhum -- a
+        // imagem oficial mais antiga e' a 2017 e o piso dela e' banco de 2008 (ver
+        // DetectorMdf e docs/estado/sysmarket.md). Entao a origem pratica e' o export de
+        // produtos que o proprio SYSMARKET gera: um .txt de LARGURA FIXA, lido no portal pelo
+        // lib/sysmarketTxt.ts e entregue aqui como planilha. Mesmo motor Excel.
+        //
+        // O tipo aqui e' "excel", mas a CHAVE e' sysmarket de proposito: e' o que faz o job
+        // aparecer como SYSMARKET no log e no relatorio de migracoes, em vez de virar mais um
+        // "excel" sem dono.
+        MAP.put("sysmarket", new Origem("excel", "", ""));
 
         // ── Sistemas Firebird ──────────────────────────────────────────────────
         // syspdv, gdoor, clipp, sgbr, hotline, gfil, resulth, sief, athenas, acmil, galago →
