@@ -53,8 +53,12 @@ const SISTEMAS: Sistema[] = [
   // ── Firebird ──
   { value: "syspdv",   grupo: "firebird",  label: "Syspdv",                 arquivo: ".FDB",           sigla: "SY" },
   { value: "gdoor",    grupo: "firebird",  label: "GDoor",                  arquivo: ".FDB",           sigla: "GD" },
-  { value: "clipp",    grupo: "firebird",  label: "Clipp",                  arquivo: ".FBK / .FDB",    sigla: "CL" },
-  { value: "clippro",  grupo: "firebird",  label: "Clipp Store / Clip Pro", arquivo: ".FDB",           sigla: "CS" },
+  // UMA entrada, DOIS motores. O arquivo se chama CLIPP.FDB no legado e no Pro, e as 9
+  // tabelas que o legado lê são subconjunto das 15 do Pro — o operador não tem como saber
+  // qual é. Quem escolhe o motor é o banco, pelo DetectorClipp no worker. A entrada "clipp"
+  // foi retirada daqui em 13/11/2026: em 23 jobs reais, as 13 concluídas rodaram o Pro e
+  // nenhuma base de cliente era o legado.
+  { value: "clippro",  grupo: "firebird",  label: "Clipp Store / Clip Pro", arquivo: ".FBK / .FDB",    sigla: "CS" },
   { value: "prodo",    grupo: "firebird",  label: "Prodo",                  arquivo: ".FDB",           sigla: "PD" },
   { value: "salepro",  grupo: "firebird",  label: "SalePro",                arquivo: ".FDB",           sigla: "SP" },
   { value: "sgbr",     grupo: "firebird",  label: "SGBR",                   arquivo: ".FDB",           sigla: "SG" },

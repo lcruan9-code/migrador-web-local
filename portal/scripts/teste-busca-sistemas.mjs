@@ -121,6 +121,20 @@ for (const s of implementados) {
   }
 }
 
+/* CLIPP: o portal mostra UMA entrada ("Clipp Store / Clip Pro") e o BANCO decide qual dos
+   dois motores roda. A entrada dedicada `clipp` saiu em 13/11/2026 — em 23 jobs reais, as 13
+   concluidas rodaram o Pro e nenhuma base de cliente era o legado. Mas o operador continua
+   digitando "clipp", e o nome velho nao pode deixar de achar o sistema. */
+const achouClipp = buscar("clipp")[0];
+if (!achouClipp) {
+  falhar('buscar "clipp" nao devolve nada — quem tem base legada nao acha o sistema');
+} else if (achouClipp.value !== "clippro") {
+  falhar(`buscar "clipp" devolve "${achouClipp.value}" — tem de cair em clippro`);
+}
+if (implementados.some((s) => s.value === "clipp")) {
+  falhar("a entrada `clipp` voltou ao seletor: sao dois motores, mas UMA entrada so");
+}
+
 console.log(falhas === 0
   ? "\nTESTE OK — todo sistema implementado vence a busca pelo próprio nome.\n"
   : `\nTESTE FALHOU: ${falhas} problema(s) na busca de sistemas.\n`);

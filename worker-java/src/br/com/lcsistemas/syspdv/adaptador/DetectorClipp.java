@@ -43,6 +43,59 @@ final class DetectorClipp {
         return true;
     }
 
+    /**
+     * O que a sondagem viu — <b>e se ela conseguiu ver</b>.
+     *
+     * <p>Lista vazia tem dois significados opostos: "este banco é o Clipp legado" e "não
+     * consegui ler o catálogo". Enquanto havia duas opções na tela, confundir os dois era
+     * simétrico. Com <b>uma entrada só</b> no portal, deixou de ser: a queda passaria a ser
+     * sempre para o motor legado, que não migra contas a receber, a pagar nem lotes — e some
+     * com elas sem erro nenhum. Por isso a leitura do catálogo é reportada à parte.
+     */
+    static final class Impressao {
+        /** Tabelas exclusivas do Pro encontradas; vazia num banco legado. */
+        final List<String> marcasPro;
+        /** false quando o {@code RDB$RELATIONS} não pôde ser lido — aí nada se conclui. */
+        final boolean catalogoLegivel;
+
+        Impressao(List<String> marcasPro, boolean catalogoLegivel) {
+            this.marcasPro = marcasPro;
+            this.catalogoLegivel = catalogoLegivel;
+        }
+
+        boolean ehPro()     { return catalogoLegivel && !marcasPro.isEmpty(); }
+        boolean ehLegado()  { return catalogoLegivel && marcasPro.isEmpty(); }
+    }
+
+    /** Sonda o catálogo do Firebird e devolve o que viu, dizendo se conseguiu ver. */
+    static Impressao sondar(Connection fb) {
+        if (fb == null) return new Impressao(new ArrayList<String>(), false);
+        Statement st = null; ResultSet rs = null;
+        try {
+            StringBuilder inList = new StringBuilder();
+            for (String t : EXCLUSIVAS_PRO) {
+                if (inList.length() > 0) inList.append(", ");
+                inList.append('\'').append(t).append('\'');
+            }
+            st = fb.createStatement();
+            rs = st.executeQuery(
+                "SELECT TRIM(RDB$RELATION_NAME) FROM RDB$RELATIONS "
+                + "WHERE RDB$SYSTEM_FLAG = 0 AND TRIM(RDB$RELATION_NAME) IN (" + inList + ")");
+            List<String> achadas = new ArrayList<String>();
+            while (rs.next()) {
+                String n = rs.getString(1);
+                if (n != null) achadas.add(n.trim());
+            }
+            return new Impressao(achadas, true);
+        } catch (SQLException e) {
+            LOG.warning("[DetectorClipp] não foi possível ler RDB$RELATIONS: " + e.getMessage());
+            return new Impressao(new ArrayList<String>(), false);
+        } finally {
+            if (rs != null) try { rs.close(); } catch (SQLException ignore) {}
+            if (st != null) try { st.close(); } catch (SQLException ignore) {}
+        }
+    }
+
     /** Tabelas exclusivas do Pro que existem neste banco (para o log dizer o porquê). */
     static List<String> tabelasExclusivasPresentes(Connection fb) {
         List<String> out = new ArrayList<String>();

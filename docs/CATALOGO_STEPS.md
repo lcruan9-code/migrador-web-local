@@ -46,8 +46,8 @@
 | atualsistemas | atualsistemas | postgres | MigracaoAtualSistemas | Cadastro Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Unidade |
 | better | better | sqlserver | MigracaoBetter | Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Unidade |
 | bstsystem | bst | access | MigracaoBst | Categoria Cest Cliente Fornecedor Ncm Produto Subcategoria Unidade |
-| clipp (alt: clipppro) | clipp | firebird (padrão) | MigracaoClipp | Categoria Cest Cliente CstCfop Fornecedor Ncm Produto Subcategoria Unidade |
-| clippro (alt: clipp) | clipppro | firebird (padrão) | MigracaoClipPro | Categoria Cest Cliente CstCfop Fornecedor Lote Ncm Pagar Produto Receber Subcategoria Unidade |
+| clippro (único no portal) | clipp | firebird (padrão) | MigracaoClipp | Categoria Cest Cliente CstCfop Fornecedor Ncm Produto Subcategoria Unidade |
+| clippro (único no portal) | clipppro | firebird (padrão) | MigracaoClipPro | Categoria Cest Cliente CstCfop Fornecedor Lote Ncm Pagar Produto Receber Subcategoria Unidade |
 | cmmsistemas | cmm | sqlserver | MigracaoCmm | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | conectpdv | conectpdv | firebird (padrão) | MigracaoConectPdv | Categoria Cliente Fabricante Fornecedor Produto Receber Unidade |
 | cplus | cplus | firebird (padrão) | MigracaoCplus | Cadastros Cliente Fornecedor Pagar Produto Receber |
@@ -134,7 +134,15 @@
   marca:** 28 chegam em Firebird e duas (`r3software`, `bemasoft`) em PostgreSQL, com o mesmo
   padrão `cXXXXXX`. Lá o DDL veio com o nome entre aspas em maiúscula (`"C000025"."CODIGO"`),
   e o `EsquemaWhitelabel` descobre isso sozinho na sondagem — não há configuração.
-- **`clipp`/`clippro`** e **`digisat`** têm adapter alternativo — o arquivo enviado decide
+- **`clipp`/`clippro`**: o portal mostra **uma entrada só** ("Clipp Store / Clip Pro") e
+  o **banco** escolhe o motor, pelo `DetectorClipp`. O arquivo se chama `CLIPP.FDB` nos dois
+  e as 9 tabelas que o legado lê são **subconjunto** das 15 do Pro — o operador não tem como
+  saber qual é. A entrada `clipp` saiu do seletor em 13/11/2026: em 23 jobs reais, as 13
+  concluídas rodaram o Pro e nenhuma base de cliente era o legado. O motor legado **fica**:
+  é a saída do detector quando o banco realmente não tem as tabelas do Pro. Catálogo
+  ilegível **não** conta como legado — aí segue o Pro, que falha alto em vez de entregar o
+  financeiro vazio.
+- **`digisat`** tem adapter alternativo — o arquivo enviado decide
   qual roda.
 - **`syspdv/gerado/`** guarda o que a MIA gera (10 classes de step: microtech,
   microtec_teste, paiv, paiva). Fora da tabela de propósito: não são sistemas publicados.

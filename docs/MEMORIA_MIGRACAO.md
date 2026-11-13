@@ -935,3 +935,32 @@ com **seis `.sql` separados, um por tabela** — e não um dump só, como todos 
   default decidir.
 - O schema do dump carrega o **código do cliente** (`db_23012`), nunca "lc_dashboard", e
   nenhum dos seis arquivos tem `USE` nem `CREATE DATABASE` — quem nomeia o schema é o worker.
+
+## Clipp x Clip Pro: uma entrada, dois motores — 13/11/2026
+
+O arquivo se chama `CLIPP.FDB` no Clipp legado e no Clipp Store / Clip Pro, e as 9 tabelas que
+o legado lê são **subconjunto** das 15 do Pro. O operador nunca teve como saber qual é — e
+errar custava caro nos dois sentidos: legado num banco Pro deixa contas a receber, a pagar e
+lotes de fora **sem avisar**; Pro num banco legado quebra na primeira tabela ausente.
+
+**O que os 23 jobs reais dos logs do worker mostraram:**
+
+- as **13** migrações concluídas rodaram **todas** o `MigracaoClipPro`;
+- a entrada `clipp` teve 4 jobs, **todos ERRO, zero concluído**;
+- o detector trocou `clipp → Pro` em produção (17/09) e acertou;
+- **nenhuma base de cliente era o Clipp legado** — o caminho inverso nunca disparou.
+
+Por isso o portal passou a mostrar **uma entrada só**, "Clipp Store / Clip Pro", e quem escolhe
+o motor é o banco. Os **dois motores ficam**: o legado é a saída do detector se um dia aparecer
+uma base sem as tabelas do Pro, e parado não custa nada.
+
+**A armadilha que a entrada única criou, e que foi consertada junto.** O detector devolvia
+lista vazia em dois casos opostos: "é o legado" e "não consegui ler o `RDB$RELATIONS`". Com
+duas opções na tela isso era simétrico; com uma só, **toda falha de leitura cairia no motor
+legado** — que some com o financeiro em silêncio porque nem procura por aquelas tabelas. Agora
+a sondagem reporta `catalogoLegivel` à parte, e catálogo ilegível segue com o **Pro**: no banco
+errado ele falha alto na primeira tabela que não existe, que é o erro certo para se ter.
+
+Lição geral: **"não achei" e "não consegui olhar" não são a mesma resposta.** Toda sondagem que
+decide caminho precisa separar as duas, e o lado seguro do empate é o que falha, não o que
+entrega menos calado.

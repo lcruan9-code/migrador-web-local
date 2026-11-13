@@ -67,43 +67,47 @@ public final class FabricaMigracao {
             );
         }
 
-        if ("clipp".equals(sistema)) {
-            // CLIPP legado x CLIPP STORE/CLIP PRO têm schema quase igual e o arquivo se chama
-            // CLIPP.FDB nos dois. Se o banco tem as tabelas exclusivas do Pro, seguir com o
-            // adaptador legado deixaria contas a receber/pagar e lotes de fora sem avisar —
-            // então corrigimos a estratégia e dizemos no log por quê.
-            java.util.List<String> marcasPro =
-                DetectorClipp.tabelasExclusivasPresentes(ctx.getOrigemConn());
-            if (!marcasPro.isEmpty()) {
-                String aviso = "[Clipp] Este banco tem " + marcasPro + " — é CLIPP STORE / CLIP PRO, "
-                    + "não o Clipp legado. Trocando a estratégia para MigracaoClipPro "
-                    + "(o legado deixaria contas a receber/pagar e lotes de fora).";
+        // CLIPP: uma entrada só no portal ("Clipp Store / Clip Pro"), DOIS motores por dentro.
+        //
+        // O portal mostra um sistema só porque o operador não tem como saber qual é: o arquivo
+        // se chama CLIPP.FDB nos dois, e as 9 tabelas que o legado lê são SUBCONJUNTO das 15
+        // do Pro. Quem decide é o banco. A chave "clipp" continua aceita aqui porque job
+        // antigo e link guardado ainda a mandam.
+        if ("clipp".equals(sistema) || "clippro".equalsIgnoreCase(sistema)) {
+            DetectorClipp.Impressao imp = DetectorClipp.sondar(ctx.getOrigemConn());
+
+            if (imp.ehPro()) {
+                String aviso = "[Clipp] Este banco tem " + imp.marcasPro + " — é CLIPP STORE / "
+                    + "CLIP PRO. Seguindo com MigracaoClipPro (o legado deixaria contas a "
+                    + "receber/pagar e lotes de fora).";
                 LOG.info(aviso);
                 if (listener != null) listener.onLog(aviso);
                 return Arrays.<AdaptadorMigracao>asList(
                     new br.com.lcsistemas.syspdv.clipppro.MigracaoClipPro(ctx, listener, cancelCheck)
                 );
             }
-            return Arrays.<AdaptadorMigracao>asList(
-                new br.com.lcsistemas.syspdv.clipp.MigracaoClipp(ctx, listener, cancelCheck)
-            );
-        }
 
-        if ("clippro".equalsIgnoreCase(sistema)) {
-            // CLIP PRO / CLIPP STORE Firebird — sistema SEPARADO do clipp legado.
-            // Produto via ponte TB_EST_IDENTIFICADOR + contas a receber/pagar + lotes.
-            // Caminho inverso do detector: banco sem as tabelas do Pro é Clipp legado, e o Pro
-            // quebraria nas tabelas que não existem.
-            if (DetectorClipp.tabelasExclusivasPresentes(ctx.getOrigemConn()).isEmpty()) {
-                String aviso = "[Clip Pro] Este banco NÃO tem as tabelas do Clip Pro "
+            if (imp.ehLegado()) {
+                String aviso = "[Clipp] Este banco NÃO tem as tabelas do Clip Pro "
                     + "(TB_EST_IDENTIFICADOR, TB_CONTA_RECEBER, TB_CONTA_PAGAR, TB_LOTE) — "
-                    + "é o Clipp legado. Trocando a estratégia para MigracaoClipp.";
+                    + "é o Clipp legado, sem financeiro. Seguindo com MigracaoClipp.";
                 LOG.info(aviso);
                 if (listener != null) listener.onLog(aviso);
                 return Arrays.<AdaptadorMigracao>asList(
                     new br.com.lcsistemas.syspdv.clipp.MigracaoClipp(ctx, listener, cancelCheck)
                 );
             }
+
+            // Catálogo ilegível: NÃO é a mesma coisa que "não achei as tabelas". Cair no
+            // legado aqui perderia contas a receber, a pagar e lotes de um banco Pro, em
+            // silêncio, porque o legado nem procura por elas. O Pro, no banco errado, falha
+            // alto na primeira tabela que não existe — que é o erro certo para se ter.
+            String aviso = "[Clipp] Não consegui ler o catálogo do Firebird (RDB$RELATIONS) "
+                + "para saber se é Clipp legado ou Clip Pro. Seguindo com MigracaoClipPro, que "
+                + "é o completo: se o banco for o legado, a migração para na 1ª tabela ausente "
+                + "em vez de entregar o financeiro vazio sem avisar.";
+            LOG.warning(aviso);
+            if (listener != null) listener.onLog(aviso);
             return Arrays.<AdaptadorMigracao>asList(
                 new br.com.lcsistemas.syspdv.clipppro.MigracaoClipPro(ctx, listener, cancelCheck)
             );
