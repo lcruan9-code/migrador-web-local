@@ -90,7 +90,31 @@ documentado pela Microsoft; é consolidado pela comunidade e bate com o erro do 
 - a cadeia de upgrade 2000 → 2005/2008 → 2022 exigiria uma instância **Windows** no meio, que
   o worker não tem e não pode automatizar.
 
-**O que pedir ao setor** (está no recado que o worker agora emite): um `.BAK` gerado por SQL
+## Como o setor fez as 6 migrações anteriores (achado em 13/11/2026)
+
+Procurei no arquivo de migrações. A pasta `Arquivo/Script/SYSMARKET/` tem muito mais que o
+script: **`3 - Projeto.fcs`** (assinatura `FC10K` = projeto do **Full Convert**, da Spectral
+Core), um `4 - SenhaSASQLServer.txt`, três scripts e os **6 `.rar` de resultado**, um por
+cliente.
+
+Ou seja: **o setor nunca anexou o `.MDF` num SQL Server moderno.** Os dados saem do SQL Server
+pelo Full Convert para um schema MySQL (`sysmarket`, `sysmarket_1`, … um por cliente), e só
+então os scripts rodam. É por isso que os scripts são MySQL e não T-SQL. O Full Convert **está
+instalado nesta máquina** (25.10, com `FullConvertConsole.exe`, que recebe um `.fcs`).
+
+**Mas isso não destrava o arquivo que temos.** O Full Convert lê de um **servidor rodando**,
+por conexão — não abre `.MDF` solto. Continua faltando um SQL Server capaz de abrir banco de
+2000, que é o que não existe em container. A pergunta para o setor é **qual servidor eles
+conectaram** nas 6 vezes (a pasta ter arquivo de senha do SA sugere instância própria, ou o
+servidor do próprio cliente).
+
+Nenhum job da história do worker bateu em erro de versão antes deste: nos 11 sistemas SQL
+Server já migrados, todas as bases eram 2008 ou mais novas. MDF foi anexado com sucesso em
+`vrsystem` (4×), `nortesys` (2×), `cmmsistemas` e `rm` — sempre pela imagem 2022.
+
+## O que pedir ao setor
+
+Está no recado que o worker agora emite: um `.BAK` gerado por SQL
 Server **2008 ou mais novo**, ou o dump que eles já usam para rodar o script à mão — o script é
 MySQL (`sysmarket.produto`, `substring_index`), então em algum momento das **6 migrações
 anteriores** eles converteram esses dados. Esse caminho é o mais barato: já existe.
@@ -131,13 +155,18 @@ do `.LDF` (5 MB aqui, GBs no caso geral), um segundo attach, e o **download da i
 
 ## Pendências e bloqueios
 
-- **O catálogo do portal diz que a cobertura inclui `receber`**, mas o script do setor não tem
-  bloco nenhum de financeiro. Ou o catálogo está otimista, ou existe um segundo script. Está
-  na medição da base: se houver tabela de contas com dados, é escopo; se não houver, o
-  catálogo é que se corrige.
-- `fornecedor` e `cest`: o script cria a coluna de ligação no produto e **nunca a preenche**.
-  Se a base tiver os dados, são duas entidades que o script perdia e a migração nova pode
-  entregar.
+- ~~O catálogo diz que a cobertura inclui `receber`, mas o script não tem financeiro~~ —
+  **resolvido em 13/11/2026**: o catálogo está certo. O financeiro está no `2 - SCRIPT.txt`,
+  lendo a tabela **`contas`**, e foi **entregue de verdade** (834 títulos no KD PRIVATE
+  COLLECTION). Ver `docs/gabaritos/sysmarket.md`.
+- ~~`fornecedor` nunca preenchido~~ — **resolvido**: foi entregue (10 no SANTANA ALIMENTOS). A
+  lacuna é do `1 - SCRIPT.txt`, não do sistema.
+- **O script grava `valor`, não o saldo.** A conferência do setor calcula
+  `SUM(valor) - SUM(valorpago)`, mas o INSERT põe `valor` em `valor_original` — título com
+  pagamento parcial entra pelo valor cheio, cobrança a maior. Precisa de confirmação do setor
+  antes de virar regra.
+- **Segunda fonte de aberto não migrada:** `faturamento` ⋈ `caixa` onde `pago = 'NÂO'`, que o
+  script lista num bloco comentado e alguém somava à mão. Decidir se entra.
 
 ## PRÓXIMA AÇÃO EXATA
 
