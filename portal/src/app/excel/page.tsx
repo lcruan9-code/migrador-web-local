@@ -68,6 +68,9 @@ const CAMPOS_PRODUTO: Campo[] = [
   { key: "pis_aliquota",  label: "Alíquota PIS (%)" },
   { key: "cofins",        label: "COFINS (CST)" },
   { key: "cofins_aliquota", label: "Alíquota COFINS (%)" },
+  // Alíquota de ICMS da saída. Vem depois de `cst` por causa do "icms" solto no sinônimo —
+  // ver a nota em lib/catalogoSistemas.ts.
+  { key: "icms_aliquota", label: "Alíquota ICMS (%)" },
   { key: "preco_custo",   label: "Preço de custo" },
   { key: "preco_venda",   label: "Preço de venda" },
   // Antes dos preços 2/3/4: no passo "contém" vence quem vem primeiro, e `preco_venda2` tem
@@ -157,6 +160,8 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
   pis_aliquota:    ["aliquota pis", "aliq pis", "pis aliquota", "percentual pis"],
   cofins:          ["cofins", "cst cofins", "cofins saida", "situacao cofins"],
   cofins_aliquota: ["aliquota cofins", "aliq cofins", "cofins aliquota", "percentual cofins"],
+  icms_aliquota:   ["aliquota icms", "aliq icms", "icms aliquota", "percentual icms",
+                    "icms percent", "icms"],
   preco_custo:     ["preco custo", "preco de custo", "custo", "vlr custo", "valor custo"],
   preco_venda:     ["preco venda", "preco de venda", "venda", "pvenda", "valor venda", "vlr venda"],
   preco_venda2:    ["preco venda 2", "preco de venda 2", "venda 2", "preco 2", "pvenda 2", "preco atacado", "atacado", "venda atacado", "preco venda2", "preco2", "tabela 2", "tabela preco 2"],

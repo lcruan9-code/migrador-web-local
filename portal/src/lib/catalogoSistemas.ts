@@ -585,6 +585,11 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   { key: "pis_aliquota",    label: "Alíquota PIS (%)" },
   { key: "cofins",          label: "COFINS (CST)" },
   { key: "cofins_aliquota", label: "Alíquota COFINS (%)" },
+  // A alíquota de ICMS da saída (produto.trib_icmsaliqsaida). Vem DEPOIS de `cst`, cujo
+  // sinônimo exato "cst icms" precisa ganhar a coluna "CST_ICMS" antes de o "contém" daqui
+  // alcançá-la pelo "icms" solto. É ela que o GrupoTributacaoStep usa para montar os grupos:
+  // sem a coluna, a loja inteira cai num grupo de 0%.
+  { key: "icms_aliquota",   label: "Alíquota ICMS (%)" },
   { key: "preco_custo",     label: "Preço de custo" },
   { key: "preco_venda",     label: "Preço de venda" },
   // As unidades de atacado vêm ANTES dos preços 2/3/4 de propósito. No passo "contém" do
@@ -768,6 +773,8 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     pis_aliquota: ["aliquota pis", "aliq pis", "pis"],
     cofins: ["cst cofins", "cofins"],
     cofins_aliquota: ["aliquota cofins", "aliq cofins", "cofins"],
+    icms_aliquota: ["aliquota icms", "aliq icms", "percentual icms", "icms percent",
+                    "aliquota icms saida", "icms"],
     preco_custo: ["preco custo", "preco de custo", "custo", "preco compra"],
     preco_venda: ["preco venda", "preco de venda", "preco 1", "preco", "venda"],
     // As quatro tabelas de preço do LC (config.estoque_nome_tab_preco1..4). O sinônimo

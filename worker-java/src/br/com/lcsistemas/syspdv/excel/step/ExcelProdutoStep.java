@@ -126,6 +126,9 @@ public class ExcelProdutoStep extends StepBase {
                 double pisAliq = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "pis_aliquota")));
                 String cofCst  = ExcelValores.campo(r, "cofins");
                 double cofAliq = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "cofins_aliquota")));
+                // A planilha escreve a alíquota com o símbolo: "18%", "0,65%". O parseNumero
+                // descarta tudo que não é dígito, vírgula ou ponto, então o % não atrapalha.
+                double icmsAliq = clamp(ExcelValores.parseNumero(ExcelValores.campo(r, "icms_aliquota")));
                 String catTxt  = ExcelValores.campo(r, "categoria").toUpperCase();
                 String subTxt  = ExcelValores.campo(r, "subcategoria").toUpperCase();
                 String fabTxt  = ExcelValores.campo(r, "fabricante").toUpperCase();
@@ -171,7 +174,12 @@ public class ExcelProdutoStep extends StepBase {
                     pst.setString(6,  fit(referencia, 50));
                     pst.setString(7,  fit(nome, 250).toUpperCase());
                     pst.setDouble(8,  estoque);
-                    pst.setDouble(9,  0);                         // trib_icmsaliqsaida
+                    // Alíquota de ICMS da saída. Ficava CHUMBADA em 0 — planilha que trazia a
+                    // coluna perdia o valor em silêncio, e o GrupoTributacaoStep, que monta os
+                    // grupos a partir dela, colapsava a loja inteira num grupo de 0%. Apareceu
+                    // na planilha do SEBRAE (16/11/2026), que traz "Aliquota_ICMS" por produto.
+                    // Coluna não mapeada continua 0, como antes.
+                    pst.setDouble(9,  icmsAliq);                  // trib_icmsaliqsaida
                     pst.setDouble(10, precoCusto);
                     pst.setDouble(11, precoVenda);
                     pst.setString(12, fit(descricao, 250));

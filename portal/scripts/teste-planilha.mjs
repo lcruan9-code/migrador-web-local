@@ -595,6 +595,47 @@ eq(linhasQtd[0].estoque, "120", "saldo");
 eq(linhasQtd[0].estoque_minimo, "10", "estoque minimo da loja");
 eq(linhasQtd[0].qtd_minima2, "12", "e a minima do atacado, que e' outra coisa");
 
+/* -- Planilha com matriz fiscal: PIS, COFINS e ICMS por produto ----------
+   A planilha de parametrizacao do SEBRAE (16/11/2026) traz a tributacao coluna a coluna:
+   CST_PIS / PIS_Percent / CST_COFINS / COFINS_Percent / Aliquota_ICMS / CST_CSOSN / CFOP.
+   Dois pontos que este bloco trava:
+
+   1. "CST_PIS" normaliza para "cst pis", que e' sinonimo EXATO de `pis`. Sem isso, o passo
+      "contem" deixaria `pis_aliquota` (sinonimo solto "pis") roubar a coluna do CST.
+   2. `icms_aliquota` existe. Ela ficava CHUMBADA em 0 no worker, e e' dela que o
+      GrupoTributacaoStep monta os grupos: sem a coluna, a loja inteira cai num grupo de 0%.
+      O sinonimo solto "icms" vem depois de `cst` ("cst icms" exato) de proposito. */
+const hdrFiscal = ["ID_Sebrae", "Codigo_Interno", "Descricao", "Unidade", "NCM", "Preco_Venda",
+                   "Tratamento_Aplicado", "CEST", "CFOP", "CST_CSOSN", "Aliquota_ICMS",
+                   "CST_PIS", "PIS_Percent", "CST_COFINS", "COFINS_Percent", "Preco_Custo"];
+const mapFiscal = autoMapearColunas(hdrFiscal, "produto");
+eq(mapFiscal.pis, "CST_PIS", "CST_PIS fica com o campo do CST de PIS");
+eq(mapFiscal.pis_aliquota, "PIS_Percent", "e o percentual com a aliquota");
+eq(mapFiscal.cofins, "CST_COFINS", "idem para o COFINS");
+eq(mapFiscal.cofins_aliquota, "COFINS_Percent", "idem para o percentual dele");
+eq(mapFiscal.icms_aliquota, "Aliquota_ICMS", "a aliquota de ICMS tem campo (nao tinha ate 16/11/2026)");
+eq(mapFiscal.cst, "CST_CSOSN", "o CST/CSOSN do produto nao e' roubado pelos CSTs de PIS/COFINS");
+eq(mapFiscal.cfop, "CFOP", "CFOP");
+eq(mapFiscal.ncm, "NCM", "NCM");
+eq(mapFiscal.cest, "CEST", "CEST");
+
+/* Planilha que traz "CST ICMS" nao pode perder a coluna para a aliquota. */
+const mapCstIcms = autoMapearColunas(["Nome", "CST ICMS", "Aliquota ICMS"], "produto");
+eq(mapCstIcms.cst, "CST ICMS", "o sinonimo exato 'cst icms' ganha a coluna do CST");
+eq(mapCstIcms.icms_aliquota, "Aliquota ICMS", "e a aliquota fica com a dela");
+
+/* Os valores chegam COM o simbolo de porcentagem; quem converte e' o worker (parseNumero
+   descarta tudo que nao e' digito, virgula ou ponto). A linha tem de passar o texto cru. */
+const linhasFiscal = linhasDaPlanilha({
+  fileName: "sebrae.xlsx", headers: hdrFiscal, mapping: mapFiscal,
+  rows: [["1001", "PROD-001", "NOTEBOOK", "UN", "8471.30.12", "3499,00", "Tributacao Integral",
+          "21.053.00", "5102", "102", "18%", "01", "0,65%", "01", "3,00%", "2150,00"]],
+}, "produto");
+eq(linhasFiscal[0].icms_aliquota, "18%", "a aliquota de ICMS chega crua, com o %");
+eq(linhasFiscal[0].pis_aliquota, "0,65%", "idem o PIS");
+eq(linhasFiscal[0].cofins_aliquota, "3,00%", "idem o COFINS");
+eq(linhasFiscal[0].pis, "01", "e o CST de PIS e' o codigo, nao o percentual");
+
 console.log(falhas === 0 ? "\nTESTE OK — leitura de planilha conforme.\n"
                          : `\nTESTE FALHOU: ${falhas} problema(s).\n`);
 process.exit(falhas === 0 ? 0 : 1);
