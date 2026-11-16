@@ -1038,3 +1038,35 @@ quitação fica de fora. O `n_documento` também mudou: vai o `numero_documento_
 611: nasceu no 2005 e foi atualizado desde então). 998 entrou na tabela do `DetectorMdf`, e
 quando a versão lida passa de 957 o worker vai **direto na imagem 2025**, em vez de subir a
 2022 inteira para o RESTORE recusar.
+
+### A saída: banco para o cadastro, planilha para as contas
+
+Em vez de caçar a nuvem do fabricante, o job do HIPER passou a aceitar **o backup MAIS as duas
+planilhas de contas**. O cadastro vem do `.bak`, os títulos da planilha, ligados **pelo nome** —
+que é exatamente o que bate: os 44 nomes do relatório de receber existem, um a um, em
+`dbo.entidade`.
+
+Nada disso é código novo de migração: o portal reconhece o relatório pelo cabeçalho (sem tela de
+mapeamento), manda as linhas normalizadas como auxiliar do job (`contas-planilha.json`, mesmo
+caminho que o `.LDF` já usava), e o `MigracaoHiper` troca os próprios steps de contas pelos
+`ExcelReceberStep`/`ExcelPagarStep`, **que já existiam** e já ligam pelo nome criando a
+contraparte que faltar. O mecanismo é genérico; só a lista
+(`SISTEMAS_CONTAS_POR_PLANILHA`) é curta, e cada sistema entra depois de conferir o relatório
+dele.
+
+**Três armadilhas do relatório do Hiper, todas medidas:**
+
+1. **O fim do cabeçalho é invertido entre as duas listas:** receber termina em
+   `… Valor; A receber; Recebido` e pagar em `… Valor; Pago; A pagar`. Ler por POSIÇÃO pegaria,
+   no pagar, o valor já pago como se fosse o saldo. Por isso a leitura é por NOME de coluna.
+2. **O `;` do `&amp;` parte a linha.** `C &amp; J DISTRIBUIDORA AMAZONIA LTDA` está escapado
+   assim no próprio banco, e o CSV não usa aspas — a linha sai com um campo a mais e tudo depois
+   do nome anda uma casa. **Contar células não detecta**: o SheetJS iguala todas as linhas à
+   largura da planilha, então a quebrada chega do mesmo tamanho das sãs. Na primeira versão o
+   título sumiu calado (o campo "Situação" virou a descrição, não casou com "Aberta", e o
+   relatório fechou 13.561,87 em vez de 13.936,82). Quem delata é a **data fora do lugar**.
+3. **A coluna do valor é o saldo**, "A receber"/"A pagar" — travado no código, fora do alcance
+   de um clique errado.
+
+Conferido contra os dois CSVs reais: **285 títulos / R$ 19.850,69** e **27 / R$ 13.936,82**,
+idênticos ao que a tela do Hiper mostra.

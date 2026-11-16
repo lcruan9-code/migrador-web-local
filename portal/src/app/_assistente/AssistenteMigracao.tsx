@@ -21,7 +21,7 @@ import {
   SISTEMAS_GRUPOS, GRUPO_INFO, GRUPOS_TABELAS, SECOES_TABELAS,
   SISTEMA_GRUPOS_INDISPONIVEIS, ABAS_EXCEL, ehAbaApoio, SISTEMAS_PLANILHA, SISTEMAS_PLANILHA_OPCIONAL,
   ARQUIVOS_DO_PACOTE,
-  aceitaMultiplos, accitaExtensoes,
+  aceitaMultiplos, accitaExtensoes, aceitaContasPlanilha, CONTAS_HIPER_SLOTS,
   autoMapearColunas, tabelasDosGrupos, ESTADOS_DEFAULT,
   SISTEMAS_POR_PAGINA, sistemasDoGrupo, paginasDoGrupo, nomesResumidos,
   SISTEMAS_UI, buscarSistemas, sistemaUI,
@@ -44,6 +44,7 @@ import { acharCabecalho, ehRelatorioEmBlocos, expandirRelatorioEmBlocos,
          identificarApoio, montarApoio, aplicarApoio,
   type ParteDePlanilha, type AlvoApoio } from "@/lib/planilha";
 
+import { lerContasHiper, type LeituraContas, type TipoConta } from "@/lib/hiperContas";
 import SeletorCidade from "./SeletorCidade";
 
 /**
@@ -195,6 +196,9 @@ export default function AssistenteMigracao() {
   /* ── Arquivos (fluxo banco) ── */
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [arquivoLdf, setArquivoLdf] = useState<File | null>(null);
+  /** Contas lidas das planilhas do Hiper, que sobem junto com o banco. */
+  const [contasHiper, setContasHiper] =
+    useState<Partial<Record<TipoConta, LeituraContas & { fileName: string }>>>({});
   const [arqMatriz, setArqMatriz] = useState<File | null>(null);
   const [arqFiliais, setArqFiliais] = useState<File[]>([]);
   const [arrastando, setArrastando] = useState(false);
@@ -632,6 +636,60 @@ export default function AssistenteMigracao() {
 
   const removerPlanilha = (aba: AbaExcel) => setPlanilhas((p) => ({ ...p, [aba]: null }));
 
+  /* ── Contas por planilha, anexadas a um job de BANCO (hoje só o HIPER) ──
+     O backup do Hiper pode vir sem o financeiro: o do COMERCIAL DIAS (16/11/2026) trouxe o
+     cadastro inteiro e as tabelas de documento VAZIAS, porque os títulos ficam na nuvem do
+     fabricante. O que o cliente exporta é a planilha da tela — então o job leva as duas
+     coisas, e os títulos se ligam ao cadastro pelo nome. */
+  const onContasHiper = async (e: ChangeEvent<HTMLInputElement>) => {
+    const arquivos = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (arquivos.length === 0) return;
+    try {
+      const lidas: Partial<Record<TipoConta, LeituraContas & { fileName: string }>> = {};
+      for (const f of arquivos) {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true });
+        const aoa = XLSX.utils.sheet_to_json<unknown[]>(
+          wb.Sheets[wb.SheetNames[0]], { header: 1, blankrows: false, defval: "" });
+        const r = lerContasHiper(aoa);
+        if (!r) {
+          setErro(`"${f.name}" não parece o relatório de contas do Hiper. Esperado o export com `
+                + `as colunas Loja, Cliente, Número, Descrição, Situação, Data de vencimento, `
+                + `Valor e "A receber" (ou "A pagar").`);
+          return;
+        }
+        // Quem manda é o CABEÇALHO, não a vaga em que o operador soltou o arquivo: trocar os
+        // dois de lugar jogaria dívida de cliente na conta de fornecedor.
+        lidas[r.tipo] = { ...r, fileName: f.name };
+      }
+      setContasHiper((c) => ({ ...c, ...lidas }));
+      setErro(null);
+    } catch (err) {
+      setErro(`Não foi possível ler a planilha de contas: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const removerContasHiper = (tipo: TipoConta) =>
+    setContasHiper((c) => ({ ...c, [tipo]: undefined }));
+
+  /** O que a leitura das planilhas tem a dizer ao operador (linhas fora, nome remontado). */
+  const avisosContasHiper = [
+    ...(contasHiper.receber?.avisos ?? []).map((a) => `Contas a receber: ${a}`),
+    ...(contasHiper.pagar?.avisos ?? []).map((a) => `Contas a pagar: ${a}`),
+  ];
+
+  /**
+   * As contas prontas para viajar com o banco, ou `null` quando o operador não anexou nada.
+   *
+   * `null` mantém o job exatamente como era: o worker lê o receber/pagar do próprio backup.
+   */
+  const contasParaEnviar = (contasHiper.receber || contasHiper.pagar)
+    ? {
+        receber: (contasHiper.receber?.linhas ?? []) as LinhasPlanilha,
+        pagar: (contasHiper.pagar?.linhas ?? []) as LinhasPlanilha,
+      }
+    : null;
+
   const setMapeamento = (aba: AbaExcel, campo: string, coluna: string) => {
     setPlanilhas((p) => {
       const atual = p[aba];
@@ -923,6 +981,9 @@ export default function AssistenteMigracao() {
             ...(pedeCodigoBalanca ? { codigoBalanca } : {}),
           },
           arquivo, arquivoLdf,
+          // Só vai quando o operador anexou. Sem isso o job é o de sempre, e o worker lê o
+          // receber/pagar de dentro do próprio backup.
+          contasPlanilha: contasParaEnviar,
           antesDeFinalizar: abrePainel ? antesDeFinalizar : undefined,
           onProgresso: ({ pct, texto }) => { setUploadPct(pct); setUploadInfo(texto); },
           onLog: (m) => setLogs((l) => [...l, m]),
@@ -1458,6 +1519,49 @@ export default function AssistenteMigracao() {
                         <div><b>{arquivoLdf.name}</b><span>{mb(arquivoLdf.size)} MB · log do SQL Server</span></div>
                         <button type="button" className="rm" title="Remover" onClick={() => setArquivoLdf(null)}>✕</button>
                       </div>
+                    )}
+
+                    {aceitaContasPlanilha(sistema) && (
+                      <>
+                        <div className="map-note" style={{ marginTop: 14 }}>
+                          📄 <b>Contas por planilha (opcional).</b> O backup do Hiper às vezes vem
+                          {" "}<b>sem o financeiro</b> — o cadastro chega inteiro e as tabelas de
+                          títulos vêm vazias, porque elas ficam na nuvem do Hiper. Nesse caso,
+                          exporte <i>Contas a receber</i> e <i>Contas a pagar</i> na tela do Hiper e
+                          anexe aqui: o cadastro vem do banco e os títulos da planilha, ligados pelo
+                          nome. <b>Não precisa mapear coluna</b> — o relatório é reconhecido sozinho,
+                          e o valor usado é sempre o <b>saldo</b> (&quot;A receber&quot; / &quot;A
+                          pagar&quot;), nunca o valor de face.
+                        </div>
+                        <div className="excel-slots">
+                          {CONTAS_HIPER_SLOTS.map((s) => {
+                            const c = contasHiper[s.tipo];
+                            return (
+                              <label key={s.tipo} className={`eslot ${c ? "loaded" : ""}`}>
+                                <input type="file" accept=".xlsx,.xls,.csv" multiple
+                                  style={{ display: "none" }} onChange={onContasHiper} />
+                                <span className="eic">{c ? "✓" : s.emoji}</span>
+                                <span className="etx">
+                                  <b>{s.label}</b>
+                                  <span>{c
+                                    ? `${c.fileName} · ${c.linhas.length} título(s) · R$ ${c.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
+                                    : "Clique para selecionar o relatório do Hiper"}</span>
+                                </span>
+                                {c
+                                  ? <span className="etag ok" onClick={(ev) => { ev.preventDefault(); removerContasHiper(s.tipo); }}>Remover</span>
+                                  : <span className="etag">Opcional</span>}
+                              </label>
+                            );
+                          })}
+                        </div>
+                        {avisosContasHiper.length > 0 && (
+                          <div className="map-note" style={{ borderLeft: "3px solid #d97706" }}>
+                            {avisosContasHiper.map((a, i) => (
+                              <span key={i} style={{ display: "block", marginTop: i ? 4 : 0 }}>⚠️ {a}</span>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </>
                 )}

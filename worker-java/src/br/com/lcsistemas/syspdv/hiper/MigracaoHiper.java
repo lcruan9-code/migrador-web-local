@@ -126,8 +126,25 @@ public class MigracaoHiper implements AdaptadorMigracao {
         if (comProduto)                               steps.add(new HiperProdutoStep());
         if (comCliente)                               steps.add(new HiperClienteStep());
         // Financeiro: depois de cliente/fornecedor, que são a origem dos ids no LC
-        if (comReceber)                               steps.add(new HiperReceberStep());
-        if (comPagar)                                 steps.add(new HiperPagarStep());
+        // De onde vêm as contas: do banco, ou da planilha que o operador anexou ao job?
+        //
+        // O backup do Hiper pode chegar SEM o financeiro — o do COMERCIAL DIAS (16/11/2026)
+        // veio com o cadastro inteiro e `documento_receber`/`documento_pagar` vazias, porque os
+        // títulos ficam na nuvem do fabricante e o que o cliente exporta é a planilha da tela.
+        // Nesse caso o operador sobe o .BAK + as duas planilhas, e quem grava os títulos são os
+        // steps do Excel, que ligam ao cadastro PELO NOME e criam a contraparte que faltar.
+        // Eles rodam DEPOIS de cliente e fornecedor, que é o que a lista abaixo já garante.
+        boolean contasDaPlanilha = MigracaoEngine.contasDePlanilha(ctx);
+        if (comReceber) {
+            steps.add(contasDaPlanilha
+                ? new br.com.lcsistemas.syspdv.excel.step.ExcelReceberStep()
+                : new HiperReceberStep());
+        }
+        if (comPagar) {
+            steps.add(contasDaPlanilha
+                ? new br.com.lcsistemas.syspdv.excel.step.ExcelPagarStep()
+                : new HiperPagarStep());
+        }
 
         steps.add(new AjustePosMigracaoStep());
         steps.add(new AjusteGeralStep());

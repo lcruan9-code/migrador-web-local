@@ -35,6 +35,20 @@ public class MigracaoEngine {
 
     private static final Logger LOG = Logger.getLogger(MigracaoEngine.class.getName());
 
+    /**
+     * Chave de contexto: as contas deste job vieram de PLANILHA anexada, não do banco.
+     *
+     * <p>Quem olha é o adapter do sistema, para trocar o próprio step de receber/pagar pelo do
+     * Excel. Fica aqui, e não no adapter, porque a decisão é da engine (foi ela que leu o
+     * arquivo) e porque o segundo sistema a precisar disto só vai ler a mesma constante.
+     */
+    public static final String CONTAS_DE_PLANILHA = "contasDePlanilha";
+
+    /** Este job trouxe contas por planilha anexada? */
+    public static boolean contasDePlanilha(MigracaoContext ctx) {
+        return Boolean.TRUE.equals(ctx.get(CONTAS_DE_PLANILHA));
+    }
+
     // ── Interface de callbacks para a UI ──────────────────────────────────────
 
     public interface ProgressListener {
@@ -383,6 +397,21 @@ public class MigracaoEngine {
                 ctx.put("excelRegistrosFornecedor", excelPl.fornecedores);
                 ctx.put("excelRegistrosReceber", excelPl.receber);
                 ctx.put("excelRegistrosPagar", excelPl.pagar);
+            }
+
+            // Contas por planilha ANEXADA a um job de banco. O cadastro vem do backup e o
+            // financeiro da planilha — caso do HIPER, cujo backup traz as tabelas de documento
+            // vazias porque os títulos ficam na nuvem do fabricante. Mesmas chaves de contexto
+            // do fluxo de planilha pura, para os mesmos steps consumirem.
+            if (config.temContasDePlanilha()) {
+                log("[4/5] Lendo a planilha de contas anexada ao job...");
+                br.com.lcsistemas.syspdv.excel.LeitorPlanilha.Planilha contas =
+                    br.com.lcsistemas.syspdv.excel.LeitorPlanilha.ler(config.getContasPlanilhaPath());
+                ctx.put("excelRegistrosReceber", contas.receber);
+                ctx.put("excelRegistrosPagar", contas.pagar);
+                ctx.put(CONTAS_DE_PLANILHA, Boolean.TRUE);
+                log("      Contas da planilha: receber=" + contas.receber.size()
+                    + " pagar=" + contas.pagar.size());
             }
 
             // ── Atualizar CNPJ da empresa no destino ──────────────────────────

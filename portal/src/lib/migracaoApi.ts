@@ -378,21 +378,54 @@ export type EnvioBanco = {
    * momento para perguntar nada.
    */
   antesDeFinalizar?: (jobUuid: string) => Promise<Partial<OpcoesBanco>>;
+  /**
+   * Contas que vieram por PLANILHA, para subir junto com o banco.
+   *
+   * Existe porque backup nem sempre traz o financeiro: o do HIPER chega com o cadastro inteiro
+   * e as tabelas de documento vazias, porque os títulos ficam na nuvem do fabricante. O job
+   * leva as duas coisas — banco para o cadastro, planilha para as contas.
+   *
+   * Vai como arquivo auxiliar, pelo mesmo caminho do `.LDF`, com nome fixo combinado com o
+   * worker. Presente, FORÇA o envio fatiado: é o único que separa upload de finalize, e o
+   * auxiliar precisa estar no servidor antes do job começar.
+   */
+  contasPlanilha?: { receber: LinhasPlanilha; pagar: LinhasPlanilha } | null;
   onProgresso: ProgressoUpload;
   onLog: (msg: string) => void;
   signal?: AbortSignal;
 };
 
+/** Nome do auxiliar de contas. Combinado com `AppWorker.ARQUIVO_CONTAS_PLANILHA`. */
+export const ARQUIVO_CONTAS_PLANILHA = "contas-planilha.json";
+
 /** Envia o backup e inicia o job. Retorna o jobId devolvido pelo back. */
 export async function enviarMigracaoBanco({
-  opcoes, arquivo, arquivoLdf, onProgresso, onLog, signal, antesDeFinalizar,
+  opcoes, arquivo, arquivoLdf, contasPlanilha, onProgresso, onLog, signal, antesDeFinalizar,
 }: EnvioBanco): Promise<string> {
   const mb = (n: number) => (n / 1048576).toFixed(0);
-  const usarChunks = arquivo.size > LIMIAR_CHUNK || !!arquivoLdf || !!antesDeFinalizar;
+  const usarChunks = arquivo.size > LIMIAR_CHUNK || !!arquivoLdf || !!antesDeFinalizar
+    || !!contasPlanilha;
   let resposta: Record<string, unknown>;
 
   if (usarChunks) {
     const jobUuid = safeUuid();
+
+    // 0) Contas por planilha, quando o operador anexou. Vai primeiro e inteira: é JSON de
+    //    algumas centenas de linhas, nunca os GBs de um .LDF.
+    if (contasPlanilha) {
+      const corpo = new Blob(
+        [JSON.stringify({ receber: contasPlanilha.receber, pagar: contasPlanilha.pagar })],
+        { type: "application/octet-stream" });
+      onLog(`[Portal] Enviando as contas da planilha (${contasPlanilha.receber.length} a receber, `
+          + `${contasPlanilha.pagar.length} a pagar)...`);
+      const r = await xhrUpload(
+        urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(ARQUIVO_CONTAS_PLANILHA)}/0`),
+        corpo,
+        () => onProgresso({ pct: 0, texto: "Enviando as contas da planilha…" }),
+        signal, "application/octet-stream",
+      );
+      if (!r.ok) throw new Error(`Envio das contas da planilha falhou: HTTP ${r.status}`);
+    }
 
     // 1) Arquivo auxiliar (.LDF do SQL Server), quando houver.
     if (arquivoLdf) {

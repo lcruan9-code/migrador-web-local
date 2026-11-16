@@ -66,6 +66,22 @@ public class MigracaoConfig {
     private String msMdfPath   = "";
     /** Caminho do .LDF (attach; opcional — log é reconstruído se ausente). */
     private String msLdfPath   = "";
+
+    /**
+     * JSON de contas (receber/pagar) que veio <b>junto com o banco</b>, no mesmo job.
+     *
+     * <p>Existe porque backup nem sempre traz o financeiro. O do HIPER (COMERCIAL DIAS,
+     * 16/11/2026) chegou com o cadastro inteiro e {@code documento_receber}/{@code
+     * documento_pagar} <b>vazias</b> — os títulos moram na nuvem do fabricante, e o que o
+     * cliente consegue exportar é a planilha da tela. Aqui o job carrega as duas coisas: o
+     * banco para o cadastro, a planilha para as contas.
+     *
+     * <p>Mesmo formato que o fluxo de planilha pura usa ({@code {"receber":[…],"pagar":[…]}}),
+     * lido pelo mesmo {@code LeitorPlanilha} e consumido pelos mesmos
+     * {@code ExcelReceberStep}/{@code ExcelPagarStep} — que já ligam o título ao cadastro pelo
+     * nome e criam a contraparte que faltar, em vez de perder dívida.
+     */
+    private String contasPlanilhaPath = "";
     private String msHost      = "localhost";
     /** Porta atribuída em runtime pelo GerenciadorSqlServer (container -> host). */
     private String msPorta     = "1433";
@@ -255,6 +271,11 @@ public class MigracaoConfig {
     public void   setMsMdfPath(String v)      { this.msMdfPath = (v == null) ? "" : v; }
     public String getMsLdfPath()              { return msLdfPath; }
     public void   setMsLdfPath(String v)      { this.msLdfPath = (v == null) ? "" : v; }
+
+    public String getContasPlanilhaPath()         { return contasPlanilhaPath; }
+    public void   setContasPlanilhaPath(String v) { this.contasPlanilhaPath = (v == null) ? "" : v; }
+    /** O job trouxe contas a receber/pagar por planilha, além do banco? */
+    public boolean temContasDePlanilha()          { return !contasPlanilhaPath.isEmpty(); }
     public String getMsHost()                 { return msHost; }
     public void   setMsHost(String v)         { this.msHost = v; }
     public String getMsPorta()                { return msPorta; }

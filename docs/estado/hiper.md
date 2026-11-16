@@ -48,15 +48,24 @@ independentes:
 O cadastro veio inteiro; só o financeiro que não. O Hiper é produto de nuvem — a hipótese é que
 os títulos fiquem lá e o banco local seja réplica do PDV. **É hipótese, não medição.**
 
-**Saída prática:** o importador de planilha do portal já tem `receber` e `pagar`, ligando por
-**nome** (`CAMPOS_RECEBER.cliente_nome` / `CAMPOS_PAGAR.fornecedor_nome`), e o campo de valor
-do pagar é literalmente "Valor em aberto". Cadastro pelo `.bak`, contas pelos CSVs.
+**A saída, já implementada (16/11/2026):** o job do HIPER aceita o banco **mais** as duas
+planilhas de contas. Cadastro pelo `.bak`, títulos pela planilha, ligados **pelo nome** — e os
+44 nomes do relatório de receber conferem um a um com `dbo.entidade`.
 
-Duas armadilhas dos CSVs, se for por esse caminho:
+Como funciona: o portal reconhece o relatório pelo cabeçalho (sem tela de mapeamento), envia as
+linhas normalizadas como auxiliar do job (`contas-planilha.json`, mesmo caminho do `.LDF`), e o
+`MigracaoHiper` troca `HiperReceberStep`/`HiperPagarStep` por `ExcelReceberStep`/`ExcelPagarStep`
+— que já ligam pelo nome e **criam a contraparte que faltar**, em vez de perder dívida.
+
+Três armadilhas dos CSVs, todas resolvidas e travadas em teste:
+- **o fim do cabeçalho é invertido** entre as duas listas (`…Valor; A receber; Recebido` contra
+  `…Valor; Pago; A pagar`). Ler por posição pegaria, no pagar, o valor JÁ PAGO como saldo;
 - o nome `C &amp; J DISTRIBUIDORA AMAZONIA LTDA` está **escapado em HTML no próprio banco**
-  (`dbo.entidade` id 17), e o `;` dentro dele desloca a linha do CSV de pagar (11 campos contra
-  10 do cabeçalho);
-- a coluna a mapear é "A receber"/"A pagar", **nunca** "Valor".
+  (`dbo.entidade` id 17), e o `;` do `&amp;` desloca a linha inteira no CSV. **Contar células
+  não detecta**: o SheetJS iguala todas as linhas à largura da planilha. Quem delata é a data
+  fora do lugar;
+- a coluna do valor é "A receber"/"A pagar", **nunca** "Valor" — e isso está travado no código,
+  fora do alcance de um clique errado.
 
 ## Arquivos criados/alterados
 
@@ -70,6 +79,19 @@ Duas armadilhas dos CSVs, se for por esse caminho:
 - `worker-java/test/.../mssql/DetectorMdfTest.java` — 2 testes novos.
 - `docs/MEMORIA_MIGRACAO.md` — a lição.
 
+### Contas por planilha junto com o banco
+
+- `portal/src/lib/hiperContas.ts` — **novo**: reconhece o relatório e normaliza as linhas.
+- `portal/src/lib/catalogoSistemas.ts` — `SISTEMAS_CONTAS_POR_PLANILHA`, `aceitaContasPlanilha`,
+  `CONTAS_HIPER_SLOTS`.
+- `portal/src/lib/migracaoApi.ts` — `contasPlanilha` no `EnvioBanco`, enviado como auxiliar.
+- `portal/src/app/_assistente/AssistenteMigracao.tsx` — as duas vagas de upload.
+- `portal/scripts/teste-hiper-contas.mjs` — **novo**.
+- `worker-java/src/.../config/MigracaoConfig.java` — `contasPlanilhaPath`.
+- `worker-java/src/.../AppWorker.java` — acha o auxiliar `contas-planilha.json`.
+- `worker-java/src/.../engine/MigracaoEngine.java` — lê e publica no contexto.
+- `worker-java/src/.../hiper/MigracaoHiper.java` — troca os steps conforme a origem das contas.
+
 ## Resultado real dos testes
 
 | verificação | resultado | quando |
@@ -78,8 +100,11 @@ Duas armadilhas dos CSVs, se for por esse caminho:
 | `run-tests.bat` | 821 encontrados, 806 executados, **0 falhas** | 16/11/2026 |
 | `validar_colunas.ps1` | 725 INSERTs, 39 problemas (o baseline de `syspdv/gerado/`) | 16/11/2026 |
 | `HiperFinanceiroSmoke` | **20 checks, 0 falhas** | 16/11/2026 |
-| portal (`tsc`, `next build`, scripts) | não rodado — **nenhum arquivo do portal foi tocado** | — |
-| prova contra a base real | **não feita: a base não tem títulos** | — |
+| `npx tsc --noEmit` · `npx next build` | OK | 16/11/2026 |
+| 7 scripts `.mjs` do portal | OK (inclui o novo `teste-hiper-contas`) | 16/11/2026 |
+| **leitura dos 2 CSVs reais do cliente** | **receber 285 / R$ 19.850,69 · pagar 27 / R$ 13.936,82 — bate com o gabarito** | 16/11/2026 |
+| migração ponta a ponta (banco + planilhas) | **não rodada** | — |
+| receber/pagar lidos do BANCO do Hiper | **não provados: nenhuma base tem títulos** | — |
 
 ## Pendências e bloqueios
 
@@ -96,8 +121,9 @@ Duas armadilhas dos CSVs, se for por esse caminho:
 
 ## PRÓXIMA AÇÃO EXATA
 
-Perguntar ao setor/cliente onde estão os títulos do Hiper (outra base do mesmo servidor? nuvem?)
-— ou decidir migrar as contas pelos dois CSVs no importador de planilha.
+Rodar a migração do COMERCIAL DIAS no portal: `.BAK` + os dois CSVs, e conferir no LC
+**285 títulos a receber somando R$ 19.850,69** e **27 a pagar somando R$ 13.936,82**, com
+44 clientes e 10 fornecedores de contrapartida.
 
 ## Último ponto seguro
 

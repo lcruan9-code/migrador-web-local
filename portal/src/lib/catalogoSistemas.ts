@@ -333,6 +333,32 @@ export const SISTEMAS_MYSQL     = new Set(["digisat"]);
  * as extensões das duas pontas, senão o operador não consegue nem subir o arquivo.
  */
 export const SISTEMAS_DOIS_BANCOS = new Set(["lsinsgestor"]);
+
+/**
+ * Sistemas cujo job de BANCO aceita, além do backup, as planilhas de contas a receber e a pagar.
+ *
+ * <p>Existe porque backup nem sempre traz o financeiro. O do HIPER (COMERCIAL DIAS, 16/11/2026)
+ * chegou com o cadastro inteiro — 83 entidades, os 44 nomes do relatório conferindo um a um — e
+ * `documento_receber`/`documento_pagar` com ZERO linhas: os títulos moram na nuvem do fabricante
+ * e o que o cliente consegue exportar é a planilha da tela. Sem isto a migração sairia com o
+ * cadastro certo e nenhuma conta.
+ *
+ * <p>O mecanismo por dentro é genérico (leitura, auxiliar do upload, steps do Excel). Só a lista
+ * é curta de propósito: cada sistema entra depois de alguém conferir que o relatório dele é
+ * reconhecido.
+ */
+export const SISTEMAS_CONTAS_POR_PLANILHA = new Set(["hiper"]);
+
+/** Este sistema aceita planilha de contas junto com o banco? */
+export function aceitaContasPlanilha(sistema: string): boolean {
+  return SISTEMAS_CONTAS_POR_PLANILHA.has(sistema);
+}
+
+/** As duas vagas de upload de contas, na ordem em que aparecem na tela. */
+export const CONTAS_HIPER_SLOTS = [
+  { tipo: "receber" as const, label: "Contas a receber (relatório do Hiper)", emoji: "💰" },
+  { tipo: "pagar" as const, label: "Contas a pagar (relatório do Hiper)", emoji: "🧾" },
+];
 export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);

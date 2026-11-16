@@ -2060,6 +2060,12 @@ public class AppWorker {
         br.com.lcsistemas.syspdv.config.RegistroSistemas.Origem origem =
             br.com.lcsistemas.syspdv.config.RegistroSistemas.origem(sistema, fdbPath);
         c.setTipoOrigem(origem.tipo);
+
+        // Planilha de contas enviada JUNTO com o banco (auxiliar do upload, mesmo diretório).
+        // Backup nem sempre traz o financeiro: o do HIPER veio com o cadastro inteiro e as duas
+        // tabelas de documento VAZIAS, porque os títulos ficam na nuvem do fabricante. Quando o
+        // operador anexa a planilha, ela entra por aqui e os steps de contas do Excel assumem.
+        localizarContasDePlanilha(c, fdbPath, job);
         if (c.isOrigemPostgres()) {
             c.setPgBackupPath(fdbPath);          // o "arquivo" recebido é o .backup
             c.setPgSchema(origem.schema);
@@ -2281,6 +2287,29 @@ public class AppWorker {
                 respond(ex, 500, err(e.getMessage()));
             }
         }
+    }
+
+    /** Nome fixo do auxiliar de contas, combinado com o portal. */
+    static final String ARQUIVO_CONTAS_PLANILHA = "contas-planilha.json";
+
+    /**
+     * Procura, no mesmo diretório do backup, a planilha de contas que o portal anexou.
+     *
+     * <p>Mesma mecânica do {@code .LDF}: o auxiliar fica no {@code tmpDir} do upload e é achado
+     * pelo nome. Ausente é o caso normal — a esmagadora maioria dos jobs não tem planilha de
+     * contas, e o silêncio aqui é de propósito: só loga quando ACHA, para o log do job dizer
+     * de onde vieram os títulos.
+     */
+    private static void localizarContasDePlanilha(
+            br.com.lcsistemas.syspdv.config.MigracaoConfig c, String arquivoPrincipal, JobState job) {
+        if (arquivoPrincipal == null || arquivoPrincipal.isEmpty()) return;
+        java.io.File dir = new java.io.File(arquivoPrincipal).getParentFile();
+        if (dir == null) return;
+        java.io.File json = new java.io.File(dir, ARQUIVO_CONTAS_PLANILHA);
+        if (!json.isFile()) return;
+        c.setContasPlanilhaPath(json.getAbsolutePath());
+        job.addLog("[Config] Contas por PLANILHA anexada ao job: " + json.getName()
+            + " (" + json.length() + " bytes). O receber/pagar do banco não será usado.");
     }
 
     // =========================================================================
