@@ -994,3 +994,47 @@ Lição geral, irmã da do Clipp: **o arquivo quase sempre sabe responder antes 
 abri-lo.** `DetectorPostgres` lê o header do `.backup`, o ODS identifica o Firebird, e agora o
 `DetectorMdf` lê a boot page. Tentar-e-falhar custa minutos e gigabytes, e devolve a mensagem
 do engine em vez da instrução para o operador.
+
+## Backup que traz o cadastro e NÃO traz o financeiro — HIPER, 16/11/2026
+
+O COMERCIAL DIAS mandou `Backup_Hiper_2026-11-16_15-58.bak` (97,9 MB, gerado no próprio
+`COMERCIAL-DIAS\HIPER` às 15:58 daquele dia) + o `.MDF`/`.LDF` + dois CSVs exportados da tela
+do Hiper. Os CSVs mostravam **285 títulos a receber (R$ 21.863,65) e 27 a pagar (R$ 13.936,82)**.
+
+**No banco, `documento_receber` e `documento_pagar` têm ZERO linhas.** Medido de dois jeitos
+independentes: restaurando o `.bak` num SQL Server 2025 e anexando o `.MDF` à parte (as duas
+tabelas vazias nos dois), e varrendo os bytes crus dos três arquivos atrás dos textos do
+gabarito — `TRANSFRENCIA DE SISTEMA` (a descrição do REC-9) e `DES-50` **não existem em lugar
+nenhum** dos arquivos. O resto do banco tem dados: 83 entidades, 778 linhas de
+`recebimento_operacao_pdv`. E lá dentro aparece o número `REC-9` apontando para um
+`id_documento_receber` que **não existe** na tabela de documentos.
+
+Os 44 nomes de cliente do CSV existem, um a um, em `dbo.entidade`. Ou seja: **o cadastro veio,
+o financeiro não.** O Hiper é produto de nuvem; a hipótese é que os títulos vivam lá e o banco
+local seja réplica do PDV — mas isso é hipótese, não medição.
+
+**A lição é de processo, não de SQL.** Sem guarda, a migração terminaria **verde com zero
+títulos** e o cliente só descobriria depois de importar. É o mesmo risco do R3: o pior
+resultado não é o erro, é o sucesso vazio. Hoje `HiperReceberStep`/`HiperPagarStep` contam a
+tabela de origem antes de começar e, se ela estiver vazia, **reprovam** com um recado que diz
+que falta ARQUIVO, não código.
+
+**Saída prática quando isso se repetir:** o Hiper exporta os dois CSVs, e o importador de
+planilha do portal já tem `receber` e `pagar`, ligando por **nome**. Cadastro pelo `.bak`,
+contas pela planilha.
+
+### O outro defeito que o gabarito pegou: `valor` × `saldo`
+
+`documento_receber` e `documento_pagar` têm as **duas** colunas, e elas divergem. Os 285
+títulos em aberto somam 21.863,65 de face mas só **19.850,69 a receber** — R$ 2.012,96 já
+tinham sido recebidos em títulos que continuam abertos (o REC-9: face 2.224,00, recebido
+750,00, a receber 1.474,00). O script do setor gravava o `valor`, o que cobraria do cliente
+final 2.012,96 que ele já pagou. Vale o `saldo` (CONTRATO §5), e saldo ≤ 0 sem data de
+quitação fica de fora. O `n_documento` também mudou: vai o `numero_documento_receber`
+("REC-9", "NFVC-2492-1-1/1"), que é a coluna "Número" da tela, e não o
+`id_documento_receber` — id interno de 9 dígitos que não aparece para ninguém.
+
+**Versão:** o MDF do Hiper traz `dbi_version` **998 = SQL Server 2025** (`dbi_createVersion`
+611: nasceu no 2005 e foi atualizado desde então). 998 entrou na tabela do `DetectorMdf`, e
+quando a versão lida passa de 957 o worker vai **direto na imagem 2025**, em vez de subir a
+2022 inteira para o RESTORE recusar.

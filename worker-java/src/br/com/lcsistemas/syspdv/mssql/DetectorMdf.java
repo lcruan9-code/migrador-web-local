@@ -71,7 +71,20 @@ public final class DetectorMdf {
         PRODUTO.put(869, "SQL Server 2017");
         PRODUTO.put(904, "SQL Server 2019");
         PRODUTO.put(957, "SQL Server 2022");
+        // 998 medido em duas bases reais do HIPER (a última em 16/11/2026, COMERCIAL DIAS:
+        // dbi_version 998, dbi_createVersion 611 — banco nascido no 2005 e atualizado até hoje).
+        // Esta é a versão que a imagem 2022 recusa; é por causa dela que o fallback 2025 existe.
+        PRODUTO.put(998, "SQL Server 2025");
     }
+
+    /**
+     * A maior versão de formato que a imagem {@code mssql/server:2022-latest} consegue abrir.
+     *
+     * <p>Acima disso só a 2025 resolve — e saber disso ANTES vale um container inteiro: a
+     * tentativa na 2022 sobe a imagem, espera o engine ficar pronto e só então falha no
+     * RESTORE, perdendo minutos para chegar na mesma conclusão.
+     */
+    public static final int VERSAO_MAXIMA_IMAGEM_2022 = 957;
 
     private DetectorMdf() {}
 
@@ -123,6 +136,17 @@ public final class DetectorMdf {
     /** Este MDF é antigo demais para qualquer imagem em container? */
     public static boolean antigoDemais(int versao) {
         return versao > 0 && versao < VERSAO_MINIMA_SUPORTADA;
+    }
+
+    /**
+     * Este MDF é novo demais para a imagem 2022 — ou seja, começar por ela é tempo perdido?
+     *
+     * <p>Versão 0 (não reconhecida) devolve {@code false} de propósito: sem certeza, segue a
+     * ordem padrão, que já tem o fallback. Isto só ANTECIPA uma decisão que o worker tomaria
+     * depois pelo texto do erro; nunca barra arquivo nenhum.
+     */
+    public static boolean precisaImagem2025(int versao) {
+        return versao > VERSAO_MAXIMA_IMAGEM_2022;
     }
 
     /**

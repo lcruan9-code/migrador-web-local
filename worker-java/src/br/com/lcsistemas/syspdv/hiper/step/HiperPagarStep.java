@@ -18,8 +18,8 @@ import java.util.Map;
  *   <li>Fornecedor vem de {@code id_entidade} — resolvido pelo mapa que o
  *       {@link HiperFornecedorStep} publica ({@code mapaFornecedorHiper}).</li>
  *   <li>{@code lancamento} = data_emissao (data) · {@code emissao} = data_emissao 00:00:00 ·
- *       {@code vencimento} = data_vencimento · {@code parcela} = "1/1" ·
- *       {@code valor_original} = {@code valor} = valor · demais valores zerados.</li>
+ *       {@code vencimento} = data_vencimento · {@code parcela} = "1/1" · demais valores
+ *       zerados.</li>
  *   <li>{@code historico} = "&lt;&lt;MIGRAÇÃO HIPER&gt;&gt;" + descricao + numero_documento_pagar.</li>
  *   <li>Fixos: tipo 'FP', status 'CA'.</li>
  * </ul>
@@ -32,6 +32,12 @@ import java.util.Map;
  *
  * <p>id_pagamento (46) e id_planocontas (108) batem com as constantes padrão do worker e com o
  * script "sem grade"; a variante "tradicional" usa 1/38, valores de base específica.
+ *
+ * <p><b>O valor do título é o {@code saldo}</b>, pela mesma razão do {@link HiperReceberStep}:
+ * {@code documento_pagar} tem {@code valor} e {@code saldo} separados, e o que o Hiper mostra
+ * na coluna "A pagar" é o saldo. Nesta base (COMERCIAL DIAS, 16/11/2026) os 27 títulos em
+ * aberto têm Pago = 0,00 e os dois valores coincidem em R$ 13.936,82 — ou seja, aqui o defeito
+ * não aparece, mas apareceria no primeiro cliente com pagamento parcial a fornecedor.
  */
 public class HiperPagarStep extends StepBase {
 
@@ -57,16 +63,25 @@ public class HiperPagarStep extends StepBase {
                 + "Enviar o banco para mapear esta variante.");
         }
 
+        HiperReceberStep.exigirFinanceiroNoBackup(ms, "documento_pagar", "contas a pagar", getNome());
+
+        String colValor = HiperReceberStep.existeColuna(ms, "documento_pagar", "saldo")
+            ? "saldo" : "valor";
+        if ("valor".equals(colValor)) {
+            LOG.warning("[HiperPagarStep] documento_pagar sem coluna 'saldo' — usando o valor de "
+                + "face. Título com pagamento parcial vai migrar cobrando o valor cheio.");
+        }
+
         exec(my, "DELETE FROM lc_sistemas.pagar");
 
-        int ins = 0, ign = 0, err = 0;
+        int ins = 0, ign = 0, err = 0, quitados = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = ms.createStatement();
             rs = st.executeQuery(
                 "SELECT CAST(r.id_entidade AS VARCHAR(30)) AS id_ent, "
-                + "CAST(r.id_documento_pagar AS VARCHAR(30)) AS n_doc, "
-                + "r.data_emissao, r.data_vencimento, r.valor, r.descricao, "
+                + "r.data_emissao, r.data_vencimento, r." + colValor + " AS valor_titulo, "
+                + "r.descricao, "
                 + "CAST(r.numero_documento_pagar AS VARCHAR(60)) AS num_doc "
                 + "FROM dbo.documento_pagar r "
                 + "WHERE r.data_quitacao IS NULL AND r.data_hora_estorno IS NULL "
@@ -88,12 +103,14 @@ public class HiperPagarStep extends StepBase {
                 Integer lcForn = mapaForn.get(idEnt);
                 if (lcForn == null) { ign++; continue; }   // fornecedor não migrado: título fica fora
 
-                String nDoc = s(rs.getString("n_doc"));
+                String nDoc = s(rs.getString("num_doc"));
                 Date emissao = HiperReceberStep.safeDate(rs, "data_emissao");
                 Date vencimento = HiperReceberStep.safeDate(rs, "data_vencimento");
-                double valor = rs.getDouble("valor");
+                double valor = rs.getDouble("valor_titulo");
+                // Saldo zerado sem data de quitação: já pago por outro caminho — CONTRATO §5.
+                if (valor <= 0) { quitados++; ign++; continue; }
                 String historico = HiperReceberStep.historicoMigracao(
-                    s(rs.getString("descricao")), s(rs.getString("num_doc")));
+                    s(rs.getString("descricao")), nDoc);
 
                 try {
                     pst.setInt(1, lcForn);
@@ -117,6 +134,11 @@ public class HiperPagarStep extends StepBase {
         } catch (SQLException e) {
             throw new MigracaoException(getNome(), "Erro lendo dbo.documento_pagar: " + e.getMessage(), e);
         } finally { HiperReceberStep.fechar(rs); HiperReceberStep.fechar(st); HiperReceberStep.fechar(pst); }
+
+        if (quitados > 0) {
+            LOG.info("[HiperPagarStep] " + quitados + " título(s) sem data de quitação mas com "
+                + "saldo zerado ficaram de fora — já estavam pagos.");
+        }
 
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);

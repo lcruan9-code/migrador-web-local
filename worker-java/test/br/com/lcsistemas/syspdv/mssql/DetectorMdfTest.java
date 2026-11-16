@@ -73,6 +73,33 @@ class DetectorMdfTest {
     }
 
     /**
+     * O outro extremo: banco NOVO demais para a imagem 2022.
+     *
+     * <p>Medido no .MDF do HIPER do COMERCIAL DIAS em 16/11/2026: {@code dbi_version} 998 e
+     * {@code dbi_createVersion} 611 — nasceu no SQL Server 2005 e foi sendo atualizado até o
+     * 2025. Antes de 998 entrar na tabela, o detector devolvia 0 ("não sei") e o worker subia
+     * a imagem 2022 inteira só para o RESTORE recusar e cair no fallback.
+     */
+    @Test
+    void banco_de_2025_manda_ir_direto_na_imagem_nova(@TempDir Path dir) throws Exception {
+        File f = mdfCom(dir, "Hiper.mdf", 998, 611);
+        assertEquals(998, DetectorMdf.versaoDoArquivo(f), "vale a versão ATUAL, não a de criação");
+        assertEquals("SQL Server 2025", DetectorMdf.nome(998));
+        assertFalse(DetectorMdf.antigoDemais(998), "novo demais não é antigo demais");
+        assertTrue(DetectorMdf.precisaImagem2025(998), "a 2022 não abre este arquivo");
+    }
+
+    /** Até o 2022 a imagem leve basta — e ela é a preferida (mais estável sob carga). */
+    @Test
+    void ate_o_2022_a_imagem_leve_basta() {
+        assertFalse(DetectorMdf.precisaImagem2025(655), "2008");
+        assertFalse(DetectorMdf.precisaImagem2025(904), "2019");
+        assertFalse(DetectorMdf.precisaImagem2025(957), "2022 é a própria imagem");
+        assertFalse(DetectorMdf.precisaImagem2025(0),
+            "versão desconhecida mantém a ordem padrão — a antecipação nunca chuta");
+    }
+
+    /**
      * Offset errado ou arquivo que não é MDF não pode barrar nada: devolve 0 e o attach decide.
      * É de propósito — melhor o erro do engine do que um palpite recusando arquivo bom.
      */

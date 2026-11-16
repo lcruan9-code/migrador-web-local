@@ -18,11 +18,26 @@ import java.util.Map;
  *   <li>Somente título EM ABERTO: {@code data_quitacao IS NULL AND data_hora_estorno IS NULL}.</li>
  *   <li>Cliente obrigatório — linha sem cliente resolvido é ignorada (o script filtra
  *       {@code id_cliente is not null}).</li>
- *   <li>{@code n_documento} = id_documento_receber · {@code lancamento} = data_emissao (data) ·
- *       {@code emissao} = data_emissao 23:59:59 · {@code vencimento} = data_vencimento ·
- *       {@code parcela} = "1/1" · {@code valor_original} = valor · demais valores zerados.</li>
+ *   <li>{@code lancamento} = data_emissao (data) · {@code emissao} = data_emissao 23:59:59 ·
+ *       {@code vencimento} = data_vencimento · {@code parcela} = "1/1" · demais valores
+ *       zerados.</li>
  *   <li>{@code historico} = "&lt;&lt;MIGRAÇÃO HIPER&gt;&gt;" + descricao + numero_documento_receber.</li>
  *   <li>Fixos: tipo 'FD', status 'CA', documento '00', id_convenio 0.</li>
+ * </ul>
+ *
+ * <p><b>Dois pontos onde o script do setor foi corrigido pela base real</b> (COMERCIAL DIAS,
+ * 16/11/2026, conferido contra o CSV "Contas a receber" exportado do próprio Hiper):
+ * <ul>
+ *   <li><b>O valor do título é o {@code saldo}, não o {@code valor}.</b> A tabela tem as duas
+ *       colunas e elas são diferentes: no CSV, os 285 títulos em aberto somam R$ 21.863,65 de
+ *       face mas só <b>R$ 19.850,69 a receber</b> — R$ 2.012,96 já foram recebidos em títulos
+ *       que continuam abertos (o REC-9 tem face 2.224,00, recebido 750,00, a receber 1.474,00).
+ *       Gravar o valor de face cobraria do cliente final 2.012,96 que ele já pagou. O
+ *       CONTRATO §5 manda o saldo no {@code valor_original}, com o bloco da baixa zerado.</li>
+ *   <li><b>{@code n_documento} = numero_documento_receber</b> ("REC-9", "NFVC-2492-1-1/1"), que
+ *       é o que o Hiper mostra na coluna "Número" e o que o operador confere. O
+ *       {@code id_documento_receber} do script é um id interno de 9 dígitos
+ *       (183647308 nesta base) que não aparece em tela nenhuma.</li>
  * </ul>
  *
  * <p><b>Nota:</b> o script usa {@code id_planocontas = 28}; a constante padrão do worker é 29
@@ -62,17 +77,28 @@ public class HiperReceberStep extends StepBase {
                 + "não reconhecido. Enviar o banco para mapear esta variante.");
         }
 
+        exigirFinanceiroNoBackup(ms, "documento_receber", "contas a receber", getNome());
+
+        // A coluna do saldo existe na geração medida (decimal(12,2) NOT NULL). Se uma variante
+        // mais antiga do Hiper não a tiver, cai no valor de face — que é o que o script do setor
+        // sempre fez — em vez de quebrar a consulta.
+        String colValor = existeColuna(ms, "documento_receber", "saldo") ? "saldo" : "valor";
+        if ("valor".equals(colValor)) {
+            LOG.warning("[HiperReceberStep] documento_receber sem coluna 'saldo' — usando o valor "
+                + "de face. Título com recebimento parcial vai migrar cobrando o valor cheio.");
+        }
+
         exec(my, "DELETE FROM lc_sistemas.receber");
 
-        int ins = 0, ign = 0, err = 0;
+        int ins = 0, ign = 0, err = 0, quitados = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = ms.createStatement();
             rs = st.executeQuery(
                 "SELECT CAST(r." + colCliente + " AS VARCHAR(30)) AS id_cli, "
-                + "CAST(r.id_documento_receber AS VARCHAR(30)) AS n_doc, "
-                + "r.data_emissao, r.data_vencimento, r.valor, r.descricao, "
-                + "CAST(r.numero_documento_receber AS VARCHAR(60)) AS num_doc "
+                + "CAST(r.numero_documento_receber AS VARCHAR(60)) AS num_doc, "
+                + "r.data_emissao, r.data_vencimento, r." + colValor + " AS valor_titulo, "
+                + "r.descricao "
                 + "FROM dbo.documento_receber r "
                 + "WHERE r.data_quitacao IS NULL AND r.data_hora_estorno IS NULL "
                 + "AND r." + colCliente + " IS NOT NULL");
@@ -95,15 +121,18 @@ public class HiperReceberStep extends StepBase {
                 Integer lcCliente = mapaCli.get(idCli);
                 if (lcCliente == null) { ign++; continue; }   // cliente não migrado: título fica fora
 
-                String nDoc = s(rs.getString("n_doc"));
+                String nDoc = s(rs.getString("num_doc"));
                 Date emissao = safeDate(rs, "data_emissao");
                 Date vencimento = safeDate(rs, "data_vencimento");
-                double valor = rs.getDouble("valor");
-                String historico = historicoMigracao(s(rs.getString("descricao")), s(rs.getString("num_doc")));
+                double valor = rs.getDouble("valor_titulo");
+                // Saldo zerado (ou negativo) em título sem data de quitação: já foi pago por
+                // outro caminho. Migrar viraria cobrança inventada — CONTRATO §5.
+                if (valor <= 0) { quitados++; ign++; continue; }
+                String historico = historicoMigracao(s(rs.getString("descricao")), nDoc);
 
                 try {
                     pst.setInt(1, lcCliente);
-                    pst.setString(2, fit(nDoc, 20));
+                    pst.setString(2, fit(nDoc, 15));   // lc_sistemas.receber.n_documento é varchar(15)
                     if (emissao == null) pst.setNull(3, Types.DATE); else pst.setDate(3, emissao);
                     // emissao (datetime) = dia do lançamento no fim do dia, como no script
                     if (emissao == null) pst.setNull(4, Types.TIMESTAMP);
@@ -124,6 +153,11 @@ public class HiperReceberStep extends StepBase {
         } catch (SQLException e) {
             throw new MigracaoException(getNome(), "Erro lendo dbo.documento_receber: " + e.getMessage(), e);
         } finally { fechar(rs); fechar(st); fechar(pst); }
+
+        if (quitados > 0) {
+            LOG.info("[HiperReceberStep] " + quitados + " título(s) sem data de quitação mas com "
+                + "saldo zerado ficaram de fora — já estavam pagos.");
+        }
 
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
@@ -164,6 +198,43 @@ public class HiperReceberStep extends StepBase {
             if (existeColuna(ms, "documento_receber", col)) return col;
         }
         return null;
+    }
+
+    /**
+     * Reprova quando a tabela financeira do backup está <b>vazia</b>.
+     *
+     * <p><b>Por que isto existe.</b> O backup do COMERCIAL DIAS (16/11/2026, 97,9 MB, gerado no
+     * próprio servidor COMERCIAL-DIAS\HIPER) trouxe {@code documento_receber} e
+     * {@code documento_pagar} com <b>zero linhas</b> — medido no {@code .bak} restaurado e
+     * confirmado no {@code .MDF} anexado à parte — enquanto o CSV que o Hiper exporta mostrava
+     * 285 títulos a receber (R$ 21.863,65) e 27 a pagar (R$ 13.936,82). O resto do banco tem
+     * dados: 83 entidades, 778 linhas de {@code recebimento_operacao_pdv}, e lá dentro aparece
+     * o número "REC-9" apontando para um {@code id_documento_receber} que não existe.
+     *
+     * <p>Sem este guarda a migração termina <b>verde com zero títulos</b> e o cliente só
+     * descobre depois de importar. É o mesmo risco do R3: o pior resultado não é o erro, é o
+     * sucesso vazio. Aqui o operador precisa saber que falta ARQUIVO, não que falta código.
+     */
+    static void exigirFinanceiroNoBackup(Connection ms, String tabela, String rotulo, String step)
+            throws MigracaoException {
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = ms.createStatement();
+            rs = st.executeQuery("SELECT COUNT(*) FROM dbo." + tabela);
+            if (!rs.next() || rs.getInt(1) > 0) return;
+        } catch (SQLException e) {
+            // Não dá para contar? Deixa seguir: quem decide é a consulta principal.
+            LOG.warning("[" + step + "] não consegui contar dbo." + tabela + ": " + e.getMessage());
+            return;
+        } finally { fechar(rs); fechar(st); }
+
+        throw new MigracaoException(step,
+            "A tabela dbo." + tabela + " deste backup está VAZIA — o " + rotulo + " do Hiper não "
+            + "veio neste arquivo. O cadastro veio junto (entidades, produtos), só o financeiro "
+            + "que não. Peça ao setor o backup que contém os títulos: confira no Hiper se o "
+            + "financeiro está em outra base/filial do mesmo servidor, ou exporte os títulos em "
+            + "planilha. Migrar assim entregaria o LC sem nenhuma conta, e isso só apareceria "
+            + "depois da importação.");
     }
 
     static boolean existeColuna(Connection ms, String tabela, String coluna) {

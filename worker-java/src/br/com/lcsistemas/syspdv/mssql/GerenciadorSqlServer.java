@@ -135,6 +135,7 @@ public class GerenciadorSqlServer {
         File ldf = (!usarBak && config.getMsLdfPath() != null && !config.getMsLdfPath().isEmpty())
             ? new File(config.getMsLdfPath()) : null;
 
+        int versaoMdf = 0;
         if (usarBak) {
             if (bak == null || !bak.isFile()) { log.log("[SqlServer] ❌ .BAK não encontrado: " + bak); return false; }
         } else {
@@ -143,7 +144,7 @@ public class GerenciadorSqlServer {
             // antigo demais não abre em imagem nenhuma, e tentar custa um attach, a cópia do
             // .LDF (que costuma ter GBs) e o download da imagem de fallback (~1 GB) — tudo
             // para terminar no mesmo Msg 950, que não diz ao operador o que pedir ao setor.
-            int versaoMdf = DetectorMdf.versaoDoArquivo(mdf);
+            versaoMdf = DetectorMdf.versaoDoArquivo(mdf);
             if (DetectorMdf.antigoDemais(versaoMdf)) {
                 log.log(DetectorMdf.recadoAntigoDemais(versaoMdf));
                 return false;
@@ -157,12 +158,21 @@ public class GerenciadorSqlServer {
         }
 
         // Imagens candidatas: 2022 PRIMEIRO (mais leve/estável, cobre bancos 2008→2022; evita o
-        // handshake TDS instável — erro 17836 — do 2025 sob carga). 2025 entra como FALLBACK só se o
+        // handshake TDS instável — erro 17836 — do 2025 sob carga). 2025 entra como FALLBACK se o
         // backup/MDF for de versão mais nova (v998). Env MSSQL_IMAGE força uma imagem única.
+        //
+        // EXCEÇÃO: quando o .MDF já disse no cabeçalho que é mais novo que a 2022 (v998 = SQL
+        // Server 2025, que é o caso do HIPER), começar pela 2022 é subir um container inteiro
+        // para falhar no RESTORE. Aí a ordem se inverte — mesma lista, decisão antecipada.
         java.util.List<String> imagens = new java.util.ArrayList<String>();
         String envImg = System.getenv("MSSQL_IMAGE");
         if (envImg != null && !envImg.trim().isEmpty()) {
             imagens.add(envImg.trim());
+        } else if (DetectorMdf.precisaImagem2025(versaoMdf)) {
+            log.log("[SqlServer] O .MDF é " + DetectorMdf.nome(versaoMdf) + " (versão de formato "
+                + versaoMdf + ") — mais novo que a imagem 2022. Indo direto na 2025.");
+            imagens.add("mcr.microsoft.com/mssql/server:2025-latest");
+            imagens.add("mcr.microsoft.com/mssql/server:2022-latest");
         } else {
             imagens.add("mcr.microsoft.com/mssql/server:2022-latest");
             imagens.add("mcr.microsoft.com/mssql/server:2025-latest");
