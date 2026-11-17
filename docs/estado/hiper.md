@@ -217,9 +217,30 @@ ruim em que ele está hoje.
 Conferido no bundle servido em produção: `8388608` (8 MB) e a mensagem de retentativa
 presentes, `52428800` (50 MB) ausente.
 
-> O túnel em si continua ruim (só 1 conexão registrada, `connIndex=0`). Reiniciar
-> `deploy/Publicar-Producao.ps1` troca a URL e republica o portal — isso é decisão de quem
-> publica, e o portal agora aguenta sem isso.
+### Reiniciar o túnel NÃO resolve — quem resolve é reaproveitar a conexão
+
+Suspeitei que o túnel estivesse doente (só uma conexão registrada, `connIndex=0`) e que
+reiniciá-lo curaria. **Testei, e as duas coisas estavam erradas:**
+
+- Túnel novo, URL nova (`deploy/Publicar-Producao.ps1`, 12:03): **8 de 10** uploads de 8 MB
+  na primeira tentativa — o MESMO índice de antes (8 de 12). O arrasto continuou.
+- `connIndex=0` sozinho é o normal de um quick tunnel, não sinal de doença: o túnel novo
+  registrou exatamente uma conexão também.
+
+O que muda tudo é **reaproveitar a conexão TCP**. Mesmo túnel, mesmo momento:
+
+| | 1ª tentativa ok | velocidade |
+|---|---|---|
+| conexão NOVA a cada parte (`curl` solto) | 8/10 | 1,8 MB/s |
+| **uma conexão só** (10 POSTs no mesmo `curl`) | **10/10** | **~4,9 MB/s** |
+
+13 partes (104 MB) numa conexão só: **72 s**. As mesmas 13 com conexão nova a cada parte e
+retentativa: 514 s. O arrasto é de **conexão nova** que cai num caminho ruim da borda —
+quem reusa não pega.
+
+O navegador mantém keep-alive entre as partes, então o caminho real é o de cima. A
+retentativa continua sendo o que salva quando a conexão da vez é a ruim — e foi exatamente
+a PRIMEIRA requisição grande, em conexão fria, que matava o upload antes.
 
 ## PRÓXIMA AÇÃO EXATA
 

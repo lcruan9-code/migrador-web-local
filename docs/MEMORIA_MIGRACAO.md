@@ -1148,3 +1148,27 @@ seguida de uma rápida. Não é banda; é a requisição que entra num arrasto.
    índice no seu próprio arquivo.
 4. **O arquivo pequeno mente.** O auxiliar de 47 KB subia sempre; só o grande falhava. Se a
    conclusão sair de "o pequeno passou, logo a rede está boa", ela sai errada.
+
+### E reiniciar o túnel NÃO cura o arrasto (medido no mesmo dia)
+
+A conclusão óbvia — "o túnel está doente, reinicia" — foi testada e **reprovou**. Túnel novo,
+URL nova: **8 de 10** uploads de 8 MB passaram na primeira tentativa, o mesmo índice do túnel
+velho. E `connIndex=0` (uma conexão só) é o normal de um quick tunnel, não sintoma.
+
+O que muda é **reaproveitar a conexão TCP**, no mesmo túnel e no mesmo minuto:
+
+| | 1ª tentativa ok | velocidade |
+|---|---|---|
+| conexão nova a cada parte | 8/10 | 1,8 MB/s |
+| **uma conexão só** | **10/10** | **~4,9 MB/s** |
+
+104 MB em 13 partes: **72 s** reusando a conexão, contra 514 s abrindo uma por parte. O
+arrasto é de **conexão nova** que cai num caminho ruim da borda da Cloudflare.
+
+Duas consequências práticas:
+
+1. **Medir com `curl` solto subestima o portal.** Cada `curl` abre uma conexão; o navegador
+   mantém keep-alive entre as partes. Para medir o que o operador vai sentir, passe várias
+   URLs no MESMO `curl` (ele reusa a conexão) — e repare no `%{num_connects}`.
+2. **A retentativa continua indispensável**, porque a primeira requisição grande sempre sai
+   em conexão fria — e foi exatamente ela que matava o upload do HIPER.
