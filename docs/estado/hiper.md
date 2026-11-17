@@ -208,9 +208,14 @@ parte de **8 MB** (era 50/40), teto de **45 s por tentativa** (`xhr.timeout`, qu
 e até **6 tentativas por parte**. Reenviar a mesma parte é seguro: o worker grava cada índice
 no seu próprio arquivo.
 
-**Prova com o `.BAK` real pelo túnel real** (script `prova-upload.sh`, mesma política):
-13 partes, **todas subiram**, com retentativas pelo caminho — a política funciona no túnel
-no estado ruim em que ele está hoje.
+**Prova com o `.BAK` real pelo túnel real** (mesma política, por `curl`): **as 13 partes
+subiram, em 514 s, com 9 retentativas** — e as 13 caíram no MESMO diretório do job
+(`chunk_00000..00012`, 98 MB), ou seja, reenviar uma parte sobrescreve e não duplica.
+Toda tentativa travada se recuperou na seguinte. A política funciona no túnel no estado
+ruim em que ele está hoje.
+
+Conferido no bundle servido em produção: `8388608` (8 MB) e a mensagem de retentativa
+presentes, `52428800` (50 MB) ausente.
 
 > O túnel em si continua ruim (só 1 conexão registrada, `connIndex=0`). Reiniciar
 > `deploy/Publicar-Producao.ps1` troca a URL e republica o portal — isso é decisão de quem
