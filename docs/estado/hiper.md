@@ -119,11 +119,59 @@ Três armadilhas dos CSVs, todas resolvidas e travadas em teste:
   `documento_receber`/`documento_pagar` (27 e 22 colunas conferidas). O "5/10" do CSV vem
   dentro do próprio `numero_documento_receber`, que vai inteiro para o `n_documento`.
 
+## Tributação do produto (17/11/2026)
+
+O script novo do setor ("10 - SCRIPT ATUALIZADO") trouxe o de-para de ICMS. O
+`HiperProdutoStep` **não migrava tributação nenhuma** — o INSERT não tinha `id_cst`,
+`id_cfop` nem `trib_icmsaliqsaida`, e o `GrupoTributacaoStep` colapsava a loja num grupo só.
+O próprio script calcula o de-para numa tabela de staging e **não o insere no destino**.
+
+Onde o dado mora, medido na base (1.150 produtos):
+
+| tabela | o que tem |
+|---|---|
+| `regra_tributacao_icms_personalizada` | 1.059 linhas, **uma por produto**: CST, CSOSN e alíquota |
+| `regra_tributacao_icms_padrao` | 756 linhas por par de UF — é a regra dos **91 produtos** sem regra própria |
+| `situacao_tributaria_icms` / `_simples_nacional` | **o id É o código** (id 0 = CST '00'), por isso não há join |
+
+Distribuição na origem: CST 60 / CSOSN 500 / 0% em **593** · CST 00 / CSOSN 102 / 19% em
+**458** · CST 40 / CSOSN 102 / 0% em **8** · sem regra própria **91**.
+
+**Resultado real, rodando os steps contra a base restaurada** (1.154 linhas = 1.150 produtos +
+4 variações de grade):
+
+| | SIMPLES (tabela B) | NORMAL (tabela A) |
+|---|---|---|
+| ST | CSOSN 500 → id 22 · **593** | CST 60 → id 9 · **593** |
+| tributado | CSOSN 102 → id 15 · **561** | CST 00 → id 1 · **553** |
+| isento | (cai no 102) | CST 40 → id 5 · **8** |
+| CFOP | 355 em 593 · 289 em 561 | igual |
+| `trib_icmsaliqsaida` | 19% em **553** · 0% em **601** | igual |
+
+Os 553 com 19% são os 458 da regra própria + os 91 da regra padrão da UF (PA/PA = 19%) + as
+4 variações de grade. Os 601 com 0% são os 593 de ST + os 8 isentos. **Todo produto sai com
+situação tributária** — antes nenhum saía.
+
+### A balança, que nunca ligava
+
+`pode_balanca` saía de um id chumbado (`id_unidade_medida = 3`). **Não existe unidade 3 nesta
+base**: o quilo é o 16 e o litro o 17 — ou seja, nenhum dos 36 produtos vendidos a quilo ia
+para a balança. O script do setor usa 16, que acerta aqui e erra na próxima base. Agora sai da
+coluna `unidade_medida_pesavel` da própria origem: **36 produtos** com balança, conferido.
+
+### O que NÃO foi trazido, e por quê
+
+PIS/COFINS. O script lê `situacao_tributaria_pis`/`_cofins` para colunas de staging e também
+**não as insere no destino**. Na base, `aliquota_pis` e `aliquota_cofins` são **0,00 nos 1.150
+produtos**, e o CST é 49 ("Outras Operações de Saída") em 629 e nulo em 521. Migrar isso não
+mudaria um grupo de tributação e gravaria um CST de saída que ninguém conferiu.
+
 ## PRÓXIMA AÇÃO EXATA
 
 Rodar a migração do COMERCIAL DIAS no portal: `.BAK` + os dois CSVs, e conferir no LC
 **285 títulos a receber somando R$ 19.850,69** e **27 a pagar somando R$ 13.936,82**, com
-44 clientes e 10 fornecedores de contrapartida.
+44 clientes e 10 fornecedores de contrapartida. O cadastro já está provado contra a base
+restaurada (1.154 produtos, tributação conferida nos dois regimes).
 
 ## Último ponto seguro
 

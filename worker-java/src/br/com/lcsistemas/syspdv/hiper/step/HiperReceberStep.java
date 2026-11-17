@@ -237,7 +237,7 @@ public class HiperReceberStep extends StepBase {
             + "depois da importação.");
     }
 
-    static boolean existeColuna(Connection ms, String tabela, String coluna) {
+    public static boolean existeColuna(Connection ms, String tabela, String coluna) {
         PreparedStatement ps = null; ResultSet rs = null;
         try {
             // UPPER dos dois lados: o SQL Server costuma ser case-insensitive, mas outros

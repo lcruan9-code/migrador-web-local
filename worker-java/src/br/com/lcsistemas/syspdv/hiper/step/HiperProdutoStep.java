@@ -63,6 +63,9 @@ public class HiperProdutoStep extends StepBase {
 
         Map<String, String>  mapaBarras  = carregarBarras(ms, variante);
         Map<String, Double>  mapaEstoque = carregarEstoque(ms, variante);
+        java.util.Set<String> unidadesPesaveis = carregarUnidadesPesaveis(ms);
+        br.com.lcsistemas.syspdv.hiper.HiperTributacao trib =
+            br.com.lcsistemas.syspdv.hiper.HiperTributacao.carregar(ms, my, ctx);
 
         int ins = 0, err = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
@@ -86,8 +89,9 @@ public class HiperProdutoStep extends StepBase {
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo, referencia, codigo_barras, datahora_cadastro, pode_balanca, pode_fracionado, " +
                 "nome, ativo, preco_custo, preco_compra, preco_venda, preco_venda2, estoque, " +
-                "id_categoria, id_ncm, id_cest, id_unidade, id_fabricante, id_fornecedor, id_empresa) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
+                "id_categoria, id_ncm, id_cest, id_unidade, id_fabricante, id_fornecedor, " +
+                "id_cst, id_cfop, trib_icmsaliqsaida, id_empresa) " +
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
 
             while (rs.next()) {
                 String idProd = s(rs.getString("id_produto"));
@@ -125,8 +129,15 @@ public class HiperProdutoStep extends StepBase {
                 Double est = mapaEstoque.get(key);
                 double estoque = est != null ? clamp(est) : 0.0;
 
-                String balancaSN = "3".equals(idUnid) ? "S" : "N";
+                // Balança sai da PRÓPRIA unidade de medida da origem (unidade_medida_pesavel),
+                // não de um id chumbado. O id chumbado era "3", e na base do COMERCIAL DIAS
+                // (17/11/2026) NÃO EXISTE unidade 3: o quilo é o 16 e o litro o 17 — ou seja,
+                // nenhum dos 36 produtos vendidos a quilo ia para a balança. O script do setor
+                // usa 16, que acerta nesta base e erra na próxima. A coluna da origem acerta
+                // nas duas.
+                String balancaSN = unidadesPesaveis.contains(idUnid) ? "S" : "N";
                 int ativo = situacao == 2 ? 0 : 1;
+                br.com.lcsistemas.syspdv.hiper.HiperTributacao.Resultado t = trib.resolver(idProd);
 
                 Integer idCat  = mapaCat.get(idHier);
                 Integer idFab  = mapaFab.get(idMarca);
@@ -155,6 +166,9 @@ public class HiperProdutoStep extends StepBase {
                     setIntOrNull(pst, 17, idUniD);
                     setIntOrNull(pst, 18, idFab);
                     setIntOrNull(pst, 19, idForW);
+                    setIntOrNull(pst, 20, t.idCst);
+                    pst.setInt(21, t.idCfop);
+                    pst.setDouble(22, clamp(t.aliquotaIcms));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -172,6 +186,48 @@ public class HiperProdutoStep extends StepBase {
         contarInseridos(ctx, ins);
         contarErros(ctx, err);
     }
+
+    /**
+     * Os ids de unidade de medida que a origem marca como <b>pesáveis</b>.
+     *
+     * <p>A própria {@code unidade_medida} do Hiper tem a coluna {@code unidade_medida_pesavel}.
+     * Conferido na base do COMERCIAL DIAS (17/11/2026, 34 unidades): quilo = id <b>16</b> e
+     * litro = id <b>17</b>, os dois com a marca ligada, e <b>não existe id 3</b> — que era o
+     * valor chumbado aqui, ou seja, nenhum produto ia para a balança. Lendo a coluna, a regra
+     * acompanha o cadastro do cliente em vez de um número que vale para uma base só.
+     *
+     * <p>Se a geração do Hiper não tiver a coluna, cai na sigla (KG/LT/G/ML), que é o que
+     * sobra para decidir.
+     */
+    private java.util.Set<String> carregarUnidadesPesaveis(Connection ms) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        boolean temColuna = HiperReceberStep.existeColuna(ms, "unidade_medida", "unidade_medida_pesavel");
+        String sql = temColuna
+            ? "SELECT CAST(id_unidade_medida AS VARCHAR(30)) AS id, sigla, unidade_medida_pesavel FROM dbo.unidade_medida"
+            : "SELECT CAST(id_unidade_medida AS VARCHAR(30)) AS id, sigla FROM dbo.unidade_medida";
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = ms.createStatement();
+            rs = st.executeQuery(sql);
+            while (rs.next()) {
+                String id = s(rs.getString("id"));
+                if (id.isEmpty()) continue;
+                boolean pesavel = temColuna
+                    ? rs.getBoolean("unidade_medida_pesavel")
+                    : SIGLAS_PESAVEIS.contains(s(rs.getString("sigla")).toUpperCase());
+                if (pesavel) ids.add(id);
+            }
+        } catch (SQLException e) {
+            LOG.warning("[HiperProdutoStep] unidade_medida: " + e.getMessage()
+                + " — nenhum produto vai para a balança.");
+        } finally { close(rs); close(st); }
+        LOG.info("[HiperProdutoStep] unidades pesáveis na origem: " + ids);
+        return ids;
+    }
+
+    /** Só serve quando a origem não tem a marca de pesável — ver carregarUnidadesPesaveis. */
+    private static final java.util.Set<String> SIGLAS_PESAVEIS =
+        new java.util.HashSet<>(java.util.Arrays.asList("KG", "KGS", "G", "GR", "LT", "L", "ML"));
 
     /** produto_sinonimo: (id_produto|id_variacao) → primeiro codigo_barras não-excluído. */
     /**

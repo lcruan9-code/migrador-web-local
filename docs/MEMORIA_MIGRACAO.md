@@ -1070,3 +1070,44 @@ dele.
 
 Conferido contra os dois CSVs reais: **285 títulos / R$ 19.850,69** e **27 / R$ 13.936,82**,
 idênticos ao que a tela do Hiper mostra.
+
+### A tributação que o script calcula e não insere — HIPER, 17/11/2026
+
+O setor entregou o "10 - SCRIPT ATUALIZADO". Ele monta o de-para de ICMS numa tabela de
+staging (`hiper.produto.id_cst`, `id_cfop`) e **o INSERT final em `lc_sistemas.produto` não
+leva nenhum dos dois**. O worker tinha copiado o mesmo buraco: o produto do Hiper chegava ao LC
+sem situação tributária, e o `GrupoTributacaoStep` — que monta os grupos a partir desses campos
+— colapsava a loja inteira num grupo só. É o mesmo defeito da planilha do SEBRAE (16/11/2026),
+por outro caminho.
+
+**Onde o dado mora** (base COMERCIAL DIAS, 1.150 produtos):
+
+- `regra_tributacao_icms_personalizada` — 1.059 linhas, **uma por produto**: `id_situacao_tributaria_icms`
+  (CST), `id_situacao_tributaria_simples_nacional` (CSOSN) e `aliquota_icms`.
+- `regra_tributacao_icms_padrao` — 756 linhas por par de UF. É a regra que o próprio Hiper usa
+  para quem não tem regra própria, e cobre os **91 produtos** que faltavam. Sem ela esses 91
+  iriam com 0% de ICMS, que é o oposto do que a loja cobra.
+- **O id É o código.** `situacao_tributaria_icms` tem id 0 para o código '00', depois 10, 20,
+  40, 60… — id e código são o mesmo número. Não há join a fazer; o que há é o **zero à
+  esquerda** que o número perde: sem transformar `0` em `'00'`, os 458 produtos tributados
+  integralmente cairiam todos no default.
+
+Distribuição: CST 60 / CSOSN 500 / 0% em 593 · CST 00 / CSOSN 102 / 19% em 458 · CST 40 /
+CSOSN 102 / 0% em 8 · sem regra 91.
+
+**O regime decide qual coluna vale** (regra permanente): SIMPLES lê o CSOSN (tabela B da
+`lc_sistemas.cst`), NORMAL lê o CST (tabela A). Rodando os steps contra a base restaurada, as
+1.154 linhas saem assim: SIMPLES → 593 no CSOSN 500 e 561 no 102; NORMAL → 593 no CST 60, 553
+no 00 e **8 no CST 40**, que no Simples somem dentro do 102. CFOP 355 nos 593 de ST e 289 no
+resto, nos dois regimes. É a diferença entre os regimes aparecendo em dado real.
+
+### A balança que nunca ligava
+
+`pode_balanca` saía de `id_unidade_medida = 3` chumbado no step. **Não existe unidade 3 nesta
+base** — o quilo é 16 e o litro 17. Nenhum dos 36 produtos vendidos a quilo ia para a balança.
+O script do setor usa 16, que acerta nesta base e erra na próxima.
+
+A saída é a própria origem: `unidade_medida.unidade_medida_pesavel`. Lição que vale para
+qualquer sistema: **quando a origem tem a coluna que responde a pergunta, ela ganha de
+qualquer id chumbado** — inclusive do id que o script do setor usa, porque o script foi escrito
+olhando uma base só.
