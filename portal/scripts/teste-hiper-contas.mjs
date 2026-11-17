@@ -104,15 +104,22 @@ eq(pagar.linhas[0].valor, "1107.31", "pega 'A pagar', não 'Pago'");
 eq(pagar.linhas[1].valor, "180", "pagamento parcial migra o saldo");
 eq(pagar.total, 1287.31, "total");
 
-console.log("\n-- só título em aberto entra --");
+/* "Vencida" é dívida atrasada, não dívida paga — e é o título que a loja mais quer cobrar.
+   O script do setor filtra `situação in ('aberta','vencida')`. No relatório do COMERCIAL DIAS as
+   285 linhas vieram todas "Aberta", então deixar a vencida de fora não aparecia ali: apareceria
+   no primeiro cliente com atraso, apagando justamente o mais velho. */
+console.log("\n-- só título em aberto entra, e VENCIDA está em aberto --");
 const filtrado = lerContasHiper([
   CAB_RECEBER,
   ["COMERCIAL DIAS", "FULANO", "REC-1", "", "Aberta", "01/12/2026", "100.00", "100.00", "0.00", ""],
   ["COMERCIAL DIAS", "BELTRANO", "REC-2", "", "Quitada", "01/11/2026", "80.00", "80.00", "0.00", ""],
   ["COMERCIAL DIAS", "SICRANO", "REC-3", "", "Aberta", "01/11/2026", "90.00", "0.00", "90.00", ""],
+  ["COMERCIAL DIAS", "ATRASADO", "REC-4", "", "Vencida", "01/09/2026", "70.00", "70.00", "0.00", ""],
+  ["COMERCIAL DIAS", "CANCELADO", "REC-5", "", "Cancelada", "01/10/2026", "60.00", "60.00", "0.00", ""],
 ]);
-eq(filtrado.linhas.length, 1, "só o título aberto COM saldo");
-eq(filtrado.fechadas, 1, "1 fora por situação");
+eq(filtrado.linhas.length, 2, "o aberto e o VENCIDO — os dois são dívida viva");
+eq(filtrado.total, 170, "100,00 + 70,00");
+eq(filtrado.fechadas, 2, "fora: quitada e cancelada");
 eq(filtrado.semSaldo, 1, "1 fora por saldo zerado");
 ok(filtrado.avisos.some((a) => a.includes("Aberta")), "o operador é avisado do que ficou fora");
 

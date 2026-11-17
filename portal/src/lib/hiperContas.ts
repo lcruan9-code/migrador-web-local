@@ -65,8 +65,19 @@ const CAMPO_CONTRAPARTE: Record<TipoConta, string> = {
   receber: "cliente_nome", pagar: "fornecedor_nome",
 };
 
-/** Só títulos em aberto entram — o resto é cobrança inventada (CONTRATO §5). */
-const SITUACAO_ABERTA = "aberta";
+/**
+ * As situações que o Hiper chama de "em aberto".
+ *
+ * <p><b>"Vencida" também é em aberto</b> — é dívida que passou do prazo, não dívida paga. O
+ * script do setor filtra exatamente `situação in ('aberta','vencida')`, e deixar a vencida de
+ * fora apagaria justamente o título mais antigo, que é o que a loja mais quer cobrar. No
+ * relatório do COMERCIAL DIAS as 285 linhas vieram todas como "Aberta", então o defeito não
+ * aparecia ali — apareceria no primeiro cliente com título atrasado.
+ *
+ * <p>O que NÃO entra: quitada, cancelada, estornada. Título pago não vira cobrança no LC
+ * (CONTRATO §5).
+ */
+const SITUACOES_EM_ABERTO = new Set(["aberta", "vencida", "aberto", "vencido"]);
 
 /**
  * Qual das duas listas do Hiper é esta planilha — ou `null` se não for export do Hiper.
@@ -122,7 +133,7 @@ export function lerContasHiper(aoa: unknown[][]): LeituraContas | null {
     const col = (j: number) => (j >= 0 ? (celulas.valores[j] ?? "").trim() : "");
 
     const situacao = normalizarTexto(col(iSituacao));
-    if (situacao && situacao !== SITUACAO_ABERTA) { fechadas++; continue; }
+    if (situacao && !SITUACOES_EM_ABERTO.has(situacao)) { fechadas++; continue; }
 
     const saldo = paraNumero(col(iSaldo));
     if (!(saldo > 0)) { semSaldo++; continue; }
