@@ -5,7 +5,7 @@ import type { ChangeEvent, CSSProperties } from "react";
 import * as XLSX from "xlsx";
 // Partes do envio e download vão DIRETO ao worker quando NEXT_PUBLIC_WORKER_URL
 // está definida (a função serverless da Vercel tem teto de 4,5 MB por corpo).
-import { urlPesada } from "@/lib/migracaoApi";
+import { urlPesada, enviarParte, CHUNK_PLANILHA } from "@/lib/migracaoApi";
 import { ehSysmarketTxt, lerSysmarketTxt } from "@/lib/sysmarketTxt";
 
 /* Paleta — espelha a do portal principal (page.tsx). */
@@ -644,16 +644,18 @@ export default function ExcelImportPage() {
       const blob = new Blob([payload], { type: "application/octet-stream" });
       const uuid = safeUuid();
 
-      const CHUNK = 40 * 1024 * 1024;
+      // Tamanho da parte e retentativa vêm da lib — o túnel é o mesmo e foi ele que
+      // derrubou o upload do HIPER em 17/11/2026 (ver CHUNK_BANCO).
+      const CHUNK = CHUNK_PLANILHA;
       const totalChunks = Math.max(1, Math.ceil(blob.size / CHUNK));
       for (let i = 0; i < totalChunks; i++) {
         const part = blob.slice(i * CHUNK, Math.min((i + 1) * CHUNK, blob.size));
-        const r = await fetch(urlPesada(`/api/chunk/${uuid}/${i}`), {
-          method: "POST",
-          headers: { "Content-Type": "application/octet-stream" },
-          body: part,
+        await enviarParte({
+          url: urlPesada(`/api/chunk/${uuid}/${i}`),
+          parte: part,
+          rotulo: `A parte ${i + 1} de ${totalChunks}`,
+          onLog: (m) => setLogs((l) => [...l, m]),
         });
-        if (!r.ok) throw new Error(`Falha ao enviar parte ${i + 1} (HTTP ${r.status})`);
       }
 
       setLogs((l) => [...l, "[Portal] Finalizando e iniciando importação..."]);

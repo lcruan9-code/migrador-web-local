@@ -166,13 +166,61 @@ PIS/COFINS. O script lê `situacao_tributaria_pis`/`_cofins` para colunas de sta
 produtos**, e o CST é 49 ("Outras Operações de Saída") em 629 e nulo em 521. Migrar isso não
 mudaria um grupo de tributação e gravaria um CST de saída que ninguém conferiu.
 
+## A migração rodou — e os dois números bateram (17/11/2026, 09:47)
+
+Job `c5203324` (`logs-migracoes/20261117_094659_hiper_c5203324_CONCLUIDO.log`), `.BAK` de
+98 MB + `contas-planilha.json` de 47.417 bytes, UF=AL · Inhapi · SIMPLES:
+
+| step | inseridos |
+|---|---|
+| ProdutoStep | 1.154 |
+| ClienteStep | 46 |
+| FornecedorStep | 25 |
+| ReceberStep (planilha) | **285** |
+| PagarStep (planilha) | **27** |
+
+Somando o valor dos títulos direto no `TabelasParaImportacao.sql` gerado:
+**receber R$ 19.850,69** e **pagar R$ 13.936,82** — exatamente o que o relatório do Hiper
+mostra. O desenho banco-para-o-cadastro + planilha-para-as-contas está provado ponta a ponta.
+
+(Os 46 clientes e 25 fornecedores vêm do CADASTRO do banco; os 44/10 estimados antes eram
+só as contrapartes que aparecem nas duas listas de contas.)
+
+## O upload que falhava depois disso (17/11/2026, tarde)
+
+As três tentativas seguintes morreram com **"Falha de rede no envio"** sem um byte do `.BAK`
+chegar — e o `contas-planilha.json` de 47 KB chegava sempre (está nos três `chunks-*` do
+TEMP). **Não era o worker nem o arquivo: era o túnel.** Medido com `curl`, com o worker de pé:
+
+| caminho | resultado |
+|---|---|
+| worker local `127.0.0.1:8080`, 50 MB | HTTP 200 em **0,11 s** |
+| túnel, 8 MB, 12 tentativas | 8 ok em ~4,5 s (1,8 MB/s) · **4 travadas a ~40 KB/s** |
+| túnel, 12 / 16 / 24 / 50 MB | travaram e morreram |
+
+Cerca de **1/3 das requisições entra num arrasto de ~40 KB/s e nunca termina**, e a travada
+abandonada é sempre seguida de uma rápida. Com parte de 50 MB nesse estado nada cabe nos
+~100 s que a Cloudflare dá à origem; e **uma parte ruim derrubava o upload inteiro**, porque
+não havia retentativa nenhuma — o operador recomeçava do zero.
+
+Correção no portal (`lib/migracaoApi.ts`, usada também por `/classico` e `/excel`):
+parte de **8 MB** (era 50/40), teto de **45 s por tentativa** (`xhr.timeout`, que não existia)
+e até **6 tentativas por parte**. Reenviar a mesma parte é seguro: o worker grava cada índice
+no seu próprio arquivo.
+
+**Prova com o `.BAK` real pelo túnel real** (script `prova-upload.sh`, mesma política):
+13 partes, **todas subiram**, com retentativas pelo caminho — a política funciona no túnel
+no estado ruim em que ele está hoje.
+
+> O túnel em si continua ruim (só 1 conexão registrada, `connIndex=0`). Reiniciar
+> `deploy/Publicar-Producao.ps1` troca a URL e republica o portal — isso é decisão de quem
+> publica, e o portal agora aguenta sem isso.
+
 ## PRÓXIMA AÇÃO EXATA
 
-Rodar a migração do COMERCIAL DIAS no portal: `.BAK` + os dois CSVs, e conferir no LC
-**285 títulos a receber somando R$ 19.850,69** e **27 a pagar somando R$ 13.936,82**, com
-44 clientes e 10 fornecedores de contrapartida. O cadastro já está provado contra a base
-restaurada (1.154 produtos, tributação conferida nos dois regimes).
+Nada pendente no HIPER. Se aparecer outro cliente Hiper, o caminho é o mesmo: `.BAK` no
+primeiro campo e os dois relatórios de contas nos outros dois.
 
 ## Último ponto seguro
 
-Commit das correções do Hiper + detector de versão (ver `git log`).
+Commit do upload resiliente (parte de 8 MB + retentativa) — ver `git log`.

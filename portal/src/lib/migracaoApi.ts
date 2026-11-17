@@ -46,10 +46,27 @@ const BASE_WORKER = (process.env.NEXT_PUBLIC_WORKER_URL ?? "").replace(/\/+$/, "
 /** Monta a URL de um endpoint pesado (direto no worker quando configurado). */
 export const urlPesada = (caminho: string) => `${BASE_WORKER}${caminho}`;
 
-/** Tamanho do chunk do fluxo de banco (igual ao portal atual). */
-export const CHUNK_BANCO = 50 * 1024 * 1024;
-/** Tamanho do chunk do fluxo de planilha (igual ao /excel atual). */
-export const CHUNK_PLANILHA = 40 * 1024 * 1024;
+/**
+ * Tamanho da parte do upload.
+ *
+ * Era 50 MB (e 40 MB na planilha) e virou 8 MB em 17/11/2026, depois de o HIPER
+ * (.BAK de 98 MB) falhar três vezes seguidas com "Falha de rede no envio" sem nem
+ * um byte chegar ao worker.
+ *
+ * O QUE FOI MEDIDO, no túnel real, com o worker de pé (`curl` direto, sem navegador):
+ *   worker local (127.0.0.1:8080), 50 MB  → HTTP 200 em 0,11 s
+ *   túnel, 8 MB, 12 tentativas            → 8 ok em ~4,5 s (1,8 MB/s) · 4 travadas
+ *   túnel, 12 / 16 / 24 / 50 MB           → travaram em ~40 KB/s e morreram
+ *
+ * Ou seja: o worker não tem culpa, e não é falta de banda — ~1/3 das requisições
+ * entra num arrasto de ~40 KB/s e nunca termina. Nesse estado um chunk de 50 MB NUNCA
+ * cabe nos ~100 s que a Cloudflare dá à origem; de 8 MB cabe com folga de 20×.
+ * A tentativa travada que é abandonada volta rápida na seguinte — por isso o
+ * `enviarParte` abaixo existe. Parte menor também barateia cada retentativa.
+ */
+export const CHUNK_BANCO = 8 * 1024 * 1024;
+/** Mesma decisão do banco — o transporte é o mesmo. */
+export const CHUNK_PLANILHA = 8 * 1024 * 1024;
 /**
  * Acima disto (ou havendo .LDF) o upload vai fatiado + finalize.
  *
@@ -94,21 +111,96 @@ export function xhrUpload(
   onProgress: (loaded: number, total: number) => void,
   signal?: AbortSignal,
   contentType?: string,
+  tempoMaximoMs?: number,
 ): Promise<UpResp> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
     if (contentType) xhr.setRequestHeader("Content-Type", contentType);
+    // Sem isto o XHR espera para sempre. Com o túnel arrastando a ~40 KB/s, quem corta é a
+    // Cloudflare aos ~100 s — e o que chega ao navegador é um erro de rede seco, sem status.
+    if (tempoMaximoMs) xhr.timeout = tempoMaximoMs;
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded, e.total); };
     xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, text: xhr.responseText });
     xhr.onerror = () => reject(new Error("Falha de rede no envio"));
+    xhr.ontimeout = () => reject(Object.assign(
+      new Error(`A parte passou de ${Math.round((tempoMaximoMs ?? 0) / 1000)} s sem terminar`),
+      { name: "TimeoutError" }));
     xhr.onabort = () => reject(Object.assign(new Error("AbortError"), { name: "AbortError" }));
     if (signal) {
-      if (signal.aborted) { xhr.abort(); return; }
+      // Antes do `send` o `abort()` não dispara `onabort` — só saía do `if` e a Promise
+      // ficava pendurada para sempre. Com retentativa isso prenderia o laço inteiro.
+      if (signal.aborted) {
+        reject(Object.assign(new Error("AbortError"), { name: "AbortError" }));
+        return;
+      }
       signal.addEventListener("abort", () => xhr.abort());
     }
     xhr.send(body);
   });
+}
+
+/**
+ * Teto de cada TENTATIVA de parte. Medido em 17/11/2026 no túnel: 8 MB saudáveis levam
+ * 4,2 a 6,4 s. 45 s é ~8× isso — aguenta uma linha ruim de verdade (180 KB/s) e ainda
+ * assim desiste bem antes dos ~100 s em que a Cloudflare mata a requisição.
+ */
+export const TEMPO_MAX_PARTE_MS = 45_000;
+/** 1/3 das tentativas trava. Com 6, a chance de uma parte não passar é ~0,1%. */
+export const TENTATIVAS_PARTE = 6;
+
+/**
+ * Envia UMA parte do upload, insistindo quando o túnel engasga.
+ *
+ * Por que existe: até 17/11/2026 uma única requisição ruim derrubava o upload inteiro — o
+ * .BAK de 98 MB do HIPER morria com "Falha de rede no envio" e o operador recomeçava do
+ * zero, três vezes seguidas. E a medição mostrou que a tentativa travada é abandonável:
+ * das 12 tentativas de 8 MB, as 4 que arrastaram a ~40 KB/s foram SEMPRE seguidas de uma
+ * rápida. Repetir a mesma parte é seguro porque o worker grava cada índice no seu próprio
+ * arquivo (`chunk-aux`/`chunk` por nome e índice): reenviar sobrescreve, não duplica.
+ */
+export async function enviarParte(opcoes: {
+  url: string;
+  parte: Blob;
+  /** Como a parte aparece no log do operador, ex.: "parte 3 de 13". */
+  rotulo: string;
+  onProgress?: (loaded: number) => void;
+  onLog?: (msg: string) => void;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const { url, parte, rotulo, onProgress, onLog, signal } = opcoes;
+  let ultimaFalha = "";
+
+  for (let tentativa = 1; tentativa <= TENTATIVAS_PARTE; tentativa++) {
+    let fatal: Error | null = null;
+    try {
+      const r = await xhrUpload(
+        url, parte, (loaded) => onProgress?.(loaded), signal,
+        "application/octet-stream", TEMPO_MAX_PARTE_MS,
+      );
+      if (r.ok) return;
+      // 4xx é recusa do servidor (nome inválido, job desconhecido): insistir não resolve.
+      if (r.status < 500) fatal = new Error(`${rotulo} recusada pelo servidor: HTTP ${r.status}`);
+      else ultimaFalha = `HTTP ${r.status}`;
+    } catch (e) {
+      const err = e as Error;
+      if (err.name === "AbortError") fatal = err;   // foi o operador que cancelou
+      else ultimaFalha = err.message;
+    }
+    if (fatal) throw fatal;
+
+    if (tentativa < TENTATIVAS_PARTE) {
+      onLog?.(`[Portal] ${rotulo}: ${ultimaFalha}. Tentando de novo `
+            + `(${tentativa + 1}ª de ${TENTATIVAS_PARTE})...`);
+      await new Promise((r) => setTimeout(r, 1000 * tentativa));
+    }
+  }
+
+  throw new Error(
+    `${rotulo} não subiu depois de ${TENTATIVAS_PARTE} tentativas (última: ${ultimaFalha}). `
+    + "O túnel entre o site e o servidor está derrubando o envio — quem publica o worker "
+    + "precisa reiniciar o túnel (deploy/Publicar-Producao.ps1).",
+  );
 }
 
 /* ─── Consultas simples ────────────────────────────────────────────────────── */
@@ -418,13 +510,13 @@ export async function enviarMigracaoBanco({
         { type: "application/octet-stream" });
       onLog(`[Portal] Enviando as contas da planilha (${contasPlanilha.receber.length} a receber, `
           + `${contasPlanilha.pagar.length} a pagar)...`);
-      const r = await xhrUpload(
-        urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(ARQUIVO_CONTAS_PLANILHA)}/0`),
-        corpo,
-        () => onProgresso({ pct: 0, texto: "Enviando as contas da planilha…" }),
-        signal, "application/octet-stream",
-      );
-      if (!r.ok) throw new Error(`Envio das contas da planilha falhou: HTTP ${r.status}`);
+      await enviarParte({
+        url: urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(ARQUIVO_CONTAS_PLANILHA)}/0`),
+        parte: corpo,
+        rotulo: "O envio das contas da planilha",
+        onProgress: () => onProgresso({ pct: 0, texto: "Enviando as contas da planilha…" }),
+        onLog, signal,
+      });
     }
 
     // 1) Arquivo auxiliar (.LDF do SQL Server), quando houver.
@@ -435,16 +527,16 @@ export async function enviarMigracaoBanco({
       for (let i = 0; i < partes; i++) {
         const ini = i * CHUNK_BANCO;
         const parte = ldf.slice(ini, Math.min(ini + CHUNK_BANCO, ldf.size));
-        const r = await xhrUpload(
-          urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(ldf.name)}/${i}`),
+        await enviarParte({
+          url: urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(ldf.name)}/${i}`),
           parte,
-          (loaded) => onProgresso({
+          rotulo: `O .LDF (parte ${i + 1} de ${partes})`,
+          onProgress: (loaded) => onProgresso({
             pct: Math.round(((ini + loaded) / ldf.size) * 100),
             texto: `.LDF ${mb(ini + loaded)} / ${mb(ldf.size)} MB · parte ${i + 1} de ${partes}`,
           }),
-          signal, "application/octet-stream",
-        );
-        if (!r.ok) throw new Error(`Envio do .LDF (parte ${i + 1}) falhou: HTTP ${r.status}`);
+          onLog, signal,
+        });
       }
     }
 
@@ -454,16 +546,16 @@ export async function enviarMigracaoBanco({
     for (let i = 0; i < partes; i++) {
       const ini = i * CHUNK_BANCO;
       const fim = Math.min(ini + CHUNK_BANCO, arquivo.size);
-      const r = await xhrUpload(
-        urlPesada(`/api/chunk/${jobUuid}/${i}`),
-        arquivo.slice(ini, fim),
-        (loaded) => onProgresso({
+      await enviarParte({
+        url: urlPesada(`/api/chunk/${jobUuid}/${i}`),
+        parte: arquivo.slice(ini, fim),
+        rotulo: `A parte ${i + 1} de ${partes}`,
+        onProgress: (loaded) => onProgresso({
           pct: Math.round(((ini + loaded) / arquivo.size) * 100),
           texto: `${mb(ini + loaded)} / ${mb(arquivo.size)} MB · parte ${i + 1} de ${partes}`,
         }),
-        signal, "application/octet-stream",
-      );
-      if (!r.ok) throw new Error(`Chunk ${i + 1} falhou: HTTP ${r.status}`);
+        onLog, signal,
+      });
     }
 
     // 3) Pergunta o que so' da' para saber com o arquivo la' (ex.: local de estoque).
@@ -536,13 +628,12 @@ export async function enviarPlanilhas({
 
   for (let i = 0; i < partes; i++) {
     const parte = blob.slice(i * CHUNK_PLANILHA, Math.min((i + 1) * CHUNK_PLANILHA, blob.size));
-    const r = await fetch(urlPesada(`/api/chunk/${uuid}/${i}`), {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: parte,
-      signal,
+    await enviarParte({
+      url: urlPesada(`/api/chunk/${uuid}/${i}`),
+      parte,
+      rotulo: `A parte ${i + 1} de ${partes}`,
+      onLog, signal,
     });
-    if (!r.ok) throw new Error(`Falha ao enviar parte ${i + 1} (HTTP ${r.status})`);
     onProgresso?.({ pct: Math.round(((i + 1) / partes) * 100), texto: `parte ${i + 1} de ${partes}` });
   }
 
@@ -640,16 +731,16 @@ export async function enviarUnificacao({
       const ini = i * CHUNK_BANCO;
       const fim = Math.min(ini + CHUNK_BANCO, f.size);
       const base = enviados + ini;
-      const r = await xhrUpload(
-        urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(f.name)}/${i}`),
-        f.slice(ini, fim),
-        (loaded) => onProgresso({
+      await enviarParte({
+        url: urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(f.name)}/${i}`),
+        parte: f.slice(ini, fim),
+        rotulo: `${f.name} (parte ${i + 1} de ${partes})`,
+        onProgress: (loaded) => onProgresso({
           pct: Math.round(((base + loaded) / totalBytes) * 100),
           texto: `${f.name} · ${mb(base + loaded)} / ${mb(totalBytes)} MB`,
         }),
-        signal, "application/octet-stream",
-      );
-      if (!r.ok) throw new Error(`Envio de ${f.name} (parte ${i + 1}) falhou: HTTP ${r.status}`);
+        onLog, signal,
+      });
     }
     enviados += f.size;
   }
@@ -860,16 +951,16 @@ export async function enviarExtracao({
   for (let i = 0; i < partes; i++) {
     const ini = i * CHUNK_BANCO;
     const fim = Math.min(ini + CHUNK_BANCO, banco.size);
-    const r = await xhrUpload(
-      urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(banco.name)}/${i}`),
-      banco.slice(ini, fim),
-      (loaded) => onProgresso({
+    await enviarParte({
+      url: urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(banco.name)}/${i}`),
+      parte: banco.slice(ini, fim),
+      rotulo: `${banco.name} (parte ${i + 1} de ${partes})`,
+      onProgress: (loaded) => onProgresso({
         pct: Math.round(((ini + loaded) / banco.size) * 100),
         texto: `${banco.name} · ${mb(ini + loaded)} / ${mb(banco.size)} MB`,
       }),
-      signal, "application/octet-stream",
-    );
-    if (!r.ok) throw new Error(`Envio de ${banco.name} (parte ${i + 1}) falhou: HTTP ${r.status}`);
+      onLog, signal,
+    });
   }
 
   onProgresso({ pct: 100, texto: "Banco enviado. Preparando a extração…" });

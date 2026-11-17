@@ -55,16 +55,21 @@ const num = (src, re) => {
   const m = src.match(re);
   return m ? m[1].replace(/[\s_]/g, "") : null;
 };
-const chunkAntigo = num(paginaAntiga, /CHUNK_SIZE\s*=\s*([\d\s*]+)\*\s*1024\s*\*\s*1024/);
 const limiarAntigo = num(paginaAntiga, /file\.size\s*>\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
-const chunkExcelAntigo = num(excelAntigo, /CHUNK\s*=\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
-const chunkNovo = num(libNova, /CHUNK_BANCO\s*=\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
 const limiarNovo = num(libNova, /LIMIAR_CHUNK\s*=\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
-const chunkExcelNovo = num(libNova, /CHUNK_PLANILHA\s*=\s*([\d]+)\s*\*\s*1024\s*\*\s*1024/);
-
-check(chunkAntigo === chunkNovo, `chunk banco: antigo=${chunkAntigo}MB novo=${chunkNovo}MB`);
 check(limiarAntigo === limiarNovo, `limiar chunk: antigo=${limiarAntigo}MB novo=${limiarNovo}MB`);
-check(chunkExcelAntigo === chunkExcelNovo, `chunk planilha: antigo=${chunkExcelAntigo}MB novo=${chunkExcelNovo}MB`);
+
+// Desde 17/11/2026 as telas antigas NAO repetem o numero: importam a constante da lib.
+// Repetir o valor foi o que deixou 50 MB em tres lugares quando o tunel so' aguentava 8.
+// O contrato agora e' mais forte — um valor so', num lugar so'.
+check(/CHUNK_SIZE\s*=\s*CHUNK_BANCO/.test(paginaAntiga),
+  "tela antiga usa CHUNK_BANCO da lib (sem numero proprio)");
+check(/CHUNK\s*=\s*CHUNK_PLANILHA/.test(excelAntigo),
+  "tela /excel usa CHUNK_PLANILHA da lib (sem numero proprio)");
+// E as duas tem de passar pelo enviarParte: sem ele, uma requisicao ruim mata o upload
+// inteiro, que foi o defeito do HIPER (.BAK de 98 MB, tres tentativas perdidas).
+check(/enviarParte\(/.test(paginaAntiga), "tela antiga envia parte com retentativa");
+check(/enviarParte\(/.test(excelAntigo), "tela /excel envia parte com retentativa");
 
 /* 4) Payload do Excel: sistema fixo e filename fixo. */
 console.log("\n[4] Payload do fluxo Excel");

@@ -1111,3 +1111,40 @@ A saída é a própria origem: `unidade_medida.unidade_medida_pesavel`. Lição 
 qualquer sistema: **quando a origem tem a coluna que responde a pergunta, ela ganha de
 qualquer id chumbado** — inclusive do id que o script do setor usa, porque o script foi escrito
 olhando uma base só.
+
+## "Falha de rede no envio": o túnel, não o arquivo (17/11/2026)
+
+A mesma migração do HIPER que rodou de manhã (job `c5203324`, 98 MB, 285 títulos a receber
+e 27 a pagar, totais conferidos) passou a falhar à tarde com **"Falha de rede no envio"**,
+três vezes seguidas, sem um byte do `.BAK` chegar ao worker.
+
+**Como achar de que lado está o problema, sem adivinhar:** mande a MESMA requisição pelos
+dois caminhos.
+
+```bash
+# direto no worker (nunca use a porta 3306; o worker é a 8080)
+curl -o /dev/null -w "%{http_code} %{time_total}s\n" --max-time 300 -X POST \
+  -H "Content-Type: application/octet-stream" --data-binary @bloco50.bin \
+  http://127.0.0.1:8080/api/chunk/teste/0
+
+# pelo túnel (a URL está em deploy/estado/url-atual.txt)
+curl -o /dev/null -w "%{http_code} %{time_total}s\n" --max-time 300 -X POST \
+  -H "Content-Type: application/octet-stream" --data-binary @bloco50.bin \
+  "$(cat deploy/estado/url-atual.txt)/api/chunk/teste/0"
+```
+
+Local: **0,11 s**. Túnel: 164 s e morreu. Repetindo 12 vezes com 8 MB: **8 passaram em ~4,5 s
+(1,8 MB/s) e 4 travaram a ~40 KB/s e não terminaram** — e a travada abandonada era SEMPRE
+seguida de uma rápida. Não é banda; é a requisição que entra num arrasto.
+
+**O que isso ensina sobre upload por túnel:**
+
+1. **Parte grande é aposta.** Nesse estado, 50 MB não cabe nos ~100 s que a Cloudflare dá à
+   origem; 8 MB cabe com folga de 20×.
+2. **Sem `xhr.timeout` o navegador espera para sempre** e quem corta é a Cloudflare — e o que
+   chega ao JS é um erro de rede seco, sem status. Por isso a mensagem não ajudava ninguém.
+3. **Retentativa por parte é obrigatória**, não luxo: sem ela uma requisição ruim em treze
+   joga fora 98 MB já enviados. Reenviar a mesma parte é seguro porque o worker grava cada
+   índice no seu próprio arquivo.
+4. **O arquivo pequeno mente.** O auxiliar de 47 KB subia sempre; só o grande falhava. Se a
+   conclusão sair de "o pequeno passou, logo a rede está boa", ela sai errada.

@@ -3,7 +3,9 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 // Upload de partes e download vão DIRETO ao worker quando NEXT_PUBLIC_WORKER_URL
 // está definida (a função serverless da Vercel tem teto de 4,5 MB por corpo).
-import { urlPesada } from "@/lib/migracaoApi";
+// O tamanho da parte e a retentativa são os MESMOS da tela nova — o transporte é o mesmo
+// túnel, e foi ele que derrubou o upload do HIPER em 17/11/2026 (ver CHUNK_BANCO).
+import { urlPesada, enviarParte, CHUNK_BANCO } from "@/lib/migracaoApi";
 
 /* ─── Types ─────────────────────────────────────────────────── */
 type JobStatus = "idle" | "PENDENTE" | "FILA" | "PROCESSANDO" | "CONCLUIDO" | "ERRO" | "CANCELADO";
@@ -999,9 +1001,12 @@ export default function Home() {
 
     const controller = new AbortController();
     uploadCtrlRef.current = controller;
-    const timeoutId  = setTimeout(() => controller.abort(), 600_000);
+    // Teto do upload INTEIRO (o de cada parte é o TEMPO_MAX_PARTE_MS da lib). Eram 10 min,
+    // que já não davam para um .LDF de 2,5 GB (RM Sistemas) nem na melhor banda medida —
+    // e com retentativa de parte passam mais fácil ainda. 2 h só evita a aba presa.
+    const timeoutId  = setTimeout(() => controller.abort(), 7_200_000);
 
-    const CHUNK_SIZE = 50 * 1024 * 1024;
+    const CHUNK_SIZE = CHUNK_BANCO;
     // Com .LDF (SQL Server) usamos sempre o fluxo chunk+finalize (suporta o auxiliar).
     // O limiar era 80 MB: o POST único de /api/processar tem de subir o arquivo
     // inteiro E o worker parsear o multipart dentro dos 100 s que a Cloudflare dá
@@ -1038,16 +1043,18 @@ export default function Home() {
             const start = i * CHUNK_SIZE;
             const end   = Math.min(start + CHUNK_SIZE, fileLdf.size);
             const part  = fileLdf.slice(start, end);
-            const auxRes = await xhrUpload(
-              urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(fileLdf.name)}/${i}`), part,
-              (loaded) => {
+            await enviarParte({
+              url: urlPesada(`/api/chunk-aux/${jobUuid}/${encodeURIComponent(fileLdf.name)}/${i}`),
+              parte: part,
+              rotulo: `O .LDF (parte ${i + 1} de ${ldfChunks})`,
+              onProgress: (loaded) => {
                 const enviado = start + loaded;
                 setUploadPct(Math.round((enviado / fileLdf.size) * 100));
                 setUploadInfo(`.LDF ${(enviado / 1048576).toFixed(0)} / ${ldfMB} MB · parte ${i + 1} de ${ldfChunks}`);
               },
-              controller.signal, "application/octet-stream",
-            );
-            if (!auxRes.ok) throw new Error(`Envio do .LDF (parte ${i + 1}) falhou: HTTP ${auxRes.status}`);
+              onLog: (m) => setLogs((l) => [...l, m]),
+              signal: controller.signal,
+            });
           }
         }
 
@@ -1063,16 +1070,18 @@ export default function Home() {
             ...l.filter((x) => !x.startsWith("[Portal] Enviando parte")),
             `[Portal] Enviando parte ${i + 1}/${totalChunks} (${chunkMB} MB)...`,
           ]);
-          const chunkRes = await xhrUpload(
-            urlPesada(`/api/chunk/${jobUuid}/${i}`), chunk,
-            (loaded) => {
+          await enviarParte({
+            url: urlPesada(`/api/chunk/${jobUuid}/${i}`),
+            parte: chunk,
+            rotulo: `A parte ${i + 1} de ${totalChunks}`,
+            onProgress: (loaded) => {
               const enviado = start + loaded;                    // bytes acumulados
               setUploadPct(Math.round((enviado / file.size) * 100));
               setUploadInfo(`${(enviado / 1048576).toFixed(0)} / ${totalMB} MB · parte ${i + 1} de ${totalChunks}`);
             },
-            controller.signal, "application/octet-stream",
-          );
-          if (!chunkRes.ok) throw new Error(`Chunk ${i + 1} falhou: HTTP ${chunkRes.status}`);
+            onLog: (m) => setLogs((l) => [...l, m]),
+            signal: controller.signal,
+          });
           setUploadPct(Math.round((end / file.size) * 100));
         }
 
