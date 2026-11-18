@@ -107,6 +107,7 @@
 | smallstart | smallstart | firebird (padrão) | MigracaoSmallstart | Cadastros Cliente Financeiro Fornecedor Produto |
 | solucaomendes | solucaomendes | firebird (padrão) | MigracaoSolucaoMendes | Cadastro Categoria Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | ssrestro | ssrestro | sqlserver | MigracaoSsrestro | Categoria Cliente Fornecedor Pagar Produto Receber Subcategoria Unidade |
+| tcl | tcl | mysqldump | MigracaoTcl | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | sti3 | sti3 | mysqldump | MigracaoSti3 | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | supermarket | supermarket | mysqldump | MigracaoSupermarket | Categoria Cliente CstCfop Fornecedor Produto Unidade |
 | supernet | supernet | postgres | MigracaoSupernet | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Produto Receber Unidade |

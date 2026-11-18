@@ -427,6 +427,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("tcl".equalsIgnoreCase(sistema)) {
+            // TCL ERP — origem MySQL via dump .sql (schema tclerp, SQLyog de MySQL 5.1)
+            // restaurado em container 5.7. PRODUTO/CLIENTE/FORNECEDOR + RECEBER (so' com saldo)
+            // + PAGAR + lookups (UNIDADE/CATEGORIA/FABRICANTE/NCM/CEST). Tributacao lida das
+            // tabelas tribut_* da origem (CSOSN para SIMPLES, CST para NORMAL), nao chumbada.
+            // Titulo liga por fornecedor.ID / cliente.ID — nunca por nome nem por pessoa.ID.
+            // Isolado em br.com.lcsistemas.syspdv.tcl.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.tcl.MigracaoTcl(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("supermarket".equalsIgnoreCase(sistema)) {
             // SUPERMARKET / Sam System — origem MySQL via dump .sql (schema supermarketdb)
             // restaurado em container 5.7. Dump gerado do Access 97. PRODUTO (mercadorias+

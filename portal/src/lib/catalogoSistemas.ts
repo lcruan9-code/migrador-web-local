@@ -143,6 +143,7 @@ export const SISTEMAS: Sistema[] = [
   // ── MySQL ──
   { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip · .xlsx",   sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
+  { value: "tcl",      grupo: "mysql",     label: "TCL ERP",                arquivo: ".sql",           sigla: "TC" },
   { value: "i9amazon", grupo: "mysql",     label: "I9 Amazon / I9 Empresa", arquivo: ".sql",           sigla: "IA" },
   { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
   { value: "sysloja",  grupo: "mysql",     label: "SYS LOJA / Tk2000",      arquivo: ".sql",           sigla: "SL" },
@@ -359,7 +360,7 @@ export const CONTAS_HIPER_SLOTS = [
   { tipo: "receber" as const, label: "Contas a receber (relatório do Hiper)", emoji: "💰" },
   { tipo: "pagar" as const, label: "Contas a pagar (relatório do Hiper)", emoji: "🧾" },
 ];
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
 

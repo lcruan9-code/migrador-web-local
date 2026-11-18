@@ -1172,3 +1172,50 @@ Duas consequências práticas:
    URLs no MESMO `curl` (ele reusa a conexão) — e repare no `%{num_connects}`.
 2. **A retentativa continua indispensável**, porque a primeira requisição grande sempre sai
    em conexão fria — e foi exatamente ela que matava o upload do HIPER.
+
+## TCL ERP: o id que casa por número e erra de entidade (18/11/2026)
+
+Dump SQLyog de MySQL 5.1, schema `tclerp`, 465 tabelas, 10.628 produtos.
+
+**O achado que vale para qualquer sistema.** O script do setor lia
+`fin_lancamento_pagar.ID_FORNECEDOR` como `pessoa.ID` — e o join **casa**, nos 4.150
+lançamentos, porque é número contra número. Só que o id é de `fornecedor.ID`:
+
+| leitura | casam | são mesmo de fornecedor |
+|---|---|---|
+| `fornecedor.ID` | 4.150 | **4.150** |
+| `pessoa.ID` | 4.150 | **1.119** |
+
+Os 3.031 restantes caem em pessoas que não são fornecedor, **2.594 deles no "VENDEDOR
+PADRÃO"**. Como esse não existe no cadastro do LC, sairiam em silêncio: **um terço do contas
+a pagar faltando, sem um erro no log**. É o mesmo defeito do LSI NS GESTOR, por outro caminho.
+
+**Como pegar isso em qualquer origem:** quando o financeiro aponta um id, nunca basta o join
+casar. Conte quantos dos que casam são de fato da entidade certa:
+
+```sql
+SELECT COUNT(*) FROM fin_lancamento_pagar l INNER JOIN pessoa p ON p.ID = l.ID_FORNECEDOR
+ WHERE p.FORNECEDOR = 'S';     -- 1119 de 4150  → a leitura está errada
+```
+
+E confira se os dois ids coincidem por acaso: aqui `fornecedor.ID` **nunca** é igual ao
+`ID_PESSOA` (1→3, 2→8, 3→11...), então nada disfarçaria o erro. Quando coincidem, o erro só
+aparece no cliente.
+
+### A descrição do grupo tributário mente
+
+Os grupos se chamam "ICMS - 23%", "ICMS - 25%", "ICMS - 30%" e cobram **22,50 / 27 / 33**. A
+alíquota de verdade está em `tribut_icms_uf`, por UF de destino, junto com `CSOSN_B` e
+`CST_B` — a origem já separa os dois regimes, não é preciso de-para.
+
+Duas armadilhas na leitura dessa tabela: há uma linha por **operação fiscal** e a de cupom
+fiscal vem **zerada em todos os grupos** (filtrar por UF antes de descartar as zeradas deixa o
+produto com 0% na UF do próprio cliente); e o script mapeava os grupos 1 a 6 enquanto a base
+usa 1-5 e **7**, com um deslocamento que dava ao 6 o código do 7. Os 39 produtos do grupo 7
+sairiam sem CST nenhum.
+
+### Onde o preço e o estoque NÃO estão
+
+`produto.VALOR_VENDA` é 0 ou nulo nos 10.628, e `produto.QUANTIDADE_ESTOQUE` é NULL nos
+10.628. O preço mora em `tabela_preco_produto` e o estoque em `produto_estoque`. Coluna com o
+nome certo e conteúdo vazio é pior que coluna inexistente: não dá erro, dá zero.

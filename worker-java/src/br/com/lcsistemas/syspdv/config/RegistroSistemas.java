@@ -170,6 +170,13 @@ public final class RegistroSistemas {
         // tabela B via cascata do .txt; NORMAL nao coberto pelo .txt original — ver
         // pendencia em ProsystemCstCfopStep). Isolado em br...syspdv.prosystem.
         MAP.put("prosystem", new Origem("mysqldump", "", "prosystem"));
+        // TCL ERP: dump SQLyog de MySQL 5.1 que traz CREATE DATABASE `tclerp` + USE, entao o
+        // schema restaurado se chama sempre "tclerp". PRODUTO (produto + tabela_preco_produto +
+        // produto_estoque + fornecedor_produto)/CLIENTE/FORNECEDOR + RECEBER (so' parcela com
+        // SALDO_RECEBER > 0) + PAGAR + lookups (UNIDADE/CATEGORIA/FABRICANTE/NCM/CEST).
+        // Tributacao lida das tabelas tribut_* da origem, por regime. Ligacoes por ID
+        // (fornecedor.ID e cliente.ID), nunca por nome. Isolado em br...syspdv.tcl.
+        MAP.put("tcl", new Origem("mysqldump", "", "tclerp"));
         // SYSON PDV: dump .sql que ja' traz CREATE DATABASE `banco` + USE `banco` — o schema
         // restaurado se chama sempre "banco". Produto (cadproduto, com unidade/grupo/subgrupo/
         // marca como texto)/CLIENTE/FORNECEDOR + RECEBER (venda a prazo com saldo em aprazo) +
