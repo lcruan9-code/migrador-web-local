@@ -106,6 +106,47 @@ public final class SiscomSqlUtil {
     }
 
     /**
+     * Devolve o código de barras só se ele for um GTIN de verdade; senão, vazio.
+     *
+     * <p><b>Por que isto existe.</b> Esta origem preenche {@code COD_BARRA} com o próprio
+     * código do produto completado com zeros: o item 4505 vira {@code "0000000004505"}, que
+     * tem 13 dígitos e <b>parece</b> um EAN-13 — mas o dígito verificador não fecha (daria 3,
+     * e está 5). Migrar isso enche o LC de código de barras falso: o PDV não acha o produto no
+     * leitor e, pior, um desses pode colidir com o GTIN real de outra mercadoria.
+     *
+     * <p>O descarte do preenchimento vem ANTES do dígito verificador, de propósito: ~10% dos
+     * códigos completados com zero passam no dígito por acaso, e 823 falsos entrariam.
+     *
+     * <p>Aceita GTIN-8, 12, 13 e 14, conferindo o dígito verificador (soma com peso 3 e 1 da
+     * direita para a esquerda). Qualquer outro tamanho, ou dígito que não fecha, volta vazio.
+     */
+    public static String codigoBarrasValido(String bruto, String codigoProduto) {
+        String v = digitos(bruto);
+        // Antes do dígito verificador: se for o próprio código do produto completado com
+        // zeros, não é código de barras — é preenchimento. Medido na base real: 8.207 dos
+        // 8.211 são assim, e ~10% DELES passam no dígito verificador por puro acaso. Sem esta
+        // linha, 823 códigos falsos entrariam no LC parecendo legítimos.
+        String cod = digitos(codigoProduto);
+        if (!cod.isEmpty() && v.length() > cod.length()) {
+            StringBuilder cheio = new StringBuilder(cod);
+            while (cheio.length() < v.length()) cheio.insert(0, '0');
+            if (v.equals(cheio.toString())) return "";
+        }
+        if (v.length() != 8 && v.length() != 12 && v.length() != 13 && v.length() != 14) return "";
+        boolean soZero = true;
+        for (int i = 0; i < v.length(); i++) if (v.charAt(i) != '0') { soZero = false; break; }
+        if (soZero) return "";
+
+        int soma = 0, peso = 3;
+        for (int i = v.length() - 2; i >= 0; i--) {
+            soma += (v.charAt(i) - '0') * peso;
+            peso = (peso == 3) ? 1 : 3;
+        }
+        int esperado = (10 - (soma % 10)) % 10;
+        return esperado == (v.charAt(v.length() - 1) - '0') ? v : "";
+    }
+
+    /**
      * O CEST desta origem, normalizado — ou vazio quando não dá para confiar.
      *
      * <p><b>Duas armadilhas, as duas medidas em 19/11/2026.</b> O CEST é {@code decimal} aqui,

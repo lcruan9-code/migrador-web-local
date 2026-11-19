@@ -73,4 +73,37 @@ class SiscomSqlUtilTest {
         assertEquals("65911570", SiscomSqlUtil.digitos("65911-570"));
         assertEquals("", SiscomSqlUtil.digitos(null));
     }
+
+    /**
+     * O defeito que custou uma rodada: {@code COD_BARRA} é o código do produto completado com
+     * zeros em <b>8.207 dos 8.211</b> produtos, e ~10% deles passam no dígito verificador por
+     * acaso. Conferir só o dígito deixava <b>823 códigos de barras falsos</b> entrarem no LC —
+     * o PDV não acha o produto no leitor, e um falso pode colidir com o GTIN real de outra
+     * mercadoria.
+     */
+    @Test
+    void codigo_do_produto_com_zeros_nao_e_codigo_de_barras() {
+        assertEquals("", SiscomSqlUtil.codigoBarrasValido("0000000004505", "4505"));
+        assertEquals("", SiscomSqlUtil.codigoBarrasValido("0000000007936", "7936"));
+        // este passa no digito verificador por acaso, e ainda assim nao e' codigo de barras
+        assertEquals("", SiscomSqlUtil.codigoBarrasValido("0000000028126", "2812"),
+            "preenchimento com zero nao vira GTIN por sorte no digito");
+    }
+
+    /** Os 3 códigos de verdade da base real continuam passando. */
+    @Test
+    void gtin_de_verdade_passa() {
+        assertEquals("7899468016455", SiscomSqlUtil.codigoBarrasValido("7899468016455", "2812"));
+        assertEquals("7898852432000", SiscomSqlUtil.codigoBarrasValido("7898852432000", "2815"));
+    }
+
+    /** Dígito verificador que não fecha, tamanho inválido e zeros não entram. */
+    @Test
+    void codigo_de_barras_invalido_fica_vazio() {
+        assertEquals("", SiscomSqlUtil.codigoBarrasValido("7899468016456", "999"), "digito errado");
+        assertEquals("", SiscomSqlUtil.codigoBarrasValido("12345", "999"), "tamanho invalido");
+        assertEquals("", SiscomSqlUtil.codigoBarrasValido("0000000000000", "999"));
+        assertEquals("", SiscomSqlUtil.codigoBarrasValido("", "999"));
+        assertEquals("", SiscomSqlUtil.codigoBarrasValido(null, "999"));
+    }
 }

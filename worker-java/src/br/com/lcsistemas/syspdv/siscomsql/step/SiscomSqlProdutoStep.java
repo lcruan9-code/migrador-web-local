@@ -58,6 +58,12 @@ import java.util.Map;
  *   <li><b>fornecedor:</b> {@code FORNECEDOR} preenchido nos 8.211, apontando
  *       {@code INT003.CODIGO}. Também marcado como obrigatório pelo cliente.</li>
  *   <li><b>estoque:</b> 5.807 produtos zerados, nenhum negativo, soma 11.837.</li>
+ *   <li><b>descrição:</b> {@code APLICACAO} — é o código que o FORNECEDOR usa para a peça
+ *       ("012-5102" no item 4505), pedido do cliente em 19/11/2026.</li>
+ *   <li><b>código de barras:</b> só o que passa no dígito verificador. A origem preenche
+ *       {@code COD_BARRA} com o código do produto mais zeros ({@code "0000000004505"}), que
+ *       tem 13 dígitos e parece um EAN-13 mas não fecha. Medido: <b>8.207 dos 8.211</b> são
+ *       assim, e só <b>3</b> têm GTIN de verdade.</li>
  *   <li><b>código:</b> {@code CODIGO} é {@code decimal} na origem e chega como 7936.0 —
  *       daí o {@link SiscomSqlUtil#inteiro}.</li>
  * </ul>
@@ -91,12 +97,13 @@ public class SiscomSqlProdutoStep extends StepBase {
         SiscomSqlPrecos precos = SiscomSqlPrecos.de(ctx.getConfig().getMapaPrecos());
         Integer idUnidAtacado = mapaUnid != null ? mapaUnid.get(UNIDADE_ATACADO) : null;
 
-        int ins = 0, ign = 0, err = 0, semLocal = 0, semFornecedor = 0, st = 0;
+        int ins = 0, ign = 0, err = 0, semLocal = 0, semFornecedor = 0, st = 0, semBarras = 0;
 
         PreparedStatement pst = null;
         try {
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.produto(codigo, codigo_barras, trib_genero, nome, "
+                + "descricao, "
                 + "preco_compra, preco_custo, custo_medio, preco_venda, preco_venda2, "
                 + "preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, qtd_minimapv4, "
                 + "id_unidadeatacado2, id_unidadeatacado3, id_unidadeatacado4, "
@@ -104,7 +111,7 @@ public class SiscomSqlProdutoStep extends StepBase {
                 + "local, referencia, id_unidade, id_cst, id_cfop, trib_icmsaliqsaida, "
                 + "id_ncm, id_cest, id_fabricante, id_categoria, id_fornecedor, estoque, "
                 + "observacoes, id_empresa) "
-                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'1',?,'N','N',?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
+                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'1',?,'N','N',?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
 
             for (Map<String, Object> r : SiscomSqlUtil.banco(ctx).ler(SiscomSqlUtil.T_PRODUTO)) {
                 int    codigo = SiscomSqlUtil.inteiro(r, "CODIGO");
@@ -139,9 +146,15 @@ public class SiscomSqlProdutoStep extends StepBase {
                 try {
                     int p = 1;
                     pst.setString(p++, fit(String.valueOf(codigo), 50));
-                    pst.setString(p++, fit(SiscomSqlUtil.txt(r, "COD_BARRA"), 15));
+                    // só o código de barras de verdade: ver SiscomSqlUtil.codigoBarrasValido
+                    String barras = SiscomSqlUtil.codigoBarrasValido(
+                        SiscomSqlUtil.txt(r, "COD_BARRA"), String.valueOf(codigo));
+                    if (barras.isEmpty()) semBarras++;
+                    pst.setString(p++, fit(barras, 15));
                     pst.setString(p++, fit(ncm.length() >= 2 ? ncm.substring(0, 2) : "", 3));
                     pst.setString(p++, fit(nome, 250));
+                    // APLICACAO é o código que o FORNECEDOR usa para a peça ("012-5102")
+                    pst.setString(p++, fit(SiscomSqlUtil.txt(r, "APLICACAO"), 250));
                     pst.setDouble(p++, SiscomSqlUtil.num(r, "C_INICIAL"));   // preco_compra
                     pst.setDouble(p++, SiscomSqlUtil.num(r, "C_FINAL"));     // preco_custo
                     pst.setDouble(p++, SiscomSqlUtil.num(r, "C_FINAL"));     // custo_medio
@@ -189,7 +202,8 @@ public class SiscomSqlProdutoStep extends StepBase {
         } finally { close(pst); }
 
         LOG.info("[" + getNome() + "] " + st + " produto(s) em substituicao tributaria; "
-            + semLocal + " sem localizacao na origem; " + semFornecedor + " sem fornecedor casado.");
+            + semLocal + " sem localizacao na origem; " + semFornecedor + " sem fornecedor casado; "
+            + semBarras + " sem codigo de barras valido (a origem preenche com o codigo + zeros).");
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);
