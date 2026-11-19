@@ -333,6 +333,20 @@ public class MigracaoConfig {
      * deposito DAQUELE cliente — em outro o 2 e' outra coisa, ou nem existe, e o
      * estoque vinha zerado sem ninguem notar.
      */
+    /**
+     * De-para de preco escolhido pelo operador, quando o sistema tem mais faixas de preco do
+     * que o LC e nao da' para adivinhar qual e' qual. Quatro nomes de coluna separados por
+     * virgula, na ordem preco 1, 2, 3, 4; posicao vazia = nao migrar aquele preco.
+     *
+     * <p>Hoje so' o "SISCOM" em SQL Server 2000 usa: ele tem quatro faixas calculadas sobre o
+     * mesmo custo e os nomes das colunas mentem ({@code PRECO_MINIMO} nao e' o menor). Ver
+     * {@code br.com.lcsistemas.syspdv.siscomsql.SiscomSqlPrecos}.
+     */
+    private String mapaPrecos = "";
+
+    public String  getMapaPrecos()              { return mapaPrecos; }
+    public void    setMapaPrecos(String v)      { this.mapaPrecos = v == null ? "" : v.trim(); }
+
     public Integer getLocalEstoque()            { return localEstoque; }
     public void    setLocalEstoque(Integer v)   { this.localEstoque = v; }
 

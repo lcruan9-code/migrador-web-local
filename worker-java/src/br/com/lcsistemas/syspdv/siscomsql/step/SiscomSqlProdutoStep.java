@@ -2,6 +2,7 @@ package br.com.lcsistemas.syspdv.siscomsql.step;
 
 import br.com.lcsistemas.syspdv.core.MigracaoContext;
 import br.com.lcsistemas.syspdv.core.MigracaoException;
+import br.com.lcsistemas.syspdv.siscomsql.SiscomSqlPrecos;
 import br.com.lcsistemas.syspdv.siscomsql.SiscomSqlTributacao;
 import br.com.lcsistemas.syspdv.siscomsql.SiscomSqlUtil;
 import br.com.lcsistemas.syspdv.step.StepBase;
@@ -30,10 +31,14 @@ import java.util.Map;
  * produtos com os quatro preenchidos. <b>Os nomes mentem</b>: {@code PRECO_MINIMO} não é o
  * menor e {@code PRECO2} não é o preço 2.
  *
- * <p><b>Decidido com o Ruan em 19/11/2026:</b> o preço de balcão é o mais caro e as faixas de
- * atacado descem a partir dele, que é como o LC trata preço 2 e 3 —
- * {@code preco_venda = VENDAV}, {@code preco_venda2 = PRECO2},
- * {@code preco_venda3 = PRECO_MINIMO}. A faixa {@code VENDA} (a mais barata) fica de fora.
+ * <p><b>Quem decide é o operador, na tela.</b> Cada loja usa as faixas de um jeito, então o
+ * de-para não é chumbado: o portal pergunta, depois do upload, qual coluna vira o preço 1, 2,
+ * 3 e 4 do LC — e permite não migrar alguma. O padrão, quando ninguém escolhe, é a escada
+ * inteira do mais caro ao mais barato (VENDAV, PRECO2, PRECO_MINIMO, VENDA). Ver
+ * {@link SiscomSqlPrecos}.
+ *
+ * <p>O <b>custo</b> não entra nessa escolha porque não é ambíguo: {@code C_INICIAL} é o preço
+ * de compra do LC e {@code C_FINAL} é o custo, sempre.
  *
  * <h3>O que o cliente pediu, e por que é constante</h3>
  *
@@ -59,9 +64,9 @@ import java.util.Map;
  */
 public class SiscomSqlProdutoStep extends StepBase {
 
-    /** A origem não tem faixa por quantidade: o cliente definiu 1 para as duas. */
+    /** A origem não tem faixa por quantidade: o cliente definiu 1 para todas. */
     static final double QTD_MINIMA_ATACADO = 1.0;
-    /** A origem não tem unidade de atacado: o cliente definiu UN para as duas. */
+    /** A origem não tem unidade de atacado: o cliente definiu UN para todas. */
     static final String UNIDADE_ATACADO = "UN";
 
     @Override public String getNome() { return "ProdutoStep"; }
@@ -83,6 +88,7 @@ public class SiscomSqlProdutoStep extends StepBase {
             (Map<Integer, Integer>) ctx.get(SiscomSqlUtil.MAPA_FORNECEDOR);
 
         SiscomSqlTributacao trib = SiscomSqlTributacao.carregar(my, ctx);
+        SiscomSqlPrecos precos = SiscomSqlPrecos.de(ctx.getConfig().getMapaPrecos());
         Integer idUnidAtacado = mapaUnid != null ? mapaUnid.get(UNIDADE_ATACADO) : null;
 
         int ins = 0, ign = 0, err = 0, semLocal = 0, semFornecedor = 0, st = 0;
@@ -92,12 +98,13 @@ public class SiscomSqlProdutoStep extends StepBase {
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.produto(codigo, codigo_barras, trib_genero, nome, "
                 + "preco_compra, preco_custo, custo_medio, preco_venda, preco_venda2, "
-                + "preco_venda3, qtd_minimapv2, qtd_minimapv3, id_unidadeatacado2, "
-                + "id_unidadeatacado3, ativo, datahora_cadastro, pode_balanca, pode_fracionado, "
+                + "preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, qtd_minimapv4, "
+                + "id_unidadeatacado2, id_unidadeatacado3, id_unidadeatacado4, "
+                + "ativo, datahora_cadastro, pode_balanca, pode_fracionado, "
                 + "local, referencia, id_unidade, id_cst, id_cfop, trib_icmsaliqsaida, "
                 + "id_ncm, id_cest, id_fabricante, id_categoria, id_fornecedor, estoque, "
                 + "observacoes, id_empresa) "
-                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'1',?,'N','N',?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
+                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'1',?,'N','N',?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
 
             for (Map<String, Object> r : SiscomSqlUtil.banco(ctx).ler(SiscomSqlUtil.T_PRODUTO)) {
                 int    codigo = SiscomSqlUtil.inteiro(r, "CODIGO");
@@ -138,13 +145,18 @@ public class SiscomSqlProdutoStep extends StepBase {
                     pst.setDouble(p++, SiscomSqlUtil.num(r, "C_INICIAL"));   // preco_compra
                     pst.setDouble(p++, SiscomSqlUtil.num(r, "C_FINAL"));     // preco_custo
                     pst.setDouble(p++, SiscomSqlUtil.num(r, "C_FINAL"));     // custo_medio
-                    pst.setDouble(p++, SiscomSqlUtil.num(r, "VENDAV"));        // preço 1
-                    pst.setDouble(p++, SiscomSqlUtil.num(r, "PRECO2"));        // preço 2
-                    pst.setDouble(p++, SiscomSqlUtil.num(r, "PRECO_MINIMO"));  // preço 3
-                    pst.setDouble(p++, QTD_MINIMA_ATACADO);
-                    pst.setDouble(p++, QTD_MINIMA_ATACADO);
-                    setIntOuNulo(pst, p++, idUnidAtacado);
-                    setIntOuNulo(pst, p++, idUnidAtacado);
+                    // preço 1 a 4: a coluna de cada um sai da escolha do operador
+                    for (int n = 1; n <= SiscomSqlPrecos.QUANTOS; n++) {
+                        String col = precos.coluna(n);
+                        pst.setDouble(p++, col.isEmpty() ? 0.0 : SiscomSqlUtil.num(r, col));
+                    }
+                    // a quantidade mínima e a unidade de atacado só fazem sentido onde há preço
+                    for (int n = 2; n <= SiscomSqlPrecos.QUANTOS; n++) {
+                        pst.setDouble(p++, precos.coluna(n).isEmpty() ? 0.0 : QTD_MINIMA_ATACADO);
+                    }
+                    for (int n = 2; n <= SiscomSqlPrecos.QUANTOS; n++) {
+                        setIntOuNulo(pst, p++, precos.coluna(n).isEmpty() ? null : idUnidAtacado);
+                    }
                     if (cadastro.isEmpty()) pst.setNull(p++, Types.VARCHAR);
                     else pst.setString(p++, cadastro + " 00:00:00");
                     pst.setString(p++, fit(local, 80));

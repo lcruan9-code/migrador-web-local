@@ -325,6 +325,32 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata", "atualsistemas", "lestore", "supernet"]);
+/**
+ * Sistemas em que o operador escolhe QUAL coluna de preço da origem vira cada preço do LC.
+ *
+ * Existe porque há origem com mais faixas de preço do que o LC e com nomes que mentem. No
+ * "SISCOM" em SQL Server 2000 são quatro faixas calculadas sobre o mesmo custo
+ * (`C_FINAL × margem`), e `PRECO_MINIMO` não é o menor nem `PRECO2` é o preço 2 — medido em
+ * 19/11/2026: VENDA < PRECO_MINIMO < PRECO2 < VENDAV em 7.568 de ~7.900 produtos. Cada loja
+ * usa as faixas de um jeito, então chumbar o de-para acerta num cliente e erra no seguinte.
+ */
+export const PRECOS_DA_ORIGEM: Record<string, { valor: string; label: string }[]> = {
+  siscomsql: [
+    { valor: "VENDAV",       label: "VENDAV — a mais cara (margem 1)" },
+    { valor: "PRECO2",       label: "PRECO2 — margem 2" },
+    { valor: "PRECO_MINIMO", label: "PRECO_MINIMO — margem 3" },
+    { valor: "VENDA",        label: "VENDA — a mais barata (margem 4)" },
+  ],
+};
+
+/** Escolha inicial: a escada inteira, do mais caro para o mais barato. */
+export const PRECOS_PADRAO: Record<string, string[]> = {
+  siscomsql: ["VENDAV", "PRECO2", "PRECO_MINIMO", "VENDA"],
+};
+
+/** O sistema pergunta o de-para de preço? */
+export const exigeEscolhaDePreco = (sistema: string) => sistema in PRECOS_DA_ORIGEM;
+
 export const SISTEMAS_SQLSERVER = new Set(["siscomsql", "vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 

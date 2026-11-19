@@ -26,6 +26,9 @@ import {
   SISTEMAS_POR_PAGINA, sistemasDoGrupo, paginasDoGrupo, nomesResumidos,
   SISTEMAS_UI, buscarSistemas, sistemaUI,
   type AbaExcel, type SistemaUI,
+  PRECOS_DA_ORIGEM,
+  PRECOS_PADRAO,
+  exigeEscolhaDePreco,
 } from "@/lib/catalogoSistemas";
 import {
   buscarCidades, buscarEstados, buscarStatus, cancelarJob,
@@ -163,6 +166,8 @@ type EscolhaBase = {
   localEstoque?: number;
   /** Depende do local escolhido, por isso continua nesta tela e nao na Revisao. */
   somenteComEstoque: boolean;
+  /** De-para de preco: quatro colunas separadas por virgula; vazio = nao migrar. */
+  mapaPrecos?: string;
 };
 
 type Planilha = {
@@ -216,6 +221,11 @@ export default function AssistenteMigracao() {
      nenhum pode ficar sem caminho. */
   const [locais, setLocais] = useState<LocalEstoque[] | null>(null);
   const [localEstoque, setLocalEstoque] = useState<number | null>(null);
+  /**
+   * De-para de preço escolhido pelo operador: posição 0..3 = preço 1..4 do LC, vazio = não
+   * migrar aquele preço. Começa no padrão do sistema; só aparece para quem tem a escolha.
+   */
+  const [precos, setPrecos] = useState<string[]>([]);
   const [erroLocais, setErroLocais] = useState("");
   const [buscandoLocais, setBuscandoLocais] = useState(false);
   const [modoManualLocal, setModoManualLocal] = useState(false);
@@ -776,6 +786,9 @@ export default function AssistenteMigracao() {
      pediu estoque. Pedir o local para quem nem vai migrar estoque seria travar
      a etapa por nada. */
   const exigeLocalEstoque = SISTEMAS_COM_LOCAL_ESTOQUE.has(sistema) && grupos.has("estoque");
+  /* A escolha de preço só faz sentido quando o produto vai nesta migração. */
+  const exigePreco = exigeEscolhaDePreco(sistema) && grupos.has("produto");
+  const colunasDePreco = PRECOS_DA_ORIGEM[sistema] ?? [];
   /* Cada controle so' aparece se o worker DAQUELE sistema souber obedecer — e se o grupo
      correspondente estiver sendo migrado. Filtrar cliente numa migracao que nem leva cliente
      seria pedir uma decisao sem efeito. */
@@ -787,7 +800,7 @@ export default function AssistenteMigracao() {
      lista de locais vive dentro do backup. Ativo/inativo e' escolha pura e ficou na
      Revisao — obrigar o operador a esperar 600 MB subirem para responder isso era
      desperdicio do tempo dele. */
-  const abrePainel    = exigeLocalEstoque;
+  const abrePainel    = exigeLocalEstoque || exigePreco;
 
   /**
    * Gancho entre o upload e o finalize (ver EnvioBanco.antesDeFinalizar).
@@ -803,6 +816,11 @@ export default function AssistenteMigracao() {
     if (exigeLocalEstoque) {
       setUploadInfo("Lendo os locais de estoque…");
       await carregarLocais(uuid);
+    }
+    // O de-para de preço não depende do arquivo: é escolha pura. Só precisa começar
+    // preenchido com o padrão, senão o operador vê quatro combos vazios.
+    if (exigePreco && precos.length === 0) {
+      setPrecos(PRECOS_PADRAO[sistema] ?? colunasDePreco.map((c) => c.valor));
     }
     setAguardandoLocal(true);
     // Corre contra o abort: sem isto, cancelar ou clicar em "Nova migração"
@@ -826,6 +844,7 @@ export default function AssistenteMigracao() {
     escolhaLocalRef.current?.({
       localEstoque: exigeLocalEstoque ? localEstoque ?? undefined : undefined,
       somenteComEstoque,
+      mapaPrecos: exigePreco ? precos.join(",") : undefined,
     });
   };
 
@@ -1948,12 +1967,15 @@ export default function AssistenteMigracao() {
                   <div className="done-card" style={{ borderColor: "var(--amber)" }}>
                     <div className="done-ic" style={{ background: "var(--amber)" }}>?</div>
                     <h2 style={{ margin: "0 0 6px" }}>
-                      {exigeLocalEstoque ? "De qual local vem o estoque?" : "O que levar para o LC?"}
+                      {exigeLocalEstoque ? "De qual local vem o estoque?"
+                        : exigePreco ? "Qual preço é qual?" : "O que levar para o LC?"}
                     </h2>
                     <p style={{ color: "var(--muted)", margin: "0 0 14px" }}>
                       O arquivo já está no servidor.{" "}
                       {exigeLocalEstoque
                         ? "Esta origem guarda um saldo por local — escolha de onde vem o estoque gravado no LC."
+                        : exigePreco
+                        ? "Esta origem tem quatro faixas de preço e os nomes das colunas não dizem qual é qual. Diga o que vira cada preço do LC."
                         : "Confira o que entra nesta migração antes de começar."}{" "}
                       <b>A migração começa depois da sua escolha.</b>
                     </p>
@@ -1998,6 +2020,53 @@ export default function AssistenteMigracao() {
                         )}
                       </div>
                     ))}
+
+                    {exigePreco && (
+                      <div className="filtros-base" style={{ marginBottom: 14 }}>
+                        <p className="filtros-titulo">De qual coluna vem cada preço</p>
+                        <p className="filtro-nota" style={{ marginTop: 0 }}>
+                          As quatro faixas saem do mesmo custo, só muda a margem — e o nome da
+                          coluna engana: <b>PRECO_MINIMO não é o menor</b> e <b>PRECO2 não é o
+                          preço 2</b>. Deixe em <b>Não migrar</b> o preço que a loja não usa.
+                        </p>
+                        {[1, 2, 3, 4].map((n) => (
+                          <label key={n} className="filtro-op" style={{ alignItems: "center" }}>
+                            <span style={{ minWidth: 92, fontWeight: 600 }}>Preço {n}</span>
+                            <select
+                              value={precos[n - 1] ?? ""}
+                              onChange={(e) => setPrecos((atual) => {
+                                const novo = [...atual];
+                                while (novo.length < 4) novo.push("");
+                                novo[n - 1] = e.target.value;
+                                return novo;
+                              })}
+                              style={{ flex: 1, padding: "6px 8px" }}
+                            >
+                              <option value="">— Não migrar este preço —</option>
+                              {colunasDePreco.map((c) => (
+                                <option key={c.valor} value={c.valor}>{c.label}</option>
+                              ))}
+                            </select>
+                          </label>
+                        ))}
+                        {precos.filter((v) => v).length === 0 && (
+                          <div className="map-note" style={{ borderColor: "var(--amber)", background: "#fffaf0", color: "#8a5a00" }}>
+                            ⚠️ Nenhum preço escolhido: o produto vai para o LC <b>sem preço de
+                            venda</b>. Se foi sem querer, escolha ao menos o preço 1.
+                          </div>
+                        )}
+                        {new Set(precos.filter((v) => v)).size < precos.filter((v) => v).length && (
+                          <div className="map-note" style={{ borderColor: "var(--amber)", background: "#fffaf0", color: "#8a5a00" }}>
+                            ⚠️ A mesma coluna está em mais de um preço. Dá para fazer, mas
+                            confira se é isso mesmo.
+                          </div>
+                        )}
+                        <p className="filtro-nota">
+                          O <b>custo</b> não entra nesta escolha: <b>C_INICIAL</b> é o preço de
+                          compra e <b>C_FINAL</b> é o custo, sempre.
+                        </p>
+                      </div>
+                    )}
 
                     <div className="filtros-base">
                       <p className="filtros-titulo">O que levar para o LC</p>

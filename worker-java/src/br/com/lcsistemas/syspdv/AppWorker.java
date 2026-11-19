@@ -2128,6 +2128,7 @@ public class AppWorker {
         c.setSomenteComEstoque(data.somenteComEstoque);
         c.setSomenteClientesAtivos(data.somenteClientesAtivos);
         c.setCodigoBalanca(data.codigoBalanca);
+        c.setMapaPrecos(data.mapaPrecos);
 
         // Resolve id_estado pelo UF
         int idEstado = ReferenceData.getEstadoId(uf);
@@ -2553,6 +2554,7 @@ public class AppWorker {
                 data.filename     = filename;
                 data.cnpjDestino  = body.has("cnpjDestino")  ? body.get("cnpjDestino").asText()  : "";
                 data.codigoBalanca = body.has("codigoBalanca") ? body.get("codigoBalanca").asText() : "";
+                data.mapaPrecos    = body.has("mapaPrecos")    ? body.get("mapaPrecos").asText()    : "";
                 data.gerarLcWeb   = body.has("gerarLcWeb") && (
                         body.get("gerarLcWeb").asBoolean(false)
                         || body.get("gerarLcWeb").asText("").equalsIgnoreCase("true")
@@ -2658,6 +2660,7 @@ public class AppWorker {
         boolean somenteComEstoque = false; // radio do portal; false = trazer TODOS
         boolean somenteClientesAtivos = false; // radio do portal; false = trazer TODOS
         String codigoBalanca; // combo do portal; vazio/NENHUM = nao completa o codigo
+        String mapaPrecos; // de-para de preco escolhido na tela; vazio = padrao do sistema
     }
 
     /**
@@ -2709,6 +2712,7 @@ public class AppWorker {
                         case "cnpjDestino":  result.cnpjDestino  = value; break;
                         case "tabelas":      result.tabelas      = value; break;
                         case "codigoBalanca": result.codigoBalanca = value; break;
+                        case "mapaPrecos":   result.mapaPrecos   = value; break;
                         case "somenteAtivos":
                             result.somenteAtivos = Boolean.parseBoolean(value.trim());
                             break;

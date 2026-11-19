@@ -277,6 +277,15 @@ export type OpcoesBanco = DadosEmpresa & {
   localEstoque?: number | null;
 
   /**
+   * De-para de preço escolhido na tela: quatro nomes de coluna da origem separados por
+   * vírgula, na ordem preço 1, 2, 3, 4. Posição vazia = NÃO migrar aquele preço.
+   *
+   * Ausente = o worker usa o padrão do sistema. Só viaja para quem tem a tela de escolha
+   * (ver `PRECOS_DA_ORIGEM` em catalogoSistemas).
+   */
+  mapaPrecos?: string | null;
+
+  /**
    * Trazer só os produtos ATIVOS (`true`) ou todos (`false`/ausente).
    *
    * Ausente significa TODOS de propósito: é o que o migrador sempre fez, e um job antigo
@@ -421,6 +430,7 @@ export function montarCorpoFinalize(o: OpcoesBanco, filename: string): Record<st
     ...(o.somenteComEstoque != null ? { somenteComEstoque: o.somenteComEstoque } : {}),
     ...(o.somenteClientesAtivos != null ? { somenteClientesAtivos: o.somenteClientesAtivos } : {}),
     ...(o.codigoBalanca && o.codigoBalanca !== "NENHUM" ? { codigoBalanca: o.codigoBalanca } : {}),
+    ...(o.mapaPrecos ? { mapaPrecos: o.mapaPrecos } : {}),
   };
 }
 
@@ -447,6 +457,7 @@ export function montarFormData(o: OpcoesBanco, arquivo: File): FormData {
   if (o.somenteComEstoque != null) fd.append("somenteComEstoque", String(o.somenteComEstoque));
   if (o.somenteClientesAtivos != null) fd.append("somenteClientesAtivos", String(o.somenteClientesAtivos));
   if (o.codigoBalanca && o.codigoBalanca !== "NENHUM") fd.append("codigoBalanca", o.codigoBalanca);
+  if (o.mapaPrecos) fd.append("mapaPrecos", o.mapaPrecos);
   return fd;
 }
 

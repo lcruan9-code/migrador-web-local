@@ -212,6 +212,38 @@ dígito faltando ficam sem CEST — inventar dígito é pior que deixar vazio.
 real**. Conferir o total contra o relatório do sistema na primeira base que trouxer título, e
 só então tirar o aviso do javadoc dos dois steps.
 
+## 6. O operador escolhe os preços (19/11/2026, pedido do Ruan)
+
+O de-para de preço deixou de ser chumbado: **o portal pergunta, depois do upload**, qual coluna
+da origem vira o preço 1, 2, 3 e 4 do LC — e permite **não migrar** algum. Motivo: cada loja usa
+as quatro faixas de um jeito, e chumbar acertaria num cliente e erraria no seguinte.
+
+O custo **não** entra na escolha porque não é ambíguo: `C_INICIAL` é o preço de compra do LC e
+`C_FINAL` é o custo, sempre.
+
+| peça | onde |
+|---|---|
+| regra + validação | `siscomsql/SiscomSqlPrecos.java` (8 testes) |
+| campo no job | `MigracaoConfig.mapaPrecos`, 4 colunas por vírgula; vazio = não migrar |
+| tela | painel que já abria para o local de estoque, em `AssistenteMigracao` |
+| catálogo | `PRECOS_DA_ORIGEM` / `PRECOS_PADRAO` em `catalogoSistemas.ts` |
+
+Padrão quando ninguém escolhe: a escada inteira, `VENDAV, PRECO2, PRECO_MINIMO, VENDA`.
+
+**Prova contra a base real**, três cenários:
+
+| escolha | preço 1 | preço 2 | preço 3 | preço 4 |
+|---|---|---|---|---|
+| padrão | 8.211 | 8.211 | 8.211 | 8.210 |
+| `VENDAV,PRECO2,,` | 8.211 | 8.211 | **0** | **0** |
+| `VENDA,,PRECO2,` | 12,05 | **0** | 20,08 | **0** |
+
+Quando o preço não vai, a **quantidade mínima e a unidade de atacado dele também ficam vazias**
+— senão o cadastro fica com faixa de atacado apontando para preço zero.
+
+A tela avisa em dois casos que já custaram caro em outros sistemas: **nenhum preço escolhido**
+(o produto iria ao balcão sem preço) e **mesma coluna em mais de um preço**.
+
 ## PRÓXIMA AÇÃO EXATA
 
 O Ruan sobe a base no site para testar. Se aparecer outra base deste sistema com contas a
