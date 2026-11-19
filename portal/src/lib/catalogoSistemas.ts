@@ -90,6 +90,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "totalcontrol", grupo: "firebird", label: "Total Control / Control PDV", arquivo: ".FDB / .FBK", sigla: "TC" },
   // ── DBF (FoxPro/dBase): a pasta inteira e' o banco ──
   { value: "siac",     grupo: "dbf",       label: "SIAC",                   arquivo: "pasta .DBF (.zip)", sigla: "SI" },
+  { value: "siscomsql", grupo: "sqlserver", label: "SISCOM (SQL Server 2000)", arquivo: ".MDF (SQL 2000)", sigla: "SQ" },
   // ── Paradox (Borland/BDE): a pasta inteira e' o banco ──
   { value: "sic",      grupo: "outros",    label: "SIC (WinSIC)",           arquivo: "pasta .DB (.zip)", sigla: "SC" },
   { value: "torge",    grupo: "sqlite",    label: "Torge",                  arquivo: ".db + relatorios (.zip)", sigla: "TO" },
@@ -324,7 +325,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata", "atualsistemas", "lestore", "supernet"]);
-export const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere"]);
+export const SISTEMAS_SQLSERVER = new Set(["siscomsql", "vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 
 /**

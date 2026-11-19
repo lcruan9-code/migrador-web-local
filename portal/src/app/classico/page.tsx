@@ -106,7 +106,7 @@ const GRUPO_INFO: Record<string, { titulo: string; emoji: string; cor: string }>
 const SISTEMAS_POSTGRES = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro"]);
 
 /* Sistemas cuja origem é SQL Server (.bak ou par .mdf+.ldf via Docker) */
-const SISTEMAS_SQLSERVER = new Set(["vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza"]);
+const SISTEMAS_SQLSERVER = new Set(["siscomsql", "vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza"]);
 
 /* Sistemas cuja origem é MySQL (dump .zip — ingestão MySQL feita no worker) */
 const SISTEMAS_MYSQL = new Set(["digisat"]);

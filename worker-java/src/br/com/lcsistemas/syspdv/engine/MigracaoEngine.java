@@ -123,6 +123,7 @@ public class MigracaoEngine {
         br.com.lcsistemas.syspdv.excel.LeitorPlanilha.Planilha excelPl = null;
         br.com.lcsistemas.syspdv.nex.BancoNex nexBanco = null;
         br.com.lcsistemas.syspdv.dbf.BancoDbf dbfBanco = null;
+        br.com.lcsistemas.syspdv.mdf2000.BancoMdf mdfBanco = null;
         br.com.lcsistemas.syspdv.paradox.BancoParadox paradoxBanco = null;
 
         SqlFileWriter  sqlWriter = null;
@@ -239,6 +240,14 @@ public class MigracaoEngine {
                 log("[2/5] Origem DBF (FoxPro/dBase) — a pasta dos .DBF e' o proprio banco.");
                 dbfBanco = br.com.lcsistemas.syspdv.dbf.BancoDbf.abrir(config.getFbArquivo());
                 log("[3/5] Pasta aberta: " + dbfBanco.tabelas().size() + " tabela(s) .DBF. "
+                    + "Sem conexao de banco de origem.");
+            } else if (config.isOrigemMdf2000()) {
+                // ── Origem .MDF de SQL Server 2000: o arquivo e' o proprio banco ──
+                // Nenhum container anexa um banco 539 (o piso do 2017+ e' 655), entao o worker
+                // le' o arquivo, igual ao DBF e ao Paradox. Ver BancoMdf.
+                log("[2/5] Origem MDF SQL Server 2000 — o arquivo e' o proprio banco.");
+                mdfBanco = br.com.lcsistemas.syspdv.mdf2000.BancoMdf.abrir(config.getFbArquivo());
+                log("[3/5] MDF aberto: " + mdfBanco.tabelas().size() + " tabela(s). "
                     + "Sem conexao de banco de origem.");
             } else if (config.isOrigemParadox()) {
                 // ── Origem Paradox (Borland/BDE): a pasta dos .DB e' o banco ───
@@ -384,6 +393,9 @@ public class MigracaoEngine {
 
             // SIAC: os steps leem as tabelas .DBF por aqui.
             if (config.isOrigemDbf() && dbfBanco != null) ctx.put("bancoDbf", dbfBanco);
+
+            // SQL Server 2000: os steps leem as tabelas do .MDF por aqui.
+            if (config.isOrigemMdf2000() && mdfBanco != null) ctx.put("bancoMdf", mdfBanco);
 
             // SIC: os steps leem as tabelas .DB do Paradox por aqui.
             if (config.isOrigemParadox() && paradoxBanco != null) {

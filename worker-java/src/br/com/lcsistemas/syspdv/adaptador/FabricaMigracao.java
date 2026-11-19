@@ -427,6 +427,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("siscomsql".equalsIgnoreCase(sistema)) {
+            // "SISCOM" em SQL Server 2000 — o .MDF e' lido direto do arquivo (origem mdf2000),
+            // porque nenhuma imagem anexa um banco versao 539. PRODUTO (ESTO01)/CLIENTE
+            // (INT008)/FORNECEDOR (INT003) + RECEBER (REC003) + PAGAR (PAG002) + lookups
+            // tirados do proprio produto. Preco 1/2/3 = VENDAV/PRECO2/PRECO_MINIMO, e a MARCA
+            // vai para fabricante E referencia. Isolado em br...syspdv.siscomsql.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.siscomsql.MigracaoSiscomSql(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("tcl".equalsIgnoreCase(sistema)) {
             // TCL ERP — origem MySQL via dump .sql (schema tclerp, SQLyog de MySQL 5.1)
             // restaurado em container 5.7. PRODUTO/CLIENTE/FORNECEDOR + RECEBER (so' com saldo)

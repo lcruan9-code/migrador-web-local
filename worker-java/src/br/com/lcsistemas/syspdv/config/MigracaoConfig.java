@@ -215,6 +215,17 @@ public class MigracaoConfig {
     public boolean isOrigemParadox()          { return "paradox".equalsIgnoreCase(tipoOrigem); }
 
     /**
+     * Origem = arquivo {@code .MDF} de <b>SQL Server 2000</b>, lido direto do disco.
+     *
+     * <p>Existe porque nenhum container anexa um banco 539: o piso de attach do SQL Server
+     * 2017+ é 655 (2008) e o último motor capaz de abrir o 2000 é o 2008 R2, que a Microsoft
+     * não publica em imagem. Em vez de exigir um SQL Server antigo instalado na máquina de
+     * quem publica, o worker lê o arquivo — mesma saída do Paradox, do NexusDB e do DBF.
+     * Ver {@code br.com.lcsistemas.syspdv.mdf2000.BancoMdf}.
+     */
+    public boolean isOrigemMdf2000()          { return "mdf2000".equalsIgnoreCase(tipoOrigem); }
+
+    /**
      * Origem = banco Access ({@code .mdb} / {@code .accdb}), carregado num H2 em memória pelo
      * {@code GerenciadorAccess} e entregue aos steps como conexão JDBC (sistema BST SYSTEM).
      * O arquivo do cliente pode chegar com qualquer nome: quem decide é a assinatura.

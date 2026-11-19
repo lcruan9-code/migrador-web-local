@@ -177,6 +177,12 @@ public final class RegistroSistemas {
         // Tributacao lida das tabelas tribut_* da origem, por regime. Ligacoes por ID
         // (fornecedor.ID e cliente.ID), nunca por nome. Isolado em br...syspdv.tcl.
         MAP.put("tcl", new Origem("mysqldump", "", "tclerp"));
+        // "SISCOM" em SQL SERVER 2000: o cliente renomeou o banco para siscom, mas NAO e' o
+        // SISCOM que o setor mapeou em DBF/Firebird/MySQL (as tabelas daquele — produtos,
+        // clientes, fornece, receber, pagar — nao existem neste arquivo). Tabelas ESTO01,
+        // INT003, INT008, REC003, PAG002. O .MDF e' versao 539 e nenhuma imagem anexa isso,
+        // entao o tipo de origem e' mdf2000: o worker le' o arquivo. Ver BancoMdf.
+        MAP.put("siscomsql", new Origem("mdf2000", "", ""));
         // SYSON PDV: dump .sql que ja' traz CREATE DATABASE `banco` + USE `banco` — o schema
         // restaurado se chama sempre "banco". Produto (cadproduto, com unidade/grupo/subgrupo/
         // marca como texto)/CLIENTE/FORNECEDOR + RECEBER (venda a prazo com saldo em aprazo) +
