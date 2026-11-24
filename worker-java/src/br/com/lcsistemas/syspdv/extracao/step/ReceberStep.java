@@ -70,6 +70,76 @@ public class ReceberStep extends StepExtracaoBase {
      */
     private static final String TABELA_ITENS = "itens_do_titulo";
 
+    /** As vendas que ainda têm título, materializadas com PK. Ver {@link #sqlCriaVendas}. */
+    private static final String TABELA_VENDAS = "vendas_do_titulo";
+
+    /**
+     * O índice que falta em {@code vendadet} — <b>sem ele a extração não termina</b>.
+     *
+     * <p><b>Medido em 24/11/2026</b>, na base de 3.065.864 linhas de {@code vendadet} e
+     * 851.602 títulos FV: a agregação ficou <b>3h16min</b> em {@code Sending data}, a 100% de
+     * CPU e 27,7 GB escritos, sem produzir uma linha. O {@code EXPLAIN} mostrou por quê — a
+     * subconsulta do {@code receber} virou a tabela <b>dirigente</b> e o {@code vendadet} era
+     * varrido inteiro a cada bloco dela ({@code Using join buffer (Block Nested Loop)}),
+     * porque {@code vendadet} só tem a PK. Agregar antes não bastou: o plano do MySQL ignorou
+     * a intenção.
+     *
+     * <p>Com o índice, o acesso ao {@code vendadet} vira {@code ref} e o Block Nested Loop
+     * deixa de ser possível. O {@code vendadet} não está em {@code TABELAS_ENTREGA}, então o
+     * índice nunca chega ao arquivo do cliente.
+     */
+    static final String INDICE_VENDADET = "ix_mig_vendadet_id_venda";
+
+    static String sqlIndiceVendadet(String schema) {
+        return "CREATE INDEX " + ident(INDICE_VENDADET) + " ON " + tabela(schema, "vendadet")
+             + " (id_venda)";
+    }
+
+    /**
+     * Cria o índice de {@code vendadet} se ele ainda não existir.
+     *
+     * <p>O MySQL 5.7 não tem {@code CREATE INDEX IF NOT EXISTS}, e a extração pode rodar duas
+     * vezes sobre o mesmo schema — daí a consulta ao {@code information_schema} antes.
+     */
+    static void garantirIndiceVendadet(ExtracaoContexto ctx, String schema) throws Exception {
+        long ja = umNumero(ctx, "SELECT COUNT(*) FROM information_schema.statistics"
+                + " WHERE table_schema = " + literal(schema)
+                + "   AND table_name = 'vendadet'"
+                + "   AND index_name = " + literal(INDICE_VENDADET));
+        if (ja > 0) return;
+        ctx.log("[Receber] Criando indice em vendadet(id_venda) — sem ele a agregacao dos itens "
+                + "nao termina em base grande.");
+        executar(ctx, sqlIndiceVendadet(schema));
+    }
+
+    static String sqlDescartaVendas(String schema) {
+        return "DROP TEMPORARY TABLE IF EXISTS " + tabela(schema, TABELA_VENDAS);
+    }
+
+    /**
+     * As vendas que ainda têm título a receber, uma por linha, com PK.
+     *
+     * <p>Existe para tirar a subconsulta de dentro da agregação: como {@code IN (SELECT ...)},
+     * o MySQL a materializava <b>sem índice</b> e a usava como tabela dirigente de um Block
+     * Nested Loop sobre o {@code vendadet} inteiro. Como tabela com PK, vira {@code eq_ref}.
+     *
+     * <p>{@code DISTINCT} é obrigatório: uma venda parcelada tem vários títulos, e sem ele a
+     * PK recusaria a segunda parcela e derrubaria a extração.
+     */
+    static String sqlCriaVendas(String schema) {
+        return "CREATE TEMPORARY TABLE " + tabela(schema, TABELA_VENDAS) + " ("
+             + "  id_venda INT(11) NOT NULL,"
+             + "  PRIMARY KEY (id_venda)"
+             + ")";
+    }
+
+    static String sqlPreencheVendas(String schema) {
+        return "INSERT INTO " + tabela(schema, TABELA_VENDAS) + " (id_venda)"
+             + " SELECT DISTINCT CAST(r.documento AS UNSIGNED)"
+             + "   FROM " + tabela(schema, "receber") + " r"
+             + "  WHERE IFNULL(r.tipo,'') = 'FV' AND r.documento REGEXP '^[0-9]+$'";
+    }
+
     /**
      * O charset da coluna de texto do LC, para os literais do SQL nascerem nele.
      *
@@ -133,8 +203,12 @@ public class ReceberStep extends StepExtracaoBase {
      * título e listá-lo diria ao cliente que ele comprou o que devolveu. Status vazio conta
      * como bom — base antiga nem sempre preenche.
      *
-     * <p>Só entram as vendas que ainda têm título: o {@code IN} usa o {@code receber} já
-     * reduzido aos abertos, o que é o filtro mais seletivo disponível.
+     * <p>Só entram as vendas que ainda têm título, pelo {@code INNER JOIN} com a
+     * {@link #sqlCriaVendas}. <b>Não use {@code IN (SELECT ...)} aqui</b>: foi exatamente
+     * assim que a extração travou por 3h16min em 24/11/2026 — o MySQL materializou a
+     * subconsulta sem índice e a pôs como tabela dirigente de um Block Nested Loop sobre os
+     * 3.065.864 registros do {@code vendadet}. A tabela com PK mais o
+     * {@link #INDICE_VENDADET} tornam esse plano impossível.
      */
     static String sqlPreencheItens(String schema, String charset) {
         return "INSERT INTO " + tabela(schema, TABELA_ITENS) + " (id_venda, itens)"
@@ -146,11 +220,9 @@ public class ReceberStep extends StepExtracaoBase {
              + " USING " + (charset == null ? "utf8" : charset) + "))"
              + "                     ORDER BY vd.id SEPARATOR '\n')"
              + "   FROM " + tabela(schema, "vendadet") + " vd"
+             + "   INNER JOIN " + tabela(schema, TABELA_VENDAS) + " t ON t.id_venda = vd.id_venda"
              + "   LEFT JOIN " + tabela(schema, "produto") + " p ON p.id = vd.id_produto"
              + "  WHERE UPPER(TRIM(IFNULL(vd.status, 'OK'))) NOT IN ('CT','CL')"
-             + "    AND vd.id_venda IN ("
-             + "        SELECT CAST(r.documento AS UNSIGNED) FROM " + tabela(schema, "receber") + " r"
-             + "         WHERE IFNULL(r.tipo,'') = 'FV' AND r.documento REGEXP '^[0-9]+$')"
              + "  GROUP BY vd.id_venda";
     }
 
@@ -189,10 +261,15 @@ public class ReceberStep extends StepExtracaoBase {
             return 0;
         }
         executar(ctx, "SET SESSION group_concat_max_len = " + LIMITE_LISTA_BYTES);
+        garantirIndiceVendadet(ctx, schema);
         executar(ctx, sqlDescartaItens(schema));
+        executar(ctx, sqlDescartaVendas(schema));
         String charset = charsetDe(ctx, schema, "produto", "nome");
+        executar(ctx, sqlCriaVendas(schema));
         executar(ctx, sqlCriaItens(schema));
         try {
+            long vendas = executar(ctx, sqlPreencheVendas(schema));
+            ctx.log("[Receber] " + vendas + " venda(s) com titulo em aberto; agregando os itens.");
             executar(ctx, sqlPreencheItens(schema, charset));
             long comItens = executar(ctx, sqlObsComItens(schema, charset));
             ctx.log("[Receber] " + comItens + " titulo(s) levaram a lista de produtos para a obs "
@@ -200,6 +277,7 @@ public class ReceberStep extends StepExtracaoBase {
             return comItens;
         } finally {
             executar(ctx, sqlDescartaItens(schema));
+            executar(ctx, sqlDescartaVendas(schema));
         }
     }
 

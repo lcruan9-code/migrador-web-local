@@ -103,4 +103,58 @@ class TitulosSqlTest {
         assertTrue(ReceberStep.sqlAjuste("lc", "C").contains("documento = '00'"),
                 "e o ajuste e' quem o zera");
     }
+
+    /**
+     * O defeito que travou uma extracao por 3h16min, em 24/11/2026.
+     *
+     * <p>Com {@code vd.id_venda IN (SELECT ... FROM receber)}, o MySQL 5.7 materializa a
+     * subconsulta <b>sem indice</b> e a usa como tabela DIRIGENTE de um
+     * {@code Block Nested Loop} sobre o {@code vendadet} inteiro — medido: 851.602 titulos x
+     * 3.065.864 linhas, 100% de CPU, 27,7 GB escritos e nenhuma linha produzida. Agregar antes
+     * nao bastou; o plano do otimizador ignorou a intencao do codigo.
+     */
+    @Test
+    void a_lista_de_vendas_nao_pode_voltar_a_ser_subconsulta() {
+        String sql = ReceberStep.sqlPreencheItens("lc", "latin1");
+        assertFalse(sql.contains("IN (        SELECT") || sql.contains("IN (SELECT")
+                    || sql.contains("IN ( SELECT"),
+                "IN (SELECT) aqui faz Block Nested Loop sobre o vendadet inteiro: " + sql);
+        assertFalse(sql.contains("receber"),
+                "a lista de vendas vem da temporaria com PK, nao do receber: " + sql);
+        assertTrue(sql.contains("INNER JOIN `lc`.`vendas_do_titulo` t"),
+                "o filtro de venda tem de ser JOIN com tabela indexada: " + sql);
+    }
+
+    /** Sem o indice em vendadet(id_venda) o JOIN volta a ser varredura — o plano ruim renasce. */
+    @Test
+    void o_vendadet_ganha_indice_em_id_venda() {
+        String sql = ReceberStep.sqlIndiceVendadet("lc");
+        assertTrue(sql.contains("`lc`.`vendadet`"), "indice sem schema: " + sql);
+        assertTrue(sql.contains("(id_venda)"), "o indice e' em id_venda: " + sql);
+        assertTrue(sql.contains(ReceberStep.INDICE_VENDADET));
+    }
+
+    /** Venda parcelada tem varios titulos: sem DISTINCT a PK recusa a 2a parcela. */
+    @Test
+    void a_venda_parcelada_entra_uma_vez_so() {
+        String sql = ReceberStep.sqlPreencheVendas("lc");
+        assertTrue(sql.contains("SELECT DISTINCT"),
+                "venda parcelada repetiria o id e estouraria a PK: " + sql);
+        assertTrue(sql.contains("PRIMARY KEY (id_venda)")
+                || ReceberStep.sqlCriaVendas("lc").contains("PRIMARY KEY (id_venda)"),
+                "a temporaria precisa da PK para o JOIN virar eq_ref");
+        assertTrue(ReceberStep.sqlCriaVendas("lc").contains("`lc`.`vendas_do_titulo`"),
+                "CREATE TEMPORARY TABLE sem schema morre com 'No database selected'");
+        assertTrue(ReceberStep.sqlDescartaVendas("lc").contains("`lc`.`vendas_do_titulo`"));
+    }
+
+    /** O filtro de documento numerico continua existindo — so' mudou de lugar. */
+    @Test
+    void o_documento_nao_numerico_continua_barrado() {
+        String sql = ReceberStep.sqlPreencheVendas("lc");
+        assertTrue(sql.contains("REGEXP '^[0-9]+$'"),
+                "documento nao-numerico viraria 0 em silencio: " + sql);
+        assertTrue(sql.contains("IFNULL(r.tipo,'') = 'FV'"),
+                "FD e' lancamento manual e nao tem venda: " + sql);
+    }
 }
