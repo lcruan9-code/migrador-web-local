@@ -579,19 +579,38 @@ public class GerenciadorSqlServer {
             ProcessBuilder pb = new ProcessBuilder(args);
             pb.redirectErrorStream(true);
             Process p = pb.start();
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    sb.append(line).append('\n');
-                    if (streamToLog && log != null) log.log("    " + line);
-                }
-            }
+            final StringBuilder sb = new StringBuilder();
+            // A saida e' drenada em OUTRA thread de proposito. Lendo aqui, o readLine() fica
+            // preso ate' o processo morrer — e entao o waitFor abaixo NUNCA e' alcancado,
+            // deixando o timeout declarado inalcancavel. Foi assim que um `docker version`
+            // pendurado (Docker Desktop meio morto) travou o worker em 24/11/2026: a
+            // requisicao nunca respondia, a Cloudflare cortava em 524, e o portal so' dizia
+            // "Failed to fetch".
+            Thread dreno = new Thread(() -> {
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(p.getInputStream()))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        synchronized (sb) { sb.append(line).append('\n'); }
+                        if (streamToLog && log != null) log.log("    " + line);
+                    }
+                } catch (Exception ignorado) { /* processo morreu: fim da leitura */ }
+            });
+            dreno.setDaemon(true);
+            dreno.start();
+
             boolean done = p.waitFor(timeoutSec, TimeUnit.SECONDS);
-            if (!done) { p.destroyForcibly(); return new DockerResult(-1, sb.toString() + "\n[timeout após " + timeoutSec + "s]"); }
-            return new DockerResult(p.exitValue(), sb.toString());
+            if (!done) { p.destroyForcibly();   // fecha o cano e solta o dreno
+                dreno.join(2000); return new DockerResult(-1, textoDe(sb) + "\n[timeout após " + timeoutSec + "s]"); }
+            dreno.join(5000);   // deixa terminar de ler o que ja' saiu
+            return new DockerResult(p.exitValue(), textoDe(sb));
         } catch (Exception e) {
             return new DockerResult(-1, "exec falhou: " + e.getMessage());
         }
+    }
+
+    /** Le o buffer que o dreno preenche, sem corrida. */
+    private static String textoDe(StringBuilder sb) {
+        synchronized (sb) { return sb.toString(); }
     }
 }
