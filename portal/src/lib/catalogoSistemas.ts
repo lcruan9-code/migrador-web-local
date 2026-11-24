@@ -50,6 +50,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "conectpdv",grupo: "firebird",  label: "Conect PDV",             arquivo: ".FDB",           sigla: "CN" },
   { value: "gfil",     grupo: "firebird",  label: "GFIL",                   arquivo: ".FDB liberado",  sigla: "GF" },
   { value: "sief",     grupo: "firebird",  label: "SIEF",                   arquivo: ".FDB / .FBK",    sigla: "SI" },
+  { value: "megasys",  grupo: "firebird",  label: "MEGASYS (Santana Soft.)", arquivo: ".FDB / .FBK",   sigla: "MG" },
   // ── Whitelabel (padrão DESTAK/INFORTEC cXXXXXX) ──
   // Marcas diferentes do MESMO sistema: a numeração das tabelas é idêntica nas 26,
   // conferida script a script. No worker todas caem no mesmo motor
@@ -564,6 +565,10 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // TORGE: nao existe contas a pagar em nenhuma das fontes (nem no SQLite, nem nos
   // relatorios), e categoria o sistema nao exporta.
   torge: ["pagar"],
+  // MEGASYS: CONTAS_PAGAR e CONTAS_PAGAR_DADOS existem com as colunas certas e chegaram com
+  // ZERO linha na base de referencia (DROGA MELO, 24/11/2026). Liberar quando um cliente com
+  // contas a pagar for conferido contra relatorio do proprio MEGASYS.
+  megasys: ["pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────

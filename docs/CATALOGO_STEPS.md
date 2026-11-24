@@ -80,6 +80,7 @@
 | lcweb | lcweb | postgres | MigracaoLcWeb | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | lestore | lestore | postgres | MigracaoLestore | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | linkpro | linkpro | postgres | MigracaoLinkPro | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
+| megasys | megasys | firebird (padrao) | MigracaoMegasys | Categoria Cliente Fabricante Fornecedor Produto Receber Unidade |
 | mercadinho | mercadinho | firebird | MigracaoMercadinho | Cadastros Produto |
 | moderniza | moderniza | sqlserver | MigracaoModerniza | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | navivendas / navi | navi | sqlite | MigracaoNavi | Categoria Cest Cliente Fornecedor Ncm Produto Receber Subcategoria Unidade |

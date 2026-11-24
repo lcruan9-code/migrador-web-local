@@ -383,6 +383,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("megasys".equalsIgnoreCase(sistema)) {
+            // MEGASYS (Santana Software) — origem Firebird 3.0 (ODS 12). PRODUTO/CLIENTE/
+            // FORNECEDOR + RECEBER + lookups (CATEGORIA/FABRICANTE/UNIDADE). Sem NCM/CEST (a
+            // origem traz zerado) e sem PAGAR (CONTAS_PAGAR veio vazia). Isolado em
+            // br.com.lcsistemas.syspdv.megasys.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.megasys.MigracaoMegasys(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("nex".equalsIgnoreCase(sistema)) {
             // NEX — origem NexusDB: a pasta "Dados" com um .nx1 por tabela, lida direto pelo
             // worker (nao existe driver JDBC livre). PRODUTO/CLIENTE/FORNECEDOR (a mesma tabela
