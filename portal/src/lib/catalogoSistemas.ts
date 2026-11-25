@@ -51,6 +51,10 @@ export const SISTEMAS: Sistema[] = [
   { value: "gfil",     grupo: "firebird",  label: "GFIL",                   arquivo: ".FDB liberado",  sigla: "GF" },
   { value: "sief",     grupo: "firebird",  label: "SIEF",                   arquivo: ".FDB / .FBK",    sigla: "SI" },
   { value: "megasys",  grupo: "firebird",  label: "MEGASYS (Santana Soft.)", arquivo: ".FDB / .FBK",   sigla: "MG" },
+  // Promovido de SISTEMAS_CATALOGADOS ("Incompleto", 4 migracoes a mao) em 24/11/2026. Nao e'
+  // preciso tirar do arquivo gerado: a linha 254 deste arquivo ja' filtra o catalogado que virou
+  // implementado, e a tarja sobe para "Ok" sozinha.
+  { value: "erpretaguarda", grupo: "firebird", label: "ERP Retaguarda",      arquivo: ".FDB / .FBK",   sigla: "ER" },
   // ── Whitelabel (padrão DESTAK/INFORTEC cXXXXXX) ──
   // Marcas diferentes do MESMO sistema: a numeração das tabelas é idêntica nas 26,
   // conferida script a script. No worker todas caem no mesmo motor
@@ -569,6 +573,11 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // ZERO linha na base de referencia (DROGA MELO, 24/11/2026). Liberar quando um cliente com
   // contas a pagar for conferido contra relatorio do proprio MEGASYS.
   megasys: ["pagar"],
+  // ERP RETAGUARDA: CPAGAR, CPPAGAMENTO e CPPAGAMENTO_LOTE existem com as colunas certas e
+  // chegaram com ZERO linha na base de referencia (24/11/2026), e nenhum dos dois scripts do setor
+  // cobre o financeiro. O RECEBER entra (570 titulos em aberto medidos), mas sem relatorio do
+  // cliente para conferir — ver a LIMITACAO no javadoc do ErpRetReceberStep.
+  erpretaguarda: ["pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────

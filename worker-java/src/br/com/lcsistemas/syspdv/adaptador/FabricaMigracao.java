@@ -383,6 +383,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("erpretaguarda".equalsIgnoreCase(sistema)) {
+            // ERP RETAGUARDA — origem Firebird 2.5 (ODS 11). PRODUTO/CLIENTE/FORNECEDOR + RECEBER
+            // + lookups (CATEGORIA/MARCA/UNIDADE/NCM/CEST). A PESSOA e' cliente E fornecedor,
+            // separados por CLI/FORN. Sem PAGAR (CPAGAR veio vazia). Isolado em
+            // br.com.lcsistemas.syspdv.erpretaguarda.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.erpretaguarda.MigracaoErpRetaguarda(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("megasys".equalsIgnoreCase(sistema)) {
             // MEGASYS (Santana Software) — origem Firebird 3.0 (ODS 12). PRODUTO/CLIENTE/
             // FORNECEDOR + RECEBER + lookups (CATEGORIA/FABRICANTE/UNIDADE). Sem NCM/CEST (a

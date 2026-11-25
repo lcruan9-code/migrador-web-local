@@ -55,6 +55,7 @@
 | digisat (alt: excel) | digisat | mysql | MigracaoDigisat | Cest Cliente CstCfop Estoque Fornecedor Ncm Produto Unidade |
 | ecocentauro | ecocentauro | firebird (padrão) | MigracaoEcoCentauro | Categoria Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | esystem | esystem | sqlserver | MigracaoEsystem | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Produto Receber Unidade |
+| erpretaguarda | erpretaguarda | firebird (padrao) | MigracaoErpRetaguarda | Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Unidade |
 | exata | exata | firebird (padrão) | MigracaoExata | Cadastro Categoria Cest Cliente Fornecedor Ncm Pagar Pessoa Produto Receber Unidade |
 | excel / velosistemas / meuerponline / smbstore | excel | excel | MigracaoExcel | AjusteGeral AjustePos Categoria Cest Cliente CstCfop Fabricante FornecedorNome Fornecedor GrupoTributacao Ncm Pagar Produto Receber Subcategoria Unidade |
 | — | extracao | — | — | Conferencia Estoque Extracao Nivelamento Pagar Preparo Receber Tributacao |
