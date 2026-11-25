@@ -10,7 +10,8 @@
   completo: acrescenta cliente, categoria e NCM). `PROJETO.fcs` é binário de gerador de relatório
   (header `FC10K`), não é dado. Os `.rar` são as 4 entregas anteriores.
 - **Escopo:** produto / cliente / fornecedor / **receber**. Contas a pagar **bloqueado no portal**.
-- **Etapa atual:** publicado — portão verde e prova real nos dois regimes.
+- **Etapa atual:** **ENTREGUE — aguardando retorno do cliente.** O operador rodou a migração pelo
+  portal em **25/11/2026** e mandou o resultado para o cliente testar. Nada a fazer até ele voltar.
 - **Atualizado:** 2026-11-25
 
 ## Decisões confirmadas (com evidência)
@@ -143,8 +144,22 @@ docs/CATALOGO_STEPS.md                                                     (linh
 
 ## PRÓXIMA AÇÃO EXATA
 
-Nenhuma — o sistema está no ar. Na primeira migração real, conferir a linha do `ReceberStep` no
-log do job contra o relatório de crediário do cliente.
+**ESPERAR o retorno do cliente — não mexer no pacote por conta própria.** A migração já foi rodada
+pelo operador em 25/11/2026 e está em teste com o cliente.
+
+Quando o retorno chegar:
+
+1. Se ele apontar divergência no **contas a receber**, é a LIMITAÇÃO conhecida: o filtro
+   (`VL_RESTANTE > 0` → 570 títulos / R$ 57.637,11) nunca foi conferido contra relatório do
+   próprio ERP RETAGUARDA. Peça o relatório de crediário dele e compare com a linha que o
+   `ErpRetReceberStep` loga no job antes de mudar qualquer filtro.
+2. Se reclamar de **acento sumido** ("LEAO" em vez de "LEÃO"), **não é defeito deste pacote**: é a
+   tabela `SUBS` do `AjusteGeralStep`, que tira acento de todo texto de todos os sistemas do
+   worker, de propósito. Mudar isso é decisão que vale para a migração inteira, não só para aqui.
+3. Se reclamar de **produto sem código de barras** (124 dos 2.475), o valor original está na
+   `referencia` em 123 deles — o corretor de GTIN recusou porque não era GTIN válido.
+4. Se reclamar de **fornecedor vazio**, a base não tinha nenhum (`FORN='N'` nas 361 pessoas); o log
+   do `FornecedorStep` mostra a distribuição.
 
 ## Último ponto seguro
 
