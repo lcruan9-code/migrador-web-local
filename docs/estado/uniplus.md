@@ -6,7 +6,8 @@
   schema `public`, **813 tabelas** (103 com linha). Gerado por **PostgreSQL 9.4.4** → o worker
   sobe `postgres:9.4` pelo `DetectorPostgres`.
 - **Cliente da base:** mercadinho/bazar em **Quissamã/RJ** — 3.376 produtos, 5 entidades.
-- **Escopo:** produto / cliente / fornecedor + lookups. **Receber e pagar bloqueados** (ver abaixo).
+- **Escopo:** produto / cliente / fornecedor + lookups + **receber e pagar** (liberados em 26/11/2026
+  por decisao do operador, com a limitacao registrada — ver abaixo).
 - **Etapa atual:** publicado — portão verde e prova real nos dois regimes.
 - **Atualizado:** 2026-11-26
 
@@ -18,7 +19,7 @@
 | recon em container `postgres:9.4`, porta 55432 | é o que o `GerenciadorPostgres` faz em produção | `pg_restore` com **0 erros** |
 | **os nomes do script existem iguais** no PostgreSQL | o script roda sobre staging MySQL; podia ter renomeado | conferência nome a nome: 24/24 em `entidade`, 32/32 em `produto`, 2/2 em `cidade`, `produtoean`, 3/3 em `hierarquia` e `saldoestoque` |
 | **adapter detecta a variante de schema** | existe um UNIPLUS com tabelas `est_produto`/`est_departamento` (script `3 - ...OUTRO TIPO DE NOME.txt`); sem a trava, essa base passaria por todos os steps e sairia vazia **sem aviso** | `MigracaoUniplus.conferirVariante` |
-| **receber e pagar bloqueados** | ver a seção própria | medição 26/11 |
+| **receber e pagar liberados na tela** | decisão do operador em 26/11/2026, ciente de que só o caminho de exclusão está provado | ver a seção própria |
 | fornecedor do produto **pelo código** (`idfornecedor`), não pelo nome | código não erra por grafia; o script casava `razao_social` | — |
 | **o balcão não migra** | contrato §5 | nesta base não existe nenhum com nome de balcão |
 
@@ -59,8 +60,9 @@ Outros achados do mapeamento, que valem para o próximo cliente:
 
 ### Estado dos dois steps
 
-Os steps **existem** (`UniReceberStep`, `UniPagarStep`) e o adapter os chama, mas os grupos seguem
-**bloqueados na tela do portal**:
+Os steps **existem** (`UniReceberStep`, `UniPagarStep`), o adapter os chama e os grupos estão
+**liberados na tela do portal** (decisão do operador em 26/11/2026). O que está e o que não está
+provado:
 
 - **O caminho de exclusão está PROVADO contra dado real:** o `UniReceberStep` roda sobre os 9.963
   títulos e leva zero, logando o porquê — `acao=20 (Cartão débito): 7.876 títulos, R$ 229.636,06`
@@ -70,9 +72,11 @@ Os steps **existem** (`UniReceberStep`, `UniPagarStep`) e o adapter os chama, ma
   cheque, zero `tipo = 'P'`, zero título quitado ou excluído (o `status` 'Q'/'E' também não foi
   exercitado).
 
-**Para liberar:** chegar base com crediário (ou com compra, para o pagar), rodar o step e conferir
-a linha que ele loga contra o relatório do cliente. Daí é tirar o sistema de
-`SISTEMA_GRUPOS_INDISPONIVEIS` — uma linha.
+**O que fazer na primeira base com crediário:** rodar o step e conferir a linha que ele loga
+(quantidade e soma) contra o relatório do próprio UNIPLUS **antes** de entregar ao cliente. É a
+primeira vez que o caminho de inclusão vai rodar de verdade. A limitação está registrada no javadoc
+do `UniReceberStep` e do `UniPagarStep`, e o motivo de o sistema **não** estar em
+`SISTEMA_GRUPOS_INDISPONIVEIS` está comentado lá.
 
 ## As 4 correções sobre o script do setor
 
@@ -104,7 +108,7 @@ genérica é por **igualdade**, nunca por `LIKE`: a base tem "ACESSÓRIOS EM GER
 | fornecedores | 0 | 0 | ✅ |
 | clientes com telefone | 2 | 2 | ✅ |
 | CEST | 0 válidos | 0 (só o fixo) | ✅ |
-| receber / pagar | bloqueados | 0 / 0 | ✅ |
+| receber / pagar | 0 (todos de cartão) | 0 / 0 | ✅ |
 | soma do estoque | −209.158,09 | **0,00** | ✅ ver nota |
 
 **Nota do estoque — a origem não tem estoque.** O `saldoestoque` traz 2.908 linhas, **todas
@@ -144,7 +148,7 @@ worker-java/src/br/com/lcsistemas/syspdv/uniplus/step/UniPagarStep.java        (
 worker-java/test/.../uniplus/step/UniRegrasTest.java              (novo, 21 testes)
 worker-java/src/br/com/lcsistemas/syspdv/adaptador/FabricaMigracao.java  (case "uniplus")
 worker-java/src/br/com/lcsistemas/syspdv/config/RegistroSistemas.java    (MAP.put postgres)
-portal/src/lib/catalogoSistemas.ts                                (SISTEMAS + receber/pagar bloqueados)
+portal/src/lib/catalogoSistemas.ts                                (SISTEMAS; receber/pagar LIBERADOS)
 docs/CATALOGO_STEPS.md                                            (linha uniplus)
 ```
 
@@ -163,8 +167,9 @@ docs/CATALOGO_STEPS.md                                            (linha uniplus
 
 ## Pendências e bloqueios
 
-- **Receber e pagar** — os steps existem; os grupos ficam bloqueados até uma base provar o
-  caminho de inclusão. Ver "O financeiro" acima.
+- **Receber e pagar** — liberados na tela desde 26/11/2026, mas o **caminho de inclusão nunca
+  processou uma linha**. A primeira base com crediário precisa de conferência contra o relatório
+  do cliente antes da entrega. Ver "O financeiro" acima.
 - **Variante `est_`** — o adapter detecta e falha com mensagem clara, mas **não migra**. Quando
   chegar uma base dessa variante, implementar a partir do script
   `3 - UNIPLUS - TABELAS COM OUTRO TIPO DE NOME.txt`.

@@ -581,14 +581,12 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // cobre o financeiro. O RECEBER entra (570 titulos em aberto medidos), mas sem relatorio do
   // cliente para conferir — ver a LIMITACAO no javadoc do ErpRetReceberStep.
   erpretaguarda: ["pagar"],
-  // UNIPLUS: os steps EXISTEM (UniReceberStep/UniPagarStep, mapeados a partir dos comentarios que
-  // o proprio banco grava no catalogo: tipo P/R, status A/Q/E, tipodocumentofinanceiro.acao 2/3),
-  // mas nenhuma base provou o caminho de inclusao. Medido em 26/11/2026: os 9.963 titulos em
-  // aberto (R$ 308.570,38) sao 100% recebivel de cartao (acao=20, devedor = CIELO e CEF MATRIZ),
-  // zero crediario/duplicata/cheque, e zero linha com tipo = 'P'.
-  // PARA LIBERAR: chegar uma base com crediario (ou com compra, no caso do pagar), rodar o step e
-  // conferir a linha que ele loga contra o relatorio do cliente. Dai e' so' tirar daqui.
-  uniplus: ["receber", "pagar"],
+  // UNIPLUS NAO entra aqui, por decisao do operador em 26/11/2026: receber e pagar ficam
+  // LIBERADOS na tela mesmo sem base que exercite o caminho de inclusao (a base de referencia
+  // tem 9.963 titulos em aberto e todos sao recebivel de cartao — acao=20, CIELO/CEF MATRIZ —,
+  // zero crediario e zero linha com tipo='P'). A LIMITACAO esta no javadoc do UniReceberStep e
+  // do UniPagarStep: na PRIMEIRA base com crediario de verdade, conferir a linha que o step loga
+  // contra o relatorio do cliente ANTES de entregar.
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────
