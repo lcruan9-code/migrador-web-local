@@ -93,6 +93,11 @@ public final class RegistroSistemas {
         // fornecedor/cliente/cidade. Tributação por regime (CST tabela A/B). SEM receber/pagar
         // (tabelas do .txt são planilhas EXCEL, não estão no backup — só a view vw_contas_pagar_receber).
         MAP.put("linkpro", new Origem("postgres", "public", "postgres"));
+        // UNIPLUS: backup .backup do pg_dump custom, schema public. O banco de origem se chama
+        // "unico" e o de referencia veio de um PostgreSQL 9.4.4 (imagem postgres:9.4), com 813
+        // tabelas — 103 com linha. Produto/cliente/fornecedor + lookups. SEM receber/pagar: a
+        // tabela `financeiro` so' tem recebivel de cartao (CIELO e CEF), nao divida de cliente.
+        MAP.put("uniplus", new Origem("postgres", "public", "postgres"));
         // LE STORE (Automatec Sistemas): backup .backup do pg_dump custom, schema public. O banco
         // de origem se chama "SOFTMOBILE" e o de referência veio do PostgreSQL 17.2, com 149
         // tabelas. Produto/cliente/fornecedor + creceber/cpagar. Tributação por regime: a origem

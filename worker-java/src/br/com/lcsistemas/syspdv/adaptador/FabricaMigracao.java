@@ -383,6 +383,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("uniplus".equalsIgnoreCase(sistema)) {
+            // UNIPLUS — origem PostgreSQL (schema public). PRODUTO/CLIENTE/FORNECEDOR + lookups
+            // (CATEGORIA/UNIDADE/NCM/CEST). A entidade e' cliente E fornecedor, separados pelas
+            // colunas cliente/fornecedor. Sem financeiro: a tabela `financeiro` so' tem recebivel
+            // de cartao, nao divida de cliente. Isolado em br.com.lcsistemas.syspdv.uniplus.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.uniplus.MigracaoUniplus(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("erpretaguarda".equalsIgnoreCase(sistema)) {
             // ERP RETAGUARDA — origem Firebird 2.5 (ODS 11). PRODUTO/CLIENTE/FORNECEDOR + RECEBER
             // + lookups (CATEGORIA/MARCA/UNIDADE/NCM/CEST). A PESSOA e' cliente E fornecedor,

@@ -83,6 +83,7 @@
 | linkpro | linkpro | postgres | MigracaoLinkPro | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | megasys | megasys | firebird (padrao) | MigracaoMegasys | Categoria Cliente Fabricante Fornecedor Produto Receber Unidade |
 | mercadinho | mercadinho | firebird | MigracaoMercadinho | Cadastros Produto |
+| uniplus | uniplus | postgres | MigracaoUniplus | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Unidade |
 | moderniza | moderniza | sqlserver | MigracaoModerniza | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | navivendas / navi | navi | sqlite | MigracaoNavi | Categoria Cest Cliente Fornecedor Ncm Produto Receber Subcategoria Unidade |
 | neopdv | neopdv | firebird (padrão) | MigracaoNeopdv | Categoria Cliente Fornecedor Ncm Pagar Produto Receber Unidade |

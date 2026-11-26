@@ -115,6 +115,9 @@ export const SISTEMAS: Sistema[] = [
   { value: "facilsistemas", grupo: "firebird", label: "Facil Sistemas",     arquivo: ".FDB / .FBK",    sigla: "FS" },
   // ── PostgreSQL ──
   { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
+  // Promovido de SISTEMAS_CATALOGADOS ("Incompleto", 17 migracoes a mao) em 26/11/2026 — era o
+  // sistema com mais entregas manuais do catalogo.
+  { value: "uniplus",  grupo: "postgres",  label: "Uniplus",                arquivo: ".backup",        sigla: "UP" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },
   { value: "trido",    grupo: "postgres",  label: "Trido",                  arquivo: ".backup",        sigla: "TR" },
   { value: "lcweb",    grupo: "postgres",  label: "LC Web",                 arquivo: ".backup (PG 17)",sigla: "LW" },
@@ -578,6 +581,14 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // cobre o financeiro. O RECEBER entra (570 titulos em aberto medidos), mas sem relatorio do
   // cliente para conferir — ver a LIMITACAO no javadoc do ErpRetReceberStep.
   erpretaguarda: ["pagar"],
+  // UNIPLUS: os steps EXISTEM (UniReceberStep/UniPagarStep, mapeados a partir dos comentarios que
+  // o proprio banco grava no catalogo: tipo P/R, status A/Q/E, tipodocumentofinanceiro.acao 2/3),
+  // mas nenhuma base provou o caminho de inclusao. Medido em 26/11/2026: os 9.963 titulos em
+  // aberto (R$ 308.570,38) sao 100% recebivel de cartao (acao=20, devedor = CIELO e CEF MATRIZ),
+  // zero crediario/duplicata/cheque, e zero linha com tipo = 'P'.
+  // PARA LIBERAR: chegar uma base com crediario (ou com compra, no caso do pagar), rodar o step e
+  // conferir a linha que ele loga contra o relatorio do cliente. Dai e' so' tirar daqui.
+  uniplus: ["receber", "pagar"],
 };
 
 /* ─── Grupos de tabelas ────────────────────────────────────────────────────
