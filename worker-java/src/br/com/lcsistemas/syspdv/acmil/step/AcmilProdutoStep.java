@@ -23,16 +23,19 @@ import java.util.Map;
  *   <li>origem_produto←CODORIGEM (char 0..8).</li>
  *   <li>EAN via TB_PRODUTOEAN (CODPROD→CODEAN bigint, ignora junk &lt; 8 díg.).</li>
  *   <li>Fornecedor via TB_PRODUTO_FORNECEDOR (CODPROD→CODFOR, 1 principal).</li>
- *   <li><b>Balança: só PESOVARIAVEL_SIAC = 'S'</b> — a flag "PESO VARIÁVEL" da tela do ACMIL.
- *       Nem PLU, nem unidade em quilograma marcam (ver {@link #ehBalanca}).</li>
+ *   <li><b>Balança: unidade de peso com preço &gt; 0</b>. A flag "PESO VARIÁVEL"
+ *       ({@code PESOVARIAVEL_SIAC}) <b>não</b> entra — está marcada em 55% do catálogo e
+ *       cruzá-la perde produto verdadeiro (ver {@link #ehBalanca}).</li>
+ *   <li><b>{@code codigo} = COD interno com 4 dígitos</b>; o {@code CODPLU} é descartado
+ *       porque se repete entre produtos (ver {@link #codigoDe}).</li>
  * </ul>
  * FKs (categoria/unidade/fabricante/ncm/cest/fornecedor) via mapas dos steps anteriores.
  *
  * <p>DESTINO: colunas conferidas em banco_novo.sql — {@code produto(codigo, codigo_barras,
  * nome, descricao, ativo, origem_produto, pode_balanca, pode_fracionado, preco_custo,
  * custo_medio, preco_compra, preco_venda, estoque, id_categoria, id_subcategoria, id_ncm,
- * id_cest, id_unidade, id_fabricante, id_fornecedor, id_empresa)}. {@code codigo} recebe
- * {@code CODPLU} quando &gt; 0, senão o {@code COD} interno. {@code id_categoria} vem do grupo
+ * id_cest, id_unidade, id_fabricante, id_fornecedor, id_empresa)}. {@code codigo} recebe o
+ * {@code COD} interno com 4 dígitos. {@code id_categoria} vem do grupo
  * pai do subgrupo (mapaSubToCatAcmil) e {@code id_subcategoria} do próprio subgrupo
  * (mapaSubcatAcmil), ambos resolvidos por {@code TB_PRODUTO.CODSUB}. Tributação (id_cst/id_cfop) fica a cargo do
  * GrupoTributacaoStep/AjusteGeralStep (regime do portal) — o produto NÃO grava CST.
@@ -59,6 +62,7 @@ public class AcmilProdutoStep extends StepBase {
 
         Map<Integer, String>  ean       = carregarEan(fb);
         Map<Integer, Integer> prodForn  = carregarProdFornecedor(fb);
+        java.util.Set<Integer> unidadesDePeso = carregarUnidadesDePeso(fb);
 
         int ins = 0, err = 0, balancas = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
@@ -67,14 +71,13 @@ public class AcmilProdutoStep extends StepBase {
             // Texto castado p/ OCTETS (ver StepBase.octets): nome/descrição de produtos legados
             // do ACMIL têm bytes fora do WIN-1252 → transliteração no fetch estourava (ISC 335544565).
             rs = st.executeQuery(
-                "SELECT COD, CODPLU, PRECO, CODUNID, CODSUB, QTESTOQUE, CUSTOMEDIO, ULTIMOCUSTO, " +
+                "SELECT COD, PRECO, CODUNID, CODSUB, QTESTOQUE, CUSTOMEDIO, ULTIMOCUSTO, " +
                 "CUSTOFOR, CODFAB, " +
                 "CAST(PRODUTO AS VARCHAR(120) CHARACTER SET OCTETS) AS PRODUTO, " +
                 "CAST(DESCRICAORESUMIDA AS VARCHAR(120) CHARACTER SET OCTETS) AS DESCRICAORESUMIDA, " +
                 "CAST(NBM AS VARCHAR(20) CHARACTER SET OCTETS) AS NBM, " +
                 "CAST(CEST AS VARCHAR(20) CHARACTER SET OCTETS) AS CEST, " +
-                "CAST(CODORIGEM AS VARCHAR(10) CHARACTER SET OCTETS) AS CODORIGEM, " +
-                "CAST(PESOVARIAVEL_SIAC AS VARCHAR(4) CHARACTER SET OCTETS) AS PESOVARIAVEL_SIAC " +
+                "CAST(CODORIGEM AS VARCHAR(10) CHARACTER SET OCTETS) AS CODORIGEM " +
                 "FROM TB_PRODUTO WHERE COALESCE(EXCLUIDO,'') <> '*'");
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
@@ -88,13 +91,9 @@ public class AcmilProdutoStep extends StepBase {
                 String nome = octets(rs, "PRODUTO");
                 if (nome.isEmpty()) { contarIgnorados(ctx, 1); continue; }
 
-                // codigo gravado no destino = CODPLU quando existir (>0), senão o COD interno.
-                // O PLU é o número que o operador digita na balança, e é por isso que ele tem
-                // que chegar ao LC no campo "codigo" — sem zeros à esquerda, que é como a
-                // balança espera. O CODPLU da origem é inteiro, então o valor já sai limpo.
-                Integer pluObj = getIntObj(rs, "CODPLU");
-                int plu = pluObj == null ? 0 : pluObj.intValue();
-                String codigo = (plu > 0) ? String.valueOf(plu) : String.valueOf(cod);
+                // codigo gravado no destino = o COD interno com 4 dígitos. O CODPLU da origem
+                // NÃO entra aqui: ele se repete entre produtos (ver codigoDe).
+                String codigo = codigoDe(cod);
 
                 String descricao = octets(rs, "DESCRICAORESUMIDA");
                 double precoVenda = clamp(rs.getDouble("PRECO"));
@@ -115,9 +114,9 @@ public class AcmilProdutoStep extends StepBase {
                 if (barras == null || barras.length() > 15) barras = "";
 
                 // Produto de balança: quem vai pesado no PDV entra no LC já marcado como
-                // pesável e fracionado. Quem decide é UM campo só, o PESOVARIAVEL_SIAC —
-                // a flag "PESO VARIÁVEL" que o operador marca na tela do ACMIL.
-                boolean balanca = ehBalanca(octets(rs, "PESOVARIAVEL_SIAC"));
+                // pesável e fracionado. Quem decide é a UNIDADE DE PESO somada a um preço
+                // vivo — não a flag PESO VARIÁVEL da tela (ver ehBalanca).
+                boolean balanca = ehBalanca(codUnid, unidadesDePeso, precoVenda);
                 if (balanca) balancas++;
                 // Fracionado: quem é pesado sempre; os demais, quando o saldo tem casa decimal.
                 boolean fracionado = balanca || Math.abs(estoque - Math.rint(estoque)) > 1e-9;
@@ -137,7 +136,7 @@ public class AcmilProdutoStep extends StepBase {
                 Integer idForn  = codForn != null ? mapaForn.get(codForn) : null;
 
                 try {
-                    pst.setString(1, fit(codigo, 50));                // codigo (CODPLU se houver, senão COD)
+                    pst.setString(1, fit(codigo, 50));                // codigo (COD interno, 4 dígitos)
                     pst.setString(2, fit(barras, 15));                // codigo_barras
                     pst.setString(3, fit(nome, 250));                 // nome
                     pst.setString(4, fit(descricao, 250));            // descricao
@@ -172,18 +171,17 @@ public class AcmilProdutoStep extends StepBase {
         } finally { close(rs); close(st); close(pst); }
 
         LOG.info("[AcmilProdutoStep] " + balancas + " de " + ins + " produto(s) marcados como"
-            + " balanca (PESOVARIAVEL_SIAC = 'S').");
+            + " balanca (unidade de peso com preco > 0). Referencia da base do cliente:"
+            + " 240 de 3.114.");
         if (ins > 0 && balancas == 0) {
-            // Nao e' erro: e' a base nao usar a flag. Mas o operador precisa descobrir aqui, e
-            // nao no PDV do cliente. No BKPACMIL medido em 05/10/2026 a coluna veio 'N' nos
-            // 1.440 produtos, e e' por isso que este aviso existe.
-            LOG.warning("[AcmilProdutoStep] ATENCAO: nenhum produto de balanca. No ACMIL quem"
-                + " marca e' a flag PESO VARIAVEL (TB_PRODUTO.PESOVARIAVEL_SIAC), e nesta base"
-                + " ela esta' 'N'/vazia em todos os " + ins + " produtos. Se a loja pesa"
-                + " mercadoria, o cadastro da origem e' que nao foi marcado — confira na tela"
-                + " do ACMIL antes de entregar.");
-            guardarAmostraErro(ctx, "nenhum produto com pode_balanca: PESOVARIAVEL_SIAC nao esta'"
-                + " marcada em nenhum dos " + ins + " produtos da origem");
+            // Nao e' erro: e' a base nao ter nenhum produto em unidade de peso com preco. Mas o
+            // operador precisa descobrir aqui, e nao no PDV do cliente.
+            LOG.warning("[AcmilProdutoStep] ATENCAO: nenhum produto de balanca. O criterio e'"
+                + " unidade de peso (TB_UNIDADE) com preco maior que zero, e nesta base nenhum"
+                + " dos " + ins + " produtos atende. Se a loja pesa mercadoria, confira a"
+                + " unidade dos produtos na origem antes de entregar.");
+            guardarAmostraErro(ctx, "nenhum produto com pode_balanca: nenhum dos " + ins
+                + " produtos tem unidade de peso com preco > 0 na origem");
         }
         contarInseridos(ctx, ins);
         contarErros(ctx, err);
@@ -236,26 +234,91 @@ public class AcmilProdutoStep extends StepBase {
     }
 
     /**
-     * Produto de balança no ACMIL: {@code TB_PRODUTO.PESOVARIAVEL_SIAC = 'S'}, e só isso.
+     * Produto de balança no ACMIL: <b>unidade de peso E preço maior que zero</b>.
      *
-     * <p>É a flag <b>"PESO VARIÁVEL"</b> da tela do ACMIL — o campo que o operador marca para
-     * dizer que a mercadoria é pesada. <b>Nenhum outro sinal marca balança</b>, e isso é
-     * deliberado: até 27/11/2026 o step também marcava quem tivesse {@code CODPLU > 0} ou
-     * unidade em quilograma, o que no BKPACMIL de 1.440 produtos levava 124 itens a
-     * {@code pode_balanca}/{@code pode_fracionado} sem que o cadastro do cliente pedisse isso.
-     * Vender por quilo não quer dizer ir à balança (arroz de 5 kg é embalado), e o PLU é só o
-     * número que o operador digita. Quem define é a flag, por decisão do operador em
-     * 27/11/2026.
+     * <p><b>A flag "PESO VARIÁVEL" ({@code PESOVARIAVEL_SIAC}) NÃO entra nesta conta, e isso é
+     * deliberado.</b> O nome dela diz exatamente o que se procura, e por isso ela já foi usada
+     * aqui — mas na base do cliente (ACMIL.FDB, 3.114 produtos ativos, medido em 27/11/2026)
+     * ela está marcada em <b>1.722 produtos, 55% do catálogo</b>, incluindo
+     * {@code ACTIVIA MORANGO 100G}, {@code ACHOC. CEMIL 200 ML}, {@code BOBINA PICOTADA 25 X 35}
+     * e {@code ARAME PLASTIFICADO 1KG}. Ela não distingue nada.
+     *
+     * <p>Pior: cruzá-la com a unidade <b>subtrai produto verdadeiro</b>. Dos 60 itens em
+     * quilograma que a loja realmente vendeu pesado (quantidade fracionada em
+     * {@code TB_CUPOMITEM}, 447.580 linhas), <b>12 estão com a flag em {@code 'N'}</b> — entre
+     * eles {@code PAO QUEIJO RECH FRANGO}, com 60 de 66 vendas fracionadas, e {@code MUSSARELA}.
+     *
+     * <p>O que separa de verdade é a unidade: dos 77 produtos com venda fracionada no histórico,
+     * os de volume são todos em quilograma ({@code PAO DE SAL KG} com 22.852 vendas pesadas,
+     * {@code MINI PAO}, {@code PAO DE QUEIJO KG}, mortadelas e presuntos). Os poucos
+     * {@code UNITARIO} da lista têm <b>uma</b> venda fracionada em centenas — dedo do operador,
+     * não balança.
+     *
+     * <p>O {@code preço > 0} corta os 92 cadastros mortos em quilograma (nome com "INATIVO",
+     * preço zerado): 352 em quilograma → <b>240 de balança</b>. Critério escolhido pelo
+     * operador em 27/11/2026.
      *
      * <p>Atenção ao efeito colateral: um produto que não é de balança <b>mantém</b> o código
      * interno como código de barras (ver {@link #ehEanDeBalanca}), porque é a etiqueta que a
      * loja imprime.
-     *
-     * <p>No BKPACMIL medido em 05/10/2026 a coluna veio {@code 'N'} nos 1.440 produtos — numa
-     * base assim ninguém sai de balança, e o step avisa no log em vez de inventar o critério.
      */
-    static boolean ehBalanca(String pesoVariavelSiac) {
-        return pesoVariavelSiac != null && "S".equalsIgnoreCase(pesoVariavelSiac.trim());
+    static boolean ehBalanca(Integer codUnidade, java.util.Set<Integer> unidadesDePeso, double preco) {
+        return codUnidade != null && unidadesDePeso.contains(codUnidade) && preco > 0;
+    }
+
+    /**
+     * {@code produto.codigo} = o {@code COD} interno, com <b>4 dígitos</b>, zeros à esquerda.
+     *
+     * <p>Quatro dígitos é o que a balança espera e é o que o resto do catálogo já tem: os 3.114
+     * produtos ativos da base do cliente têm {@code COD} entre 1001 e 9999. O
+     * {@code String.format} só age em base cujo código seja menor, e não trunca o maior.
+     *
+     * <p><b>O {@code CODPLU} NÃO vira o código, embora exista na origem</b> — decisão do
+     * operador em 27/11/2026, e os dados confirmam: o PLU do ACMIL é o atalho de teclado do
+     * caixa (balas, chicletes, isqueiros, paieiro), não o número da balança, e <b>ele se
+     * repete</b>. Na base do cliente o PLU 2 está em {@code BALA CHITA SORTIDA} (COD 1096) e em
+     * {@code BALA SANTA RITA SORTIDA} (COD 1120); o PLU 3, em dois outros. Gravá-lo como
+     * {@code codigo} punha dois produtos com a mesma chave no LC — e ainda saía com 1 a 3
+     * dígitos, enquanto todo o resto tem 4.
+     */
+    static String codigoDe(int cod) {
+        return String.format("%04d", Integer.valueOf(cod));
+    }
+
+    /**
+     * {@code COD} das unidades que são de peso (quilograma, grama) na TB_UNIDADE.
+     *
+     * <p>É o sinal que decide a balança (ver {@link #ehBalanca}). Na base do cliente há 28
+     * unidades cadastradas e 352 produtos em QUILOGRAMA.
+     */
+    private java.util.Set<Integer> carregarUnidadesDePeso(Connection fb) {
+        java.util.Set<Integer> out = new java.util.HashSet<Integer>();
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = fb.createStatement();
+            rs = st.executeQuery("SELECT COD, CAST(UNIDADE AS VARCHAR(60) CHARACTER SET OCTETS) "
+                               + "AS UNIDADE FROM TB_UNIDADE");
+            while (rs.next()) {
+                if (ehUnidadeDePeso(octets(rs, "UNIDADE"))) {
+                    out.add(Integer.valueOf(rs.getInt("COD")));
+                }
+            }
+        } catch (SQLException e) {
+            LOG.warning("[AcmilProdutoStep] carregarUnidadesDePeso: " + e.getMessage());
+        } finally { close(rs); close(st); }
+        return out;
+    }
+
+    /**
+     * A unidade é de peso? Na base do cliente a grafia é {@code QUILOGRAMA}; as demais formas
+     * cobrem outras bases ACMIL. {@code GL} (galão) e {@code G} isolado ficam de fora de
+     * propósito — {@code G} aparece como abreviação de outras coisas.
+     */
+    static boolean ehUnidadeDePeso(String nome) {
+        if (nome == null) return false;
+        String n = nome.trim().toUpperCase();
+        return n.startsWith("QUILO") || n.startsWith("KILO") || n.startsWith("KG")
+            || n.startsWith("GRAMA") || n.equals("K");
     }
 
     /** TB_PRODUTO_FORNECEDOR: CODPROD → primeiro CODFOR (fornecedor principal). */
