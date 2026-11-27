@@ -118,6 +118,9 @@ export const SISTEMAS: Sistema[] = [
   // Promovido de SISTEMAS_CATALOGADOS ("Incompleto", 17 migracoes a mao) em 26/11/2026 — era o
   // sistema com mais entregas manuais do catalogo.
   { value: "uniplus",  grupo: "postgres",  label: "Uniplus",                arquivo: ".backup",        sigla: "UP" },
+  // Mapeado do zero em 27/11/2026 (nao havia script do setor). Receber provado contra o
+  // relatorio do proprio sistema; pagar sem baixa na origem — ver docs/estado/sysala.md.
+  { value: "sysala",   grupo: "postgres",  label: "Sys-Ala",                arquivo: ".backup",        sigla: "SA" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },
   { value: "trido",    grupo: "postgres",  label: "Trido",                  arquivo: ".backup",        sigla: "TR" },
   { value: "lcweb",    grupo: "postgres",  label: "LC Web",                 arquivo: ".backup (PG 17)",sigla: "LW" },
@@ -581,6 +584,12 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // cobre o financeiro. O RECEBER entra (570 titulos em aberto medidos), mas sem relatorio do
   // cliente para conferir — ver a LIMITACAO no javadoc do ErpRetReceberStep.
   erpretaguarda: ["pagar"],
+  // SYS ALA NAO entra aqui: o pagar fica LIBERADO por decisao do operador em 27/11/2026, que
+  // confirmou que a loja tem contas a pagar de verdade. O que ele sabe ao decidir: a origem nao
+  // registra NENHUMA baixa de pagar (sys_despesa com 0 linhas, cpagar_status NULL nos 17.289
+  // titulos, contra 183.970 baixas no receber), entao o historico inteiro entra como divida em
+  // aberto — R$ 12.849.273,01 — e a limpeza do que ja' foi pago sera' feita no LC. O
+  // SysAlaPagarStep grava esse aviso no log da migracao, com quantidade e soma.
   // UNIPLUS NAO entra aqui, por decisao do operador em 26/11/2026: receber e pagar ficam
   // LIBERADOS na tela mesmo sem base que exercite o caminho de inclusao (a base de referencia
   // tem 9.963 titulos em aberto e todos sao recebivel de cartao — acao=20, CIELO/CEF MATRIZ —,

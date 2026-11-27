@@ -98,6 +98,14 @@ public final class RegistroSistemas {
         // tabelas — 103 com linha. Produto/cliente/fornecedor + lookups. SEM receber/pagar: a
         // tabela `financeiro` so' tem recebivel de cartao (CIELO e CEF), nao divida de cliente.
         MAP.put("uniplus", new Origem("postgres", "public", "postgres"));
+        // SYS ALA (Web Systems Technology): backup .backup do pg_dump custom, schema public. O
+        // banco de origem se chama "SYS_DADOS" e o de referencia veio de um PostgreSQL 9.3.2
+        // (imagem postgres:9.3) com client_encoding LATIN1, 313 relacoes e 230 tabelas com dado.
+        // Produto/cliente/fornecedor + lookups + RECEBER (provado contra relatorio do cliente).
+        // PAGAR migra sem filtro de baixa (a origem nao registra pagamento) — decisao do
+        // operador em 27/11/2026; o step avisa no log que o historico inteiro entra como divida.
+        // ATENCAO ao dialeto: 9.3 nao tem FILTER em agregado — usar CASE WHEN.
+        MAP.put("sysala", new Origem("postgres", "public", "postgres"));
         // LE STORE (Automatec Sistemas): backup .backup do pg_dump custom, schema public. O banco
         // de origem se chama "SOFTMOBILE" e o de referência veio do PostgreSQL 17.2, com 149
         // tabelas. Produto/cliente/fornecedor + creceber/cpagar. Tributação por regime: a origem

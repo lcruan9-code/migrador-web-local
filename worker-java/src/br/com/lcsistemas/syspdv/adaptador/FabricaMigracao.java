@@ -383,6 +383,20 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("sysala".equalsIgnoreCase(sistema)) {
+            // SYS ALA (Web Systems Technology) — origem PostgreSQL 9.3 (schema public), banco
+            // SYS_DADOS. Mapeado do ZERO: nao existe script do setor. Cadastros + RECEBER.
+            // O receber le a view sys_creceber_saldo_view da propria origem e esta provado contra
+            // o relatorio do cliente (7.560 titulos / R$ 1.066.741,91, cruzados um a um).
+            // O PAGAR migra SEM filtro de baixa, por decisao do operador: a origem nao registra
+            // pagamento nenhum (sys_despesa vazia, cpagar_status NULL nos 17.289), entao o
+            // historico inteiro entra como divida em aberto e o step avisa isso no log.
+            // Isolado em br.com.lcsistemas.syspdv.sysala.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.sysala.MigracaoSysAla(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("uniplus".equalsIgnoreCase(sistema)) {
             // UNIPLUS — origem PostgreSQL (schema public). PRODUTO/CLIENTE/FORNECEDOR + lookups
             // (CATEGORIA/UNIDADE/NCM/CEST). A entidade e' cliente E fornecedor, separados pelas
