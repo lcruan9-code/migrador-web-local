@@ -23,6 +23,8 @@ import java.util.Map;
  *   <li>origem_produto←CODORIGEM (char 0..8).</li>
  *   <li>EAN via TB_PRODUTOEAN (CODPROD→CODEAN bigint, ignora junk &lt; 8 díg.).</li>
  *   <li>Fornecedor via TB_PRODUTO_FORNECEDOR (CODPROD→CODFOR, 1 principal).</li>
+ *   <li><b>Balança: só PESOVARIAVEL_SIAC = 'S'</b> — a flag "PESO VARIÁVEL" da tela do ACMIL.
+ *       Nem PLU, nem unidade em quilograma marcam (ver {@link #ehBalanca}).</li>
  * </ul>
  * FKs (categoria/unidade/fabricante/ncm/cest/fornecedor) via mapas dos steps anteriores.
  *
@@ -56,10 +58,9 @@ public class AcmilProdutoStep extends StepBase {
         Map<Integer, Integer> mapaForn = mapaInt(ctx, "mapaFornecedorAcmil");
 
         Map<Integer, String>  ean       = carregarEan(fb);
-        java.util.Set<Integer> unidadesDePeso  = carregarUnidadesDePeso(fb);
         Map<Integer, Integer> prodForn  = carregarProdFornecedor(fb);
 
-        int ins = 0, err = 0;
+        int ins = 0, err = 0, balancas = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = fb.createStatement();
@@ -113,18 +114,11 @@ public class AcmilProdutoStep extends StepBase {
                 String barras = ean.get(cod);
                 if (barras == null || barras.length() > 15) barras = "";
 
-                // Produto de balança: vai pesado no PDV, então entra no LC já marcado como
-                // pesável e fracionado. São três sinais na origem, e qualquer um basta — no
-                // banco do cliente eles se completam (41 com PLU, 84 em quilograma, 124 no
-                // total):
-                //   1. PESOVARIAVEL_SIAC marcado — é o campo que o operador vê na tela do
-                //      ACMIL como "peso variável" (veio 'N' em todos NESTE backup);
-                //   2. CODPLU > 0 — o PLU é o número digitado na balança, só existe para quem
-                //      é vendido lá;
-                //   3. unidade de peso (quilograma/grama).
-                boolean pesoVariavel = "S".equalsIgnoreCase(octets(rs, "PESOVARIAVEL_SIAC").trim());
-                boolean unidadePeso = codUnid != null && unidadesDePeso.contains(codUnid);
-                boolean balanca = pesoVariavel || plu > 0 || unidadePeso;
+                // Produto de balança: quem vai pesado no PDV entra no LC já marcado como
+                // pesável e fracionado. Quem decide é UM campo só, o PESOVARIAVEL_SIAC —
+                // a flag "PESO VARIÁVEL" que o operador marca na tela do ACMIL.
+                boolean balanca = ehBalanca(octets(rs, "PESOVARIAVEL_SIAC"));
+                if (balanca) balancas++;
                 // Fracionado: quem é pesado sempre; os demais, quando o saldo tem casa decimal.
                 boolean fracionado = balanca || Math.abs(estoque - Math.rint(estoque)) > 1e-9;
 
@@ -177,6 +171,20 @@ public class AcmilProdutoStep extends StepBase {
             throw new MigracaoException(getNome(), "Erro lendo TB_PRODUTO: " + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
+        LOG.info("[AcmilProdutoStep] " + balancas + " de " + ins + " produto(s) marcados como"
+            + " balanca (PESOVARIAVEL_SIAC = 'S').");
+        if (ins > 0 && balancas == 0) {
+            // Nao e' erro: e' a base nao usar a flag. Mas o operador precisa descobrir aqui, e
+            // nao no PDV do cliente. No BKPACMIL medido em 05/10/2026 a coluna veio 'N' nos
+            // 1.440 produtos, e e' por isso que este aviso existe.
+            LOG.warning("[AcmilProdutoStep] ATENCAO: nenhum produto de balanca. No ACMIL quem"
+                + " marca e' a flag PESO VARIAVEL (TB_PRODUTO.PESOVARIAVEL_SIAC), e nesta base"
+                + " ela esta' 'N'/vazia em todos os " + ins + " produtos. Se a loja pesa"
+                + " mercadoria, o cadastro da origem e' que nao foi marcado — confira na tela"
+                + " do ACMIL antes de entregar.");
+            guardarAmostraErro(ctx, "nenhum produto com pode_balanca: PESOVARIAVEL_SIAC nao esta'"
+                + " marcada em nenhum dos " + ins + " produtos da origem");
+        }
         contarInseridos(ctx, ins);
         contarErros(ctx, err);
     }
@@ -228,29 +236,26 @@ public class AcmilProdutoStep extends StepBase {
     }
 
     /**
-     * {@code COD} das unidades que são de peso (quilograma, grama) na TB_UNIDADE.
+     * Produto de balança no ACMIL: {@code TB_PRODUTO.PESOVARIAVEL_SIAC = 'S'}, e só isso.
      *
-     * <p>Quem vende por peso vai para a balança. No banco do cliente são duas unidades —
-     * UNIDADE e QUILOGRAMA — e 84 produtos na segunda.
+     * <p>É a flag <b>"PESO VARIÁVEL"</b> da tela do ACMIL — o campo que o operador marca para
+     * dizer que a mercadoria é pesada. <b>Nenhum outro sinal marca balança</b>, e isso é
+     * deliberado: até 27/11/2026 o step também marcava quem tivesse {@code CODPLU > 0} ou
+     * unidade em quilograma, o que no BKPACMIL de 1.440 produtos levava 124 itens a
+     * {@code pode_balanca}/{@code pode_fracionado} sem que o cadastro do cliente pedisse isso.
+     * Vender por quilo não quer dizer ir à balança (arroz de 5 kg é embalado), e o PLU é só o
+     * número que o operador digita. Quem define é a flag, por decisão do operador em
+     * 27/11/2026.
+     *
+     * <p>Atenção ao efeito colateral: um produto que não é de balança <b>mantém</b> o código
+     * interno como código de barras (ver {@link #ehEanDeBalanca}), porque é a etiqueta que a
+     * loja imprime.
+     *
+     * <p>No BKPACMIL medido em 05/10/2026 a coluna veio {@code 'N'} nos 1.440 produtos — numa
+     * base assim ninguém sai de balança, e o step avisa no log em vez de inventar o critério.
      */
-    private java.util.Set<Integer> carregarUnidadesDePeso(Connection fb) {
-        java.util.Set<Integer> out = new java.util.HashSet<Integer>();
-        Statement st = null; ResultSet rs = null;
-        try {
-            st = fb.createStatement();
-            rs = st.executeQuery("SELECT COD, CAST(UNIDADE AS VARCHAR(60) CHARACTER SET OCTETS) "
-                               + "AS UNIDADE FROM TB_UNIDADE");
-            while (rs.next()) {
-                String nome = octets(rs, "UNIDADE").trim().toUpperCase();
-                if (nome.startsWith("QUILO") || nome.startsWith("KG") || nome.startsWith("GRAMA")
-                    || nome.equals("K") || nome.equals("G")) {
-                    out.add(Integer.valueOf(rs.getInt("COD")));
-                }
-            }
-        } catch (SQLException e) {
-            LOG.warning("[AcmilProdutoStep] carregarUnidadesDePeso: " + e.getMessage());
-        } finally { close(rs); close(st); }
-        return out;
+    static boolean ehBalanca(String pesoVariavelSiac) {
+        return pesoVariavelSiac != null && "S".equalsIgnoreCase(pesoVariavelSiac.trim());
     }
 
     /** TB_PRODUTO_FORNECEDOR: CODPROD → primeiro CODFOR (fornecedor principal). */
