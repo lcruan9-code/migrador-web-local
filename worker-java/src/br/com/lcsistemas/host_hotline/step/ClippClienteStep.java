@@ -68,7 +68,7 @@ public class ClippClienteStep extends StepBase {
                 "LIMITE, DDD_RESID, FONE_RESID, DDD_COMER, FONE_COMER, DDD_CELUL, FONE_CELUL, " +
                 "EMAIL_CONT, ID_CIDADE, STATUS " +
                 "FROM TB_CLIENTE WHERE ID_CLIENTE > 0");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao,nome,razao_social,endereco,cpf_cnpj,bairro,obs," +
                 "cep,numero,referencia,limite_credito,rg,ie,nascimento_adi," +

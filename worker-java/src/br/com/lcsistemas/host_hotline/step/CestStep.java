@@ -35,7 +35,7 @@ public class CestStep extends StepBase {
                 "SELECT DISTINCT cest FROM PRODUTOS " +
                 "WHERE CHAR_LENGTH(TRIM(cest)) = 7 AND TRIM(cest) IS NOT NULL AND TRIM(cest) <> ''");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cest(cest, ncm, descricao) VALUES (?, '00000000', '')");
 
             while (rs.next()) {

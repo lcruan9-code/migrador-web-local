@@ -28,7 +28,14 @@ public class ClienteStep extends StepBase {
         int estadoDef = ctx.getConfig().getEstadoDefaultId();
 
         exec(my, "DELETE FROM lc_sistemas.cliente WHERE id > 2");
-        execIgnore(my, "ALTER TABLE lc_sistemas.cliente AUTO_INCREMENT = 1", "reset AI cliente");
+        // AUTO_INCREMENT = 3, nao 1: o DELETE acima PRESERVA os clientes fixos de id 1 e 2 que
+        // o banco_novo.sql cria ("CLIENTE FINAL" e "SAIDAS"), entao comecar em 1 faz as duas
+        // primeiras linhas da origem colidirem com eles e serem rejeitadas por chave primaria.
+        // Foi o que aconteceu no job 78f16de5 (HOST, 25/11/2026): "erros=2", e os clientes
+        // perdidos eram VAREJO e LOJA ZE DA CEBOLA 02 — cadastros reais da loja. A mensagem do
+        // H2 mostra a linha EXISTENTE no conflito, nao a que entrava: ler "CLIENTE FINAL" ali
+        // e' armadilha.
+        execIgnore(my, "ALTER TABLE lc_sistemas.cliente AUTO_INCREMENT = 3", "reset AI cliente");
 
         Map<Integer, int[]> mapaCidade = carregarMapaCidade(my, getNome());
 
@@ -48,7 +55,7 @@ public class ClienteStep extends StepBase {
                 "FROM CLIENTES " +
                 "WHERE CHAR_LENGTH(TRIM(cliente)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao,nome,razao_social,cpf_cnpj," +
                 "endereco,numero,referencia,bairro,cep," +

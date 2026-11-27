@@ -43,7 +43,7 @@ public class PagarStep extends StepBase {
                 "FROM CONTAS_PAGAR " +
                 "WHERE situacao = 'ABERTO'");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.pagar(" +
                 "id_usuario,id_empresa,id_pagamento,id_planocontas," +
                 "id_fornecedor,id_contamovimento," +

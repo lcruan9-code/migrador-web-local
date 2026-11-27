@@ -49,7 +49,7 @@ public class FornecedorStep extends StepBase {
                 "FROM FORNECEDOR " +
                 "WHERE CHAR_LENGTH(CASE WHEN CHAR_LENGTH(TRIM(fantasia))>=1 THEN fantasia ELSE raz_social END) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor" +
                 "(nome, razao_social, cep, cnpj_cpf, ie, endereco, bairro, numero," +
                 " fone, fax, email_site, obs, id_cidade, id_estado, id_empresa) " +

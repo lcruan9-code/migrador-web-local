@@ -76,7 +76,7 @@ public class ProdutoStep extends StepBase {
                 "grupo, marca, unidade_comecial, subgrupo, cst, csosn " +
                 "FROM PRODUTOS WHERE CHAR_LENGTH(TRIM(produto)) >= 1");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo,codigo_barras,nome,descricao,referencia," +
                 "estoque,preco_venda,preco_compra,preco_custo," +

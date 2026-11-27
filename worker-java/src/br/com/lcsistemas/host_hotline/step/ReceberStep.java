@@ -43,7 +43,7 @@ public class ReceberStep extends StepBase {
                 "FROM CONTAS_RECEBER " +
                 "WHERE situacao = 'ABERTO'");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.receber(" +
                 "id_cliente,id_usuario,id_operador,id_cobrador,id_vendedor,id_empresa," +
                 "id_pagamento,id_planocontas,id_contamovimento,id_convenio," +

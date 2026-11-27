@@ -37,7 +37,7 @@ public class ClippFornecedorStep extends StepBase {
                 "SELECT ID_FORNEC, NOME, NOME_FANTA, END_LOGRAD, END_BAIRRO, END_CEP, END_NUMERO, " +
                 "CNPJ, INSC_ESTAD, EMAIL_CONT, DDD_COMER, FONE_COMER, DDD_CELUL, FONE_CELUL, ID_CIDADE " +
                 "FROM TB_FORNECEDOR WHERE ID_FORNEC > 0");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fornecedor" +
                 "(razao_social, nome, endereco, bairro, cep, numero, cnpj_cpf, ie," +
                 " email_site, obs, id_cidade, id_estado, id_empresa) " +

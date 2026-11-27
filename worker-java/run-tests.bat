@@ -46,9 +46,12 @@ if %JAVAC_RESULT% NEQ 0 (
 
 echo [3/4] Executando testes...
 echo.
+REM O pacote e br.com.lcsistemas, NAO .syspdv: host_hotline e gdoor tem pacote proprio e,
+REM com o filtro antigo, os testes deles eram compilados e nunca executados - silencio que
+REM parecia aprovacao.
 %JAVA% -cp "%JUNIT_JAR%;%LIB%\*;%BIN%;%TEST_BIN%" ^
     org.junit.platform.console.ConsoleLauncher ^
-    --select-package=br.com.lcsistemas.syspdv ^
+    --select-package=br.com.lcsistemas ^
     --details=tree
 
 SET RESULT=%ERRORLEVEL%

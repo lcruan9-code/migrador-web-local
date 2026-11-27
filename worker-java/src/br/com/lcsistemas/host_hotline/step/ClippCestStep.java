@@ -30,7 +30,7 @@ public class ClippCestStep extends StepBase {
             rs = stFb.executeQuery(
                 "SELECT DISTINCT TRIM(COD_CEST) FROM TB_EST_PRODUTO " +
                 "WHERE COD_CEST IS NOT NULL AND CHAR_LENGTH(TRIM(COD_CEST)) >= 4");
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT IGNORE INTO lc_sistemas.cest(cest, descricao) VALUES (?,?)");
             while (rs.next()) {
                 String cest = rs.getString(1);

@@ -56,7 +56,7 @@ public class UnidadeStep extends StepBase {
                 "FROM PRODUTOS WHERE CHAR_LENGTH(TRIM(unidade_comecial)) >= 1 " +
                 "GROUP BY unidade_comecial");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, datahora_alteracao, ativo) " +
                 "VALUES (?, '', ?, NOW(), 1)");
 

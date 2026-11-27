@@ -38,7 +38,7 @@ public class FabricanteStep extends StepBase {
             rs   = stFb.executeQuery(
                 "SELECT id, marca FROM PRODUTOS_MARCA WHERE CHAR_LENGTH(TRIM(marca)) >= 1 ORDER BY id");
 
-            pst = my.prepareStatement(
+            pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) VALUES (?, NOW(), 1)");
 
             while (rs.next()) {
