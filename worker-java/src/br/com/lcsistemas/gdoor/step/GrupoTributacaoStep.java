@@ -60,10 +60,15 @@ public class GrupoTributacaoStep extends StepBase {
 
         // ── 1. Corrige trib_genero vazio ──────────────────────────────────────
         execUpdate(ctx.getDestinoConn(),
+            // Subquery, e nao `UPDATE ... INNER JOIN ... SET`: essa segunda forma e' sintaxe
+            // do MySQL e o H2 — que e' o destino real do worker — a recusa com erro de
+            // sintaxe. A forma abaixo funciona nos dois bancos. Mesmo desenho que o
+            // GrupoTributacaoStep da arvore syspdv ja' usa.
             "UPDATE lc_sistemas.produto p" +
-            "  INNER JOIN lc_sistemas.ncm n ON n.id = p.id_ncm" +
-            "  SET p.trib_genero = SUBSTRING(n.codigo, 1, 2)" +
-            "  WHERE p.trib_genero = ''");
+            "  SET p.trib_genero = (SELECT SUBSTRING(n.codigo, 1, 2)" +
+            "                         FROM lc_sistemas.ncm n WHERE n.id = p.id_ncm)" +
+            "  WHERE p.trib_genero = ''" +
+            "    AND EXISTS (SELECT 1 FROM lc_sistemas.ncm n WHERE n.id = p.id_ncm)");
 
         // ── 2. INSERT DISTINCT em grupotributacao ─────────────────────────────
         // Nome no mesmo padrão da procedure NOVOGRUPOTRIB2
@@ -148,10 +153,14 @@ public class GrupoTributacaoStep extends StepBase {
 
         // ── 5. UPDATE produto.id_grupotributacao via LEFT JOIN ────────────────
         execUpdate(ctx.getDestinoConn(),
+            // Idem: o JOIN vai DENTRO da subquery, que e' a forma que H2 e MySQL aceitam.
             "UPDATE lc_sistemas.produto p" +
-            "  INNER JOIN TRIBUTACAO t ON t.id_produto = p.id" +
-            "  LEFT JOIN lc_sistemas.grupotributacao g ON g.nome = t.nome" +
-            "  SET p.id_grupotributacao = g.id");
+            "  SET p.id_grupotributacao = (" +
+            "    SELECT MIN(g.id) FROM TRIBUTACAO t" +
+            "    LEFT JOIN lc_sistemas.grupotributacao g ON g.nome = t.nome" +
+            "    WHERE t.id_produto = p.id" +
+            "  )" +
+            "  WHERE EXISTS (SELECT 1 FROM TRIBUTACAO t WHERE t.id_produto = p.id)");
 
         // ── 6. Drop temporária ────────────────────────────────────────────────
         execIgnore(ctx.getDestinoConn(),
