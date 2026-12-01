@@ -265,7 +265,12 @@ public class ExcelAjusteGeralStep extends StepBase {
             } else if (ref == null || ref.isEmpty()) {
                 sql = "UPDATE " + tabela + " SET referencia='" + barras + "', codigo_barras='' WHERE id=" + id;
             } else {
-                sql = "UPDATE " + tabela + " SET observacoes=CONCAT(COALESCE(observacoes,''), CHAR(13,10), 'CODIGO MIGRADO: (" + barras + ")'), codigo_barras='' WHERE id=" + id;
+                // CHAR(13), CHAR(10) — duas chamadas de UM argumento. `CHAR(13,10)` e'
+                // sintaxe do MySQL; no H2 (o destino real, ver CONTRATO_MIGRACAO.md §1) o
+                // CHAR so' aceita um argumento e o comando era erro de sintaxe, engolido
+                // pelo execIgnore. Mesma correcao do AjusteGeralStep (27/11/2026), aplicada
+                // aqui para a origem Excel nao divergir das demais.
+                sql = "UPDATE " + tabela + " SET observacoes=CONCAT(COALESCE(observacoes,''), CHAR(13), CHAR(10), 'CODIGO MIGRADO: (" + barras + ")'), codigo_barras='' WHERE id=" + id;
             }
             execIgnore(c, sql, "corrigirGtinSql");
         }
@@ -1253,7 +1258,16 @@ public class ExcelAjusteGeralStep extends StepBase {
             + " id_produto, id_lote, estoque_desejado, estoque_antigo, diferenca, "
             + " data_hora, obs, status) "
             + "SELECT 1, 1, 13, 1, id, 0, estoque, 0.000, estoque, "
-            + "  CONCAT(DATE(NOW()),' ',TIME(NOW())), 'MIGRACAO', 'AEC' "
+            // data_hora vem de nowTs() (yyyy-MM-dd HH:mm:ss), o MESMO carimbo do caminho
+            // em memoria. Antes era CONCAT(DATE(NOW()),' ',TIME(NOW())): `TIME` nao existe
+            // no H2 (o destino real) e o INSERT INTEIRO morria no execIgnore — a
+            // `ajusteestoque` ficava vazia e, como a `estoque` e' populada a partir dela,
+            // a `estoque` tambem (0 linhas, sem erro). Medido em 27/11/2026.
+            // Montar no Java (e nao com NOW()) tira a funcao de dialeto deste INSERT de vez
+            // e casa exatamente com o popularEstoqueMem, que usa o mesmo nowTs(). O NOW() do
+            // H2 traz microssegundos, mas isso NAO e' o motivo da escolha: o SqlFileWriter
+            // ja formata toda java.util.Date como yyyy-MM-dd HH:mm:ss ao exportar o .sql.
+            + "  '" + nowTs() + "', 'MIGRACAO', 'AEC' "
             + "FROM lc_sistemas.produto "
             + "WHERE estoque > 0 AND tipo_produto = 'PRODUTO' AND id_empresa = 1",
             "inserir ajusteestoque");
