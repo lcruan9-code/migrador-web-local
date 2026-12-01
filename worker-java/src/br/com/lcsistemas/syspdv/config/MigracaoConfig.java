@@ -99,6 +99,28 @@ public class MigracaoConfig {
      */
     private java.util.List<String> arquivosExtras = new java.util.ArrayList<String>();
 
+    /**
+     * O operador pediu para trazer <b>o estoque das filiais</b> junto com o da matriz?
+     *
+     * <p>Diferente do multi-empresa completo: aqui as filiais entram <b>só com o saldo</b>. O
+     * cadastro (produto, cliente, fornecedor, contas) é o da matriz, e o que cada filial
+     * acrescenta é uma linha em {@code estoquesaldo} com o {@code id_empresa} dela. A empresa
+     * da filial <b>não</b> é criada — quem montar o LC depois é que a cadastra.
+     *
+     * <p>Opcional porque custa um banco a mais por filial no pacote, e nem todo cliente ARPA
+     * com várias lojas quer o estoque delas na mesma base.
+     */
+    private boolean migrarEstoqueFiliais = false;
+
+    /**
+     * Nomes dos bancos das filiais já restaurados no servidor de origem, na mesma ordem de
+     * {@link #arquivosExtras}.
+     *
+     * <p>Preenchido pelo engine depois de restaurar cada backup extra no <b>mesmo</b> container
+     * do principal. O step de estoque da filial só lê daqui — ele não sabe nada de Docker.
+     */
+    private java.util.List<String> bancosFiliais = new java.util.ArrayList<String>();
+
     private String msHost      = "localhost";
     /** Porta atribuída em runtime pelo GerenciadorSqlServer (container -> host). */
     private String msPorta     = "1433";
@@ -311,6 +333,14 @@ public class MigracaoConfig {
     }
     /** O job trouxe mais de um banco no mesmo pacote (uma loja por banco)? */
     public boolean temMultiplasEmpresas()         { return !arquivosExtras.isEmpty(); }
+
+    public boolean isMigrarEstoqueFiliais()       { return migrarEstoqueFiliais; }
+    public void setMigrarEstoqueFiliais(boolean v) { this.migrarEstoqueFiliais = v; }
+
+    public java.util.List<String> getBancosFiliais() { return bancosFiliais; }
+    public void setBancosFiliais(java.util.List<String> v) {
+        this.bancosFiliais = (v == null) ? new java.util.ArrayList<String>() : v;
+    }
     public String getMsHost()                 { return msHost; }
     public void   setMsHost(String v)         { this.msHost = v; }
     public String getMsPorta()                { return msPorta; }

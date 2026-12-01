@@ -285,6 +285,20 @@ public class MigracaoEngine {
                     throw new MigracaoException("Postgres",
                         "Não foi possível preparar a instância PostgreSQL via Docker.");
                 }
+                // Estoque das FILIAIS: cada loja e' um banco separado. Restaura cada backup
+                // extra no MESMO container, com um banco por loja, para o step poder ler todos
+                // ao mesmo tempo. Falha aqui nao derruba a migracao da matriz.
+                if (config.isMigrarEstoqueFiliais() && config.temMultiplasEmpresas()) {
+                    java.util.List<String> bancos = new java.util.ArrayList<String>();
+                    for (String extra : config.getArquivosExtras()) {
+                        String nome = "filial_" + (bancos.size() + 2);
+                        String ok = gerenciadorPg.restaurarBancoAdicional(
+                            config, new java.io.File(extra), nome, logCallback);
+                        bancos.add(ok);   // null marca a filial que nao veio; o step avisa
+                    }
+                    config.setBancosFiliais(bancos);
+                }
+
                 log("[3/5] Conectando ao banco de origem (PostgreSQL)...");
                 origemConn = conectarPostgres();
                 origemConn.setAutoCommit(true);

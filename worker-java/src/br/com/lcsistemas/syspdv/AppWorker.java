@@ -2128,6 +2128,7 @@ public class AppWorker {
         c.setSomenteAtivos(data.somenteAtivos);
         c.setSomenteComEstoque(data.somenteComEstoque);
         c.setSomenteClientesAtivos(data.somenteClientesAtivos);
+        c.setMigrarEstoqueFiliais(data.migrarEstoqueFiliais);
         c.setCodigoBalanca(data.codigoBalanca);
         c.setMapaPrecos(data.mapaPrecos);
 
@@ -2637,6 +2638,8 @@ public class AppWorker {
                 data.somenteAtivos     = body.path("somenteAtivos").asBoolean(false);
                 data.somenteComEstoque = body.path("somenteComEstoque").asBoolean(false);
                 data.somenteClientesAtivos = body.path("somenteClientesAtivos").asBoolean(false);
+                // Ausente = false: um job antigo reenviado nao passa a trazer filial sozinho.
+                data.migrarEstoqueFiliais  = body.path("migrarEstoqueFiliais").asBoolean(false);
                 data.pgVersao     = body.has("pgVersao")     ? body.get("pgVersao").asText()     : "";
                 // tabelas pode chegar como JSON array ["PRODUTO","NCM",...] ou CSV string "PRODUTO,NCM,..."
                 // Jackson retorna "" para .asText() em ArrayNode, por isso tratamos os dois casos
@@ -2730,6 +2733,7 @@ public class AppWorker {
         boolean somenteAtivos     = false; // radio do portal; false = trazer TODOS
         boolean somenteComEstoque = false; // radio do portal; false = trazer TODOS
         boolean somenteClientesAtivos = false; // radio do portal; false = trazer TODOS
+        boolean migrarEstoqueFiliais = false;  // caixa do portal; false = so' a matriz
         String codigoBalanca; // combo do portal; vazio/NENHUM = nao completa o codigo
         String mapaPrecos; // de-para de preco escolhido na tela; vazio = padrao do sistema
     }

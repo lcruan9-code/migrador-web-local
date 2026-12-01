@@ -131,6 +131,10 @@ public class MigracaoArpa implements AdaptadorMigracao {
         // Ajustes finais — SEMPRE; GrupoTributacao é o ÚLTIMO (precisa de tudo ajustado)
         steps.add(new AjustePosMigracaoStep());
         steps.add(new AjusteGeralStep());
+        // DEPOIS do ajuste geral, e nao antes: ele reescreve a estoquesaldo inteira com o
+        // saldo da matriz (empresa 1 fixa). Este step so' ACRESCENTA as filiais — se viesse
+        // antes, o ajuste geral apagaria o que ele gravou.
+        if (ctx.getConfig().isMigrarEstoqueFiliais()) steps.add(new ArpaEstoqueFilialStep());
         if (comProduto || sel.contains("GRUPO_TRIBUTACAO")) steps.add(new GrupoTributacaoStep());
 
         return steps;

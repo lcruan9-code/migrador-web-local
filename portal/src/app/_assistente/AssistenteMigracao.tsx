@@ -36,6 +36,7 @@ import {
   enviarExtracao, executarExtracao, urlDownload,
   type Cidade, type Estado, type JobStatus, type LinhasPlanilha,
   buscarLocaisEstoque, LOCAL_ESTOQUE_TODOS, SISTEMAS_COM_LOCAL_ESTOQUE,
+  SISTEMAS_ESTOQUE_FILIAL,
   SISTEMAS_COM_FILTRO_PRODUTO, SISTEMAS_COM_FILTRO_CLIENTE, filtrosPadrao,
   SISTEMAS_CODIGO_BALANCA, MODOS_CODIGO_BALANCA, type CodigoBalanca,
   type InspecaoUnificacao, type AlocacaoProposta, type ResultadoUnificacao,
@@ -168,6 +169,8 @@ type EscolhaBase = {
   somenteComEstoque: boolean;
   /** De-para de preco: quatro colunas separadas por virgula; vazio = nao migrar. */
   mapaPrecos?: string;
+  /** Trazer o saldo das outras lojas do pacote; ausente = so' a matriz. */
+  migrarEstoqueFiliais?: boolean;
 };
 
 type Planilha = {
@@ -236,6 +239,9 @@ export default function AssistenteMigracao() {
   const [somenteClientesAtivos, setSomenteClientesAtivos] = useState(false);
   const [codigoBalanca, setCodigoBalanca] = useState<CodigoBalanca>("NENHUM");
   const [somenteComEstoque, setSomenteComEstoque] = useState(false);
+  /* Trazer o saldo das outras lojas junto com o cadastro da matriz. Desligado por padrão:
+     exige um banco por loja no pacote, e a maioria dos clientes manda só a matriz. */
+  const [migrarEstoqueFiliais, setMigrarEstoqueFiliais] = useState(false);
 
   /** Ligado enquanto o upload terminou e o job aguarda a escolha do local. */
   const [aguardandoLocal, setAguardandoLocal] = useState(false);
@@ -786,6 +792,10 @@ export default function AssistenteMigracao() {
      pediu estoque. Pedir o local para quem nem vai migrar estoque seria travar
      a etapa por nada. */
   const exigeLocalEstoque = SISTEMAS_COM_LOCAL_ESTOQUE.has(sistema) && grupos.has("estoque");
+  /* Estoque das filiais: só nos sistemas de um banco por loja, e só se o operador pediu
+     estoque. Perguntar isso a quem não vai migrar estoque seria ruído. */
+  const ofereceEstoqueFilial =
+    SISTEMAS_ESTOQUE_FILIAL.has(sistema) && grupos.has("estoque");
   /* A escolha de preço só faz sentido quando o produto vai nesta migração. */
   const exigePreco = exigeEscolhaDePreco(sistema) && grupos.has("produto");
   const colunasDePreco = PRECOS_DA_ORIGEM[sistema] ?? [];
@@ -800,7 +810,11 @@ export default function AssistenteMigracao() {
      lista de locais vive dentro do backup. Ativo/inativo e' escolha pura e ficou na
      Revisao — obrigar o operador a esperar 600 MB subirem para responder isso era
      desperdicio do tempo dele. */
-  const abrePainel    = exigeLocalEstoque || exigePreco;
+  /* O painel precisa abrir para QUALQUER escolha que viaje no finalize. O estoque das
+     filiais entrou aqui junto com a sua caixa na tela: sem isto, o ARPA — que não tem local
+     de estoque nem escolha de preço — nunca abriria o painel, e a opção marcada não chegaria
+     ao worker. Falharia em silêncio, que é o pior jeito de falhar. */
+  const abrePainel    = exigeLocalEstoque || exigePreco || ofereceEstoqueFilial;
 
   /**
    * Gancho entre o upload e o finalize (ver EnvioBanco.antesDeFinalizar).
@@ -844,6 +858,7 @@ export default function AssistenteMigracao() {
     escolhaLocalRef.current?.({
       localEstoque: exigeLocalEstoque ? localEstoque ?? undefined : undefined,
       somenteComEstoque,
+      migrarEstoqueFiliais: ofereceEstoqueFilial ? migrarEstoqueFiliais : undefined,
       mapaPrecos: exigePreco ? precos.join(",") : undefined,
     });
   };
@@ -2087,6 +2102,33 @@ export default function AssistenteMigracao() {
                           <span><b>Só os positivos</b> — no local escolhido acima</span>
                         </label>
                       </fieldset>
+                      )}
+
+                      {ofereceEstoqueFilial && (
+                      <fieldset className="filtro-grupo">
+                        <legend>Filiais</legend>
+                        <label className="filtro-op">
+                          <input type="radio" name="fFilial" checked={!migrarEstoqueFiliais}
+                            onChange={() => setMigrarEstoqueFiliais(false)} />
+                          <span><b>Só a matriz</b> — o estoque das outras lojas fica de fora</span>
+                        </label>
+                        <label className="filtro-op">
+                          <input type="radio" name="fFilial" checked={migrarEstoqueFiliais}
+                            onChange={() => setMigrarEstoqueFiliais(true)} />
+                          <span><b>Migrar estoques das filiais</b> — cada loja com o saldo dela</span>
+                        </label>
+                      </fieldset>
+                      )}
+
+                      {ofereceEstoqueFilial && migrarEstoqueFiliais && (
+                        <div className="map-note">
+                          Cada loja do ARPA é <b>um banco separado</b>: mande um <b>.zip/.rar com
+                          uma pasta por loja</b>. O maior banco vira a <b>matriz</b> e leva o
+                          cadastro inteiro; das outras vem <b>só o saldo</b>, cada uma no seu
+                          local de estoque. A empresa da filial <b>não</b> é cadastrada — isso
+                          fica para quem montar o LC. Se o pacote tiver um banco só, a migração
+                          segue normal e o log avisa.
+                        </div>
                       )}
 
                       {somenteComEstoque && localEstoque !== LOCAL_ESTOQUE_TODOS && (

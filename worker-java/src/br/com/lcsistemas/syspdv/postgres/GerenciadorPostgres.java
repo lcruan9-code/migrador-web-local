@@ -381,6 +381,74 @@ public class GerenciadorPostgres {
         return texto.replace("\r", "").split("\n", -1);
     }
 
+    /**
+     * Restaura <b>mais um</b> backup no container já de pé, num banco próprio, e devolve o
+     * nome desse banco (ou {@code null} se não deu).
+     *
+     * <p>Serve à migração que traz o estoque das filiais: cada loja do ARPA é um banco
+     * separado, e todos precisam estar acessíveis ao mesmo tempo para o step casar produto por
+     * produto. Reaproveitar o container do principal evita subir um Postgres por loja.
+     *
+     * <p>Restaura <b>só o schema e as tabelas que o filtro já definiu</b> para o principal —
+     * numa migração de estoque de filial isso costuma ser uma tabela só. Erro aqui
+     * <b>não derruba a migração</b>: o estoque daquela filial simplesmente não vem, e o step
+     * avisa. O cadastro da matriz, que é o grosso do trabalho, não pode ser perdido por causa
+     * de um backup de filial corrompido.
+     */
+    public String restaurarBancoAdicional(MigracaoConfig config, File backup, String nomeBanco,
+                                          LogCallback log) {
+        if (!iniciado) {
+            if (log != null) log.log("[Postgres] container nao esta' de pe' — filial ignorada.");
+            return null;
+        }
+        if (backup == null || !backup.isFile()) {
+            if (log != null) log.log("[Postgres] backup da filial nao encontrado: " + backup);
+            return null;
+        }
+
+        String destino = "/tmp/filial_" + nomeBanco + ".backup";
+        try {
+            if (log != null) {
+                log.log("[Postgres] Filial: copiando " + backup.getName() + " para o container...");
+            }
+            DockerResult cp = exec(log, true, TIMEOUT_RESTORE,
+                "docker", "cp", backup.getAbsolutePath(), containerName + ":" + destino);
+            if (cp.exit != 0) {
+                if (log != null) log.log("[Postgres] Filial: docker cp falhou — " + cp.out);
+                return null;
+            }
+
+            exec(log, false, TIMEOUT_CURTO, "docker", "exec", containerName,
+                "createdb", "-U", config.getPgUsuario(), nomeBanco);
+
+            List<String> restore = new ArrayList<>();
+            restore.add("docker"); restore.add("exec"); restore.add(containerName);
+            restore.add("pg_restore");
+            restore.add("-U"); restore.add(config.getPgUsuario());
+            restore.add("-d"); restore.add(nomeBanco);
+            String schema = config.getPgSchema() == null ? "" : config.getPgSchema().trim();
+            if (!schema.isEmpty()) { restore.add("-n"); restore.add(schema); }
+            for (String t : somenteTabelas) { restore.add("-t"); restore.add(t); }
+            restore.add("--no-owner");
+            restore.add("--no-privileges");
+            // --disable-triggers: a base da filial entra SEM o resto do cadastro, entao as
+            // chaves estrangeiras do proprio ARPA nao fecham e o restore abortaria no meio.
+            restore.add("--disable-triggers");
+            restore.add(destino);
+            DockerResult rs = exec(log, true, TIMEOUT_RESTORE, restore.toArray(new String[0]));
+            if (rs.exit != 0 && log != null) {
+                log.log("[Postgres] Filial: pg_restore terminou com codigo " + rs.exit
+                    + " (avisos sao comuns; o step confere se os dados vieram).");
+            }
+            if (log != null) log.log("[Postgres] Filial restaurada no banco '" + nomeBanco + "'.");
+            return nomeBanco;
+        } catch (Exception e) {
+            if (log != null) log.log("[Postgres] Filial: falha ao restaurar — " + e.getMessage());
+            LOG.warning("[GerenciadorPostgres] restaurarBancoAdicional: " + e.getMessage());
+            return null;
+        }
+    }
+
     /** Para e remove o container desta instância (se foi iniciado por este gerenciador). */
     public void encerrar(LogCallback log) {
         if (!iniciado) return;

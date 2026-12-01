@@ -310,6 +310,17 @@ export type OpcoesBanco = DadosEmpresa & {
   somenteClientesAtivos?: boolean;
 
   /**
+   * Trazer o estoque das FILIAIS junto com o cadastro da matriz (`true`), ou só a matriz
+   * (`false`/ausente).
+   *
+   * Vale para os sistemas em que cada loja é um banco próprio (ver `SISTEMAS_ESTOQUE_FILIAL`).
+   * O operador manda um pacote com uma pasta por loja; o maior banco é a matriz e leva o
+   * cadastro inteiro, e das outras vem só o saldo, cada uma com o seu `id_empresa`. A empresa
+   * da filial não é cadastrada.
+   */
+  migrarEstoqueFiliais?: boolean;
+
+  /**
    * Como completar o código de balança do produto, com zero à esquerda.
    *
    * A balança do cliente só acha o produto se o código tiver o tamanho que ela espera, e
@@ -351,6 +362,19 @@ export type LocalEstoque = { cod: number; desc: string };
  * segundo sistema precisar disto, entra aqui e em mais lugar nenhum.
  */
 export const SISTEMAS_COM_LOCAL_ESTOQUE = new Set<string>(["gestores"]);
+
+/**
+ * Sistemas em que o cliente com várias lojas tem UM BANCO POR LOJA, e dá para trazer o
+ * estoque das filiais junto com o cadastro da matriz.
+ *
+ * O operador manda um .zip/.rar com uma pasta por loja; o worker usa o maior banco como
+ * matriz e, das demais, aproveita só o saldo — gravado com o `id_empresa` de cada filial. A
+ * empresa da filial NÃO é cadastrada: isso fica para quem montar o LC depois.
+ *
+ * Só aparece para quem está aqui, senão a tela ganharia uma pergunta sem sentido nos outros
+ * sistemas, que são de loja única.
+ */
+export const SISTEMAS_ESTOQUE_FILIAL = new Set<string>(["arpa"]);
 
 /* ── Quais filtros cada sistema realmente honra ────────────────────────────
    Cada conjunto abaixo corresponde a codigo que EXISTE no worker. Mostrar um
@@ -429,6 +453,7 @@ export function montarCorpoFinalize(o: OpcoesBanco, filename: string): Record<st
     ...(o.somenteAtivos != null ? { somenteAtivos: o.somenteAtivos } : {}),
     ...(o.somenteComEstoque != null ? { somenteComEstoque: o.somenteComEstoque } : {}),
     ...(o.somenteClientesAtivos != null ? { somenteClientesAtivos: o.somenteClientesAtivos } : {}),
+    ...(o.migrarEstoqueFiliais != null ? { migrarEstoqueFiliais: o.migrarEstoqueFiliais } : {}),
     ...(o.codigoBalanca && o.codigoBalanca !== "NENHUM" ? { codigoBalanca: o.codigoBalanca } : {}),
     ...(o.mapaPrecos ? { mapaPrecos: o.mapaPrecos } : {}),
   };
@@ -456,6 +481,7 @@ export function montarFormData(o: OpcoesBanco, arquivo: File): FormData {
   if (o.somenteAtivos != null) fd.append("somenteAtivos", String(o.somenteAtivos));
   if (o.somenteComEstoque != null) fd.append("somenteComEstoque", String(o.somenteComEstoque));
   if (o.somenteClientesAtivos != null) fd.append("somenteClientesAtivos", String(o.somenteClientesAtivos));
+  if (o.migrarEstoqueFiliais != null) fd.append("migrarEstoqueFiliais", String(o.migrarEstoqueFiliais));
   if (o.codigoBalanca && o.codigoBalanca !== "NENHUM") fd.append("codigoBalanca", o.codigoBalanca);
   if (o.mapaPrecos) fd.append("mapaPrecos", o.mapaPrecos);
   return fd;
