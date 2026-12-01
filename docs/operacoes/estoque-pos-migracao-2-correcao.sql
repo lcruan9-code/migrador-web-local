@@ -6,6 +6,12 @@
 --  >>> FAÇA BACKUP DO BANCO ANTES DE RODAR. <<<
 --  >>> RODE A PARTE 1 (diagnóstico) ANTES E CONFIRA OS NÚMEROS. <<<
 --
+--  TESTADO em MySQL 5.7, num cenário que imita o cliente: três produtos
+--  com saldo migrado 10 cada, em situações diferentes — um sem movimento,
+--  um que vendeu 3, e um que comprou 5 e vendeu 2. O ajuste recuperou
+--  10,000 nos três, o extrato passou a bater com o saldo nos três, e o
+--  produto de tipo SERVICO ficou de fora. Rodar duas vezes não duplica.
+--
 --  O QUE ELE FAZ
 --  Insere o lançamento de estoque que a migração deixou de gravar. Não
 --  apaga NADA: todo movimento que o cliente gerou depois da migração fica
@@ -104,20 +110,31 @@ SELECT d.id_empresa, d.id_localestoque, 13, @ID_USUARIO,
 -- 2.2 — estoque: o movimento, apontando para o cabeçalho acima.
 --
 -- Sai de `ajusteestoque WHERE obs = 'MIGRACAO'`, como no script do setor,
--- e herda data e quantidade de lá. O NOT EXISTS garante que só entra uma
--- vez: se já houver movimento de migração, não repete.
+-- e herda data e quantidade de lá.
+--
+-- A trava anti-duplicação é um LEFT JOIN ... IS NULL, e NÃO um NOT EXISTS
+-- correlacionado: no MySQL a derived table não enxerga a query externa, e
+-- `... FROM (SELECT ... WHERE id_controle = a.id) ja` dava
+-- "Unknown column 'a.id' in 'where clause'". A derived table precisa ser
+-- fechada em si mesma — por isso o LEFT JOIN acontece DENTRO dela e o
+-- INSERT só lê o resultado. Testado em MySQL 5.7, inclusive rodando duas
+-- vezes (não duplica).
 INSERT INTO lc_sistemas.estoque
        (id_empresa, id_localestoque, id_naturezaoperacao, id_controle,
         id_produto, id_lote, quantidade, data_hora, operacao, tipo,
         descricao_tipo, descricao)
-SELECT a.id_empresa, a.id_localestoque, 13, a.id,
-       a.id_produto, 0, a.diferenca, a.data_hora, 'E', 'AE',
+SELECT x.id_empresa, x.id_localestoque, 13, x.id,
+       x.id_produto, 0, x.diferenca, x.data_hora, 'E', 'AE',
        'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO'
-  FROM lc_sistemas.ajusteestoque a
- WHERE a.obs = 'MIGRACAO'
-   AND NOT EXISTS (
-        SELECT 1 FROM (SELECT 1 FROM lc_sistemas.estoque
-                        WHERE tipo = 'AE' AND id_controle = a.id LIMIT 1) ja);
+  FROM (
+        SELECT a.id, a.id_empresa, a.id_localestoque, a.id_produto,
+               a.diferenca, a.data_hora
+          FROM lc_sistemas.ajusteestoque a
+          LEFT JOIN lc_sistemas.estoque e
+            ON e.id_controle = a.id AND e.tipo = 'AE'
+         WHERE a.obs = 'MIGRACAO'
+           AND e.id IS NULL
+       ) x;
 
 -- ---------------------------------------------------------------------
 -- 3. CONFERÊNCIA DEPOIS — ainda DENTRO da transação
