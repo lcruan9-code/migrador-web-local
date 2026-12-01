@@ -1135,8 +1135,19 @@ public class ExcelAjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET pode_atualizar_fornecedor = 'N' WHERE pode_atualizar_fornecedor IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_saneamento_fiscal = 'S' WHERE pode_saneamento_fiscal IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET pode_producao_propria = 'n' WHERE pode_producao_propria IS NULL", t);
-        execIgnore(c, "UPDATE "+t+" SET pode_balanca    = IF(SUBSTRING_INDEX(estoque,'.',-1)>0,'S','N') WHERE pode_balanca    = 'N'", t);
-        execIgnore(c, "UPDATE "+t+" SET pode_fracionado = IF(SUBSTRING_INDEX(estoque,'.',-1)>0,'S','N') WHERE pode_fracionado = 'N'", t);
+        // REMOVIDO em 01/12/2026: aqui havia dois UPDATE que marcavam pode_balanca e
+        // pode_fracionado com IF(SUBSTRING_INDEX(estoque,'.',-1)>0,'S','N') — a ideia era
+        // marcar como pesavel quem tivesse saldo com casa decimal.
+        //
+        // NUNCA EXECUTARAM. `IF` e `SUBSTRING_INDEX` sao funcoes do MySQL e o destino real do
+        // worker e' o H2 (CONTRATO_MIGRACAO.md secao 1), que nao tem nenhuma das duas; os
+        // comandos morriam no execIgnore, em silencio, em todas as migracoes desde sempre.
+        //
+        // Foram REMOVIDOS, e nao traduzidos, por decisao do operador em 01/12/2026: traduzir
+        // faria todo produto com saldo fracionado passar a sair como balanca em TODOS os
+        // sistemas, mudando o resultado de migracoes que hoje estao certas — e contrariando o
+        // criterio fixado no ACMIL, onde quem decide balanca e' a flag da origem, nao o saldo.
+        // Cada sistema decide balanca pela regra dele.
 
         // Tributação defaults
         execIgnore(c, "UPDATE "+t+" SET trib_ipisaida    = '53' WHERE trib_ipisaida    IS NULL OR trib_ipisaida    = ''", t);

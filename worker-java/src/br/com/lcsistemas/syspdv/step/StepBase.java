@@ -108,7 +108,12 @@ public abstract class StepBase implements MigracaoStep {
             stmt = conn.createStatement();
             stmt.execute(sql);
         } catch (SQLException e) {
-            LOG.fine("[" + getNome() + "] ignorado (" + descricao + "): " + e.getMessage());
+            // Nem toda falha aqui e' problema: o execIgnore existe para o ALTER que ja' foi
+            // feito, o DROP do que nao existe. Mas FUNCAO INEXISTENTE e ERRO DE SINTAXE nunca
+            // sao uso legitimo — sao defeito do nosso SQL, e ate' 01/12/2026 saiam num
+            // LOG.fine que ninguem ve'. Foi assim que `TIME(NOW())` deixou a ajusteestoque e a
+            // estoque VAZIAS em todas as migracoes, sem erro no log. Ver DefeitoSql.
+            br.com.lcsistemas.syspdv.sql.DefeitoSql.registrar(e, getNome(), descricao, sql);
         } finally {
             close(stmt);
         }
@@ -200,6 +205,9 @@ public abstract class StepBase implements MigracaoStep {
      */
     protected void contarInseridos(MigracaoContext ctx, int n) {
         SaneadorTamanho.resumir(getNome());
+        // Mesmo lugar, mesmo motivo: o step acabou, então o operador vê agora o que não
+        // executou. Só fala se houve comando inválido.
+        br.com.lcsistemas.syspdv.sql.DefeitoSql.resumir(getNome());
         MigracaoContext.StepStats s = ctx.getStats().get(getNome());
         if (s == null) { s = new MigracaoContext.StepStats(getNome()); ctx.getStats().put(getNome(), s); }
         s.inseridos += n;

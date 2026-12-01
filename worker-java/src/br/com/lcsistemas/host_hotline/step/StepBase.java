@@ -84,7 +84,9 @@ public abstract class StepBase implements MigracaoStep {
             stmt = conn.createStatement();
             stmt.execute(sql);
         } catch (SQLException e) {
-            LOG.fine("[" + getNome() + "] ignorado (" + descricao + "): " + e.getMessage());
+            // Funcao inexistente e erro de sintaxe nunca sao uso legitimo do execIgnore:
+            // sao defeito do nosso SQL. Ver DefeitoSql e o caso do TIME(NOW()).
+            br.com.lcsistemas.syspdv.sql.DefeitoSql.registrar(e, getNome(), descricao, sql);
         } finally {
             close(stmt);
         }
@@ -188,6 +190,8 @@ public abstract class StepBase implements MigracaoStep {
      */
     protected void contarInseridos(MigracaoContext ctx, int n) {
         br.com.lcsistemas.syspdv.step.SaneadorTamanho.resumir(getNome());
+        // O step acabou: publica o que nao executou por SQL invalido. So' fala se houve.
+        br.com.lcsistemas.syspdv.sql.DefeitoSql.resumir(getNome());
         MigracaoContext.StepStats s = ctx.getStats().get(getNome());
         if (s == null) { s = new MigracaoContext.StepStats(getNome()); ctx.getStats().put(getNome(), s); }
         s.inseridos += n;
