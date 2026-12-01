@@ -121,6 +121,11 @@ export const SISTEMAS: Sistema[] = [
   // Mapeado do zero em 27/11/2026 (nao havia script do setor). Receber provado contra o
   // relatorio do proprio sistema; pagar sem baixa na origem — ver docs/estado/sysala.md.
   { value: "sysala",   grupo: "postgres",  label: "Sys-Ala",                arquivo: ".backup",        sigla: "SA" },
+  // Mapeado do zero em 30/11/2026 (nao havia script do setor). MULTI-EMPRESA: o cliente manda
+  // um .rar com uma pasta por loja, cada uma com seu DADOS.FDB, e cada banco vira uma empresa
+  // do LC com seu proprio local de estoque. Um banco so' tambem funciona — ver
+  // docs/estado/imendes.md.
+  { value: "imendes",  grupo: "firebird",  label: "iMendes",                arquivo: ".FDB / .RAR",    sigla: "IM" },
   { value: "gestores", grupo: "postgres",  label: "Gestores / Brajan",      arquivo: ".backup",        sigla: "GB" },
   { value: "trido",    grupo: "postgres",  label: "Trido",                  arquivo: ".backup",        sigla: "TR" },
   { value: "lcweb",    grupo: "postgres",  label: "LC Web",                 arquivo: ".backup (PG 17)",sigla: "LW" },

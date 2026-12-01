@@ -82,6 +82,23 @@ public class MigracaoConfig {
      * nome e criam a contraparte que faltar, em vez de perder dívida.
      */
     private String contasPlanilhaPath = "";
+
+    /**
+     * Outros bancos de origem que vieram no MESMO pacote, além do principal — migração
+     * <b>multi-empresa</b>.
+     *
+     * <p>Um cliente com duas lojas manda um {@code .rar} com uma pasta por loja, cada uma com
+     * seu banco. O descompactador escolhe o maior como principal; os demais ficam aqui, na
+     * ordem do maior para o menor, e <b>só o adapter do sistema multi-empresa lê esta lista</b>.
+     * Para todos os outros sistemas ela fica vazia e nada muda.
+     *
+     * <p>A empresa 1 do LC é sempre a do arquivo principal. Isso é consequência do critério do
+     * descompactador (o maior arquivo), não de uma escolha do operador — por isso o adapter
+     * <b>loga o CNPJ de cada empresa</b> na ordem em que as numerou, para a conferência ser
+     * possível sem abrir o banco.
+     */
+    private java.util.List<String> arquivosExtras = new java.util.ArrayList<String>();
+
     private String msHost      = "localhost";
     /** Porta atribuída em runtime pelo GerenciadorSqlServer (container -> host). */
     private String msPorta     = "1433";
@@ -287,6 +304,13 @@ public class MigracaoConfig {
     public void   setContasPlanilhaPath(String v) { this.contasPlanilhaPath = (v == null) ? "" : v; }
     /** O job trouxe contas a receber/pagar por planilha, além do banco? */
     public boolean temContasDePlanilha()          { return !contasPlanilhaPath.isEmpty(); }
+
+    public java.util.List<String> getArquivosExtras() { return arquivosExtras; }
+    public void setArquivosExtras(java.util.List<String> v) {
+        this.arquivosExtras = (v == null) ? new java.util.ArrayList<String>() : v;
+    }
+    /** O job trouxe mais de um banco no mesmo pacote (uma loja por banco)? */
+    public boolean temMultiplasEmpresas()         { return !arquivosExtras.isEmpty(); }
     public String getMsHost()                 { return msHost; }
     public void   setMsHost(String v)         { this.msHost = v; }
     public String getMsPorta()                { return msPorta; }

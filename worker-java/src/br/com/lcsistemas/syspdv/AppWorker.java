@@ -2066,6 +2066,7 @@ public class AppWorker {
         // tabelas de documento VAZIAS, porque os títulos ficam na nuvem do fabricante. Quando o
         // operador anexa a planilha, ela entra por aqui e os steps de contas do Excel assumem.
         localizarContasDePlanilha(c, fdbPath, job);
+        localizarBancosIrmaos(c, fdbPath, job);
         if (c.isOrigemPostgres()) {
             c.setPgBackupPath(fdbPath);          // o "arquivo" recebido é o .backup
             c.setPgSchema(origem.schema);
@@ -2311,6 +2312,76 @@ public class AppWorker {
         c.setContasPlanilhaPath(json.getAbsolutePath());
         job.addLog("[Config] Contas por PLANILHA anexada ao job: " + json.getName()
             + " (" + json.length() + " bytes). O receber/pagar do banco não será usado.");
+    }
+
+    /**
+     * Procura OUTROS bancos no mesmo pacote — migração multi-empresa (uma loja por banco).
+     *
+     * <p>Um cliente com duas lojas manda um {@code .rar} com uma pasta por loja. O
+     * descompactador já escolheu o maior arquivo como principal; aqui varremos a mesma árvore
+     * de extração atrás dos irmãos, que ficam em {@code config.arquivosExtras} na ordem do
+     * maior para o menor.
+     *
+     * <p><b>Só o adapter de um sistema multi-empresa lê essa lista.</b> Para todos os outros a
+     * lista existe e é ignorada — nenhum comportamento muda, e por isso este método não
+     * pergunta qual é o sistema.
+     *
+     * <p>Varre a partir da pasta {@code extraido/} quando o arquivo veio de um compactado, e
+     * não do diretório do arquivo: as lojas estão em subpastas irmãs
+     * ({@code extraido/ALZEMIR VARIEDADES/DADOS/DADOS.FDB}), então olhar só o diretório do
+     * principal não acharia nada.
+     */
+    private static void localizarBancosIrmaos(
+            br.com.lcsistemas.syspdv.config.MigracaoConfig c, String arquivoPrincipal, JobState job) {
+        if (arquivoPrincipal == null || arquivoPrincipal.isEmpty()) return;
+        java.io.File principal = new java.io.File(arquivoPrincipal);
+        String nome = principal.getName().toLowerCase();
+        int ponto = nome.lastIndexOf('.');
+        if (ponto < 0) return;
+        final String ext = nome.substring(ponto);
+
+        // Sobe até a pasta "extraido"; sem ela, não houve descompactação e não há irmãos.
+        java.io.File raiz = principal.getParentFile();
+        while (raiz != null && !"extraido".equalsIgnoreCase(raiz.getName())) raiz = raiz.getParentFile();
+        if (raiz == null) return;
+
+        final java.util.List<java.io.File> achados = new java.util.ArrayList<java.io.File>();
+        coletarPorExtensao(raiz, ext, achados);
+        if (achados.size() <= 1) return;
+
+        java.util.Collections.sort(achados, new java.util.Comparator<java.io.File>() {
+            @Override public int compare(java.io.File a, java.io.File b) {
+                return Long.compare(b.length(), a.length());   // maior primeiro
+            }
+        });
+
+        java.util.List<String> extras = new java.util.ArrayList<String>();
+        for (java.io.File f : achados) {
+            if (f.getAbsolutePath().equalsIgnoreCase(principal.getAbsolutePath())) continue;
+            extras.add(f.getAbsolutePath());
+        }
+        if (extras.isEmpty()) return;
+
+        c.setArquivosExtras(extras);
+        job.addLog("[Config] MULTI-EMPRESA: " + (extras.size() + 1) + " banco(s) " + ext
+            + " no mesmo pacote. Empresa 1 = " + principal.getName()
+            + " (" + (principal.length() / 1048576) + " MB, o maior).");
+        int n = 2;
+        for (String e : extras) {
+            java.io.File f = new java.io.File(e);
+            job.addLog("[Config] MULTI-EMPRESA: empresa " + (n++) + " = " + f.getName()
+                + " (" + (f.length() / 1048576) + " MB) em " + f.getParentFile().getName());
+        }
+    }
+
+    /** Varredura recursiva simples: todo arquivo com a extensão dada, abaixo de dir. */
+    private static void coletarPorExtensao(java.io.File dir, String ext, java.util.List<java.io.File> out) {
+        java.io.File[] filhos = dir.listFiles();
+        if (filhos == null) return;
+        for (java.io.File f : filhos) {
+            if (f.isDirectory()) coletarPorExtensao(f, ext, out);
+            else if (f.getName().toLowerCase().endsWith(ext)) out.add(f);
+        }
     }
 
     // =========================================================================

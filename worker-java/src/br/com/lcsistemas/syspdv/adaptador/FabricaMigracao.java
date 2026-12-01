@@ -383,6 +383,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("imendes".equalsIgnoreCase(sistema)) {
+            // iMendes — Firebird 3.0 (ODS 12). Mapeado do ZERO: nao existe script do setor.
+            // UNICO adapter MULTI-EMPRESA do worker: o cliente manda um banco por loja no
+            // mesmo pacote, cada banco tem seu EMITENTE, e cada um vira uma empresa do LC com
+            // seu proprio localestoque. Os steps de cadastro rodam uma vez por banco; os de
+            // ajuste, uma vez so' no fim. O cadastro de produto NAO e' unificado entre as
+            // lojas (decisao do operador em 30/11/2026) — ver docs/estado/imendes.md.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.imendes.MigracaoImendes(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sysala".equalsIgnoreCase(sistema)) {
             // SYS ALA (Web Systems Technology) — origem PostgreSQL 9.3 (schema public), banco
             // SYS_DADOS. Mapeado do ZERO: nao existe script do setor. Cadastros + RECEBER.
