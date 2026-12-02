@@ -141,7 +141,17 @@ SELECT x.id_empresa, x.id_localestoque, 13, x.id,
                a.diferenca, a.data_hora
           FROM lc_sistemas.ajusteestoque a
           LEFT JOIN lc_sistemas.estoque e
-            ON e.id_controle = a.id AND e.tipo = 'AE'
+            -- A ancora e' a `descricao_tipo`, NAO o `tipo`. Medido em
+            -- 02/12/2026 numa base real: as linhas do ajuste ficaram com
+            -- `tipo = 'AEC'` (o tipo que o LC usa para ajuste naquela base)
+            -- e nao com o 'AE' que este INSERT grava. Com a trava olhando
+            -- `tipo = 'AE'` ela nao enxergava nada, e rodar o script uma
+            -- segunda vez DUPLICAVA as 13.944 linhas de movimento (medido:
+            -- estoque 23.980 -> 37.924) enquanto o cabecalho, protegido por
+            -- outra trava, nao duplicava. A `descricao_tipo` e' igual nas
+            -- duas variantes e o ajuste proprio do cliente usa outra.
+            ON e.id_controle = a.id
+           AND e.descricao_tipo = 'AJUSTE DE ESTOQUE RAPIDO'
          WHERE a.obs = 'MIGRACAO'
            AND e.id IS NULL
        ) x;
