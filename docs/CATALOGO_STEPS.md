@@ -41,6 +41,7 @@
 | chave (portal) | pasta | origem | adapter | steps |
 |---|---|---|---|---|
 | acmil | acmil | firebird (padrão) | MigracaoAcmil | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
+| agilizesistemas | agilize | firebird (padrão) | MigracaoAgilize | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | alterdata | alterdata | postgres | MigracaoAlterdata | Cadastro Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | arpa | arpa | postgres | MigracaoArpa | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | atualsistemas | atualsistemas | postgres | MigracaoAtualSistemas | Cadastro Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Unidade |
@@ -74,7 +75,7 @@
 | shoficina | shoficina | access | MigracaoShoficina | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | hiper | hiper | sqlserver | MigracaoHiper | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | hos | hos | firebird (padrão) | MigracaoHos | Categoria Cest Cliente **Convenio ConvenioCliente** Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
-| hotline | **`host_hotline`** (fora de `syspdv`) | firebird (padrão) | MigracaoHostHotline | 24 steps próprios — pacote auto-contido, ver a pasta |
+| hotline | **`host_hotline`** (fora de `syspdv`) | firebird (padrão) | MigracaoHostHotline | 25 steps próprios — pacote auto-contido, ver a pasta |
 | interage | interage | firebird (padrão) | MigracaoInterage | Cadastros Cliente Fornecedor Pagar Produto Receber |
 | jcsistemas | jc | sqlserver | MigracaoJc | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | lcdashboard | lcdashboard | mysqldump | MigracaoLcDashboard | Cadastro Categoria Fabricante Produto Subcategoria |
@@ -133,6 +134,13 @@
 - **`hotline`** mora em `br.com.lcsistemas.host_hotline`, **fora de `syspdv`** — é um pacote
   auto-contido, com `AppWorker`, `config`, `engine` e `firebird` próprios. Entrou na tabela
   à mão: a varredura por `syspdv/*/step` não o pega.
+  **Não tem o realocador de GTIN do `syspdv`** (`corrigirGtin` não existe no pacote): código
+  que não é GTIN válido fica parado em `codigo_barras`. O caso de balança é tratado pelo
+  `AjusteBalancaStep` (prefixo `200` + 7 dígitos → os 4 finais viram `produto.codigo`, com
+  `pode_balanca`/`pode_fracionado` em `'S'`). Ele roda **depois** do `AjusteProdutoStep`, que
+  preencheria `pode_balanca='N'` por cima. O prefixo e o tamanho vêm de **uma** medição
+  (27/11/2026, um cliente): o step loga quando não acha nada, e nunca cria `codigo` duplicado
+  — a `produto` não tem índice único em `codigo`, então duplicata entraria calada.
 - **`extracao`** e **`unificador`** não são sistemas do portal: são operações do worker
   (`/api/unificar` e a extração). Por isso a chave é `—`, e eles não herdam `StepBase`.
 - **`whitelabel`** é um motor só para **30 marcas**: a chave não vem de um `if` na fábrica,

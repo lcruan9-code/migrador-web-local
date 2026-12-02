@@ -113,6 +113,14 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("agilizesistemas".equalsIgnoreCase(sistema)) {
+            // AGILIZE SISTEMAS Firebird 4.0 — mesmo schema do PRODO (95/95 colunas medidas
+            // em 02/12/2026), mas pacote próprio: ver o javadoc de MigracaoAgilize.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.agilize.MigracaoAgilize(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("prodo".equalsIgnoreCase(sistema)) {
             // PRODO Firebird — PRODUTO/GRUPO/MARCA/PESSOA(cli+forn)/CRECEBER/CPAGAR.
             return Arrays.<AdaptadorMigracao>asList(

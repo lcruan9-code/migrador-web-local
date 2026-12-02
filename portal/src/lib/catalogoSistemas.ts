@@ -40,6 +40,8 @@ export const SISTEMAS: Sistema[] = [
   // nenhuma base de cliente era o legado.
   { value: "clippro",  grupo: "firebird",  label: "Clipp Store / Clip Pro", arquivo: ".FBK / .FDB",    sigla: "CS" },
   { value: "prodo",    grupo: "firebird",  label: "Prodo",                  arquivo: ".FDB",           sigla: "PD" },
+  // Mesmo schema do Prodo (95/95 colunas medidas em 02/12/2026), motor próprio no worker.
+  { value: "agilizesistemas", grupo: "firebird", label: "Agilize Sistemas", arquivo: ".FDB / .FBK",    sigla: "AG" },
   { value: "salepro",  grupo: "firebird",  label: "SalePro",                arquivo: ".FDB",           sigla: "SP" },
   { value: "farmax",   grupo: "firebird",  label: "Farmax",                 arquivo: ".FDB / .FBK",    sigla: "FA" },
   { value: "sgf",      grupo: "firebird",  label: "SGF - Gerenc. Farmacia", arquivo: ".FDB / .FBK",    sigla: "SF" },
@@ -341,6 +343,7 @@ export function nomesResumidos(itens: Sistema[], limite = 3): string {
 
 /* Origens por tipo de arquivo — espelham os Sets de app/page.tsx. */
 export const SISTEMAS_POSTGRES  = new Set(["arpa", "gestores", "trido", "lcweb", "yzidro", "linkpro", "sigecomplus", "gestaoloja", "alterdata", "atualsistemas", "lestore", "supernet"]);
+
 /**
  * Sistemas em que o operador escolhe QUAL coluna de preço da origem vira cada preço do LC.
  *
