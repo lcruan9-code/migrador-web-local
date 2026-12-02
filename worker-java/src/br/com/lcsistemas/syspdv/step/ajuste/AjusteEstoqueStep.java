@@ -16,7 +16,7 @@ import java.util.Map;
  * <ul>
  *   <li>Limpa e repopula {@code ajusteestoque}: um registro de "AJUSTE DE ESTOQUE RAPIDO" por produto
  *       que tenha estoque positivo e tipo = "PRODUTO"</li>
- *   <li>Limpa e repopula {@code estoque}: entradas de tipo "AE" vinculadas ao ajusteestoque</li>
+ *   <li>Limpa e repopula {@code estoque}: entradas de tipo "AEC" vinculadas ao ajusteestoque</li>
  *   <li>Limpa e repopula {@code estoquesaldo}: saldo por produto/local/empresa</li>
  * </ul>
  *
@@ -108,7 +108,7 @@ public class AjusteEstoqueStep extends AjusteBase {
             es.put("quantidade",          estoque);
             es.put("data_hora",           now);
             es.put("operacao",            "E");
-            es.put("tipo",                "AE");
+            es.put("tipo",                "AEC");
             es.put("descricao_tipo",      "AJUSTE DE ESTOQUE RAPIDO");
             es.put("descricao",           "AJUSTE DE ESTOQUE RAPIDO");
             store.insert("estoque", es);
@@ -156,7 +156,7 @@ public class AjusteEstoqueStep extends AjusteBase {
             + " id_produto, id_lote, quantidade, data_hora, operacao, tipo, "
             + " descricao_tipo, descricao) "
             + "SELECT 1, 1, 13, id, id_produto, 0, diferenca, data_hora, "
-            + "  'E', 'AE', 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO' "
+            + "  'E', 'AEC', 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO' "
             + "FROM lc_sistemas.ajusteestoque WHERE id_empresa = 1",
             "inserir estoque");
 

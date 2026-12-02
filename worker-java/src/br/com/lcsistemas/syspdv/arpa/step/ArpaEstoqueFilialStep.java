@@ -148,7 +148,7 @@ public class ArpaEstoqueFilialStep extends StepBase {
                 "INSERT INTO lc_sistemas.estoque(id_empresa, id_localestoque,"
                 + " id_naturezaoperacao, id_controle, id_produto, id_lote, quantidade,"
                 + " data_hora, operacao, tipo, descricao_tipo, descricao)"
-                + " VALUES (?,?," + NATUREZA_AJUSTE + ",?,?,0,?,CURRENT_TIMESTAMP,'E','AE',"
+                + " VALUES (?,?," + NATUREZA_AJUSTE + ",?,?,0,?,CURRENT_TIMESTAMP,'E','AEC',"
                 + " 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO')");
 
             pSaldo = prepararInsert(my,

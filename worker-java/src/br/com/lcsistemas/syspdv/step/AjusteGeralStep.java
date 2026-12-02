@@ -1050,7 +1050,12 @@ public class AjusteGeralStep extends StepBase {
             es.put("quantidade", estoque);
             es.put("data_hora", now);
             es.put("operacao", "E");
-            es.put("tipo", "AE");
+            // AEC, nao AE. Medido em 02/12/2026 na base de um cliente em producao: os
+            // 311 ajustes que o proprio LC gravou estao todos com tipo = AEC, e AE nao
+            // aparece em base nenhuma da LC. O worker gravava AE desde sempre e ninguem
+            // notou porque o saldo fecha igual — o tipo so muda como o LC rotula o
+            // lancamento nas telas e no kardex. A ajusteestoque.status ja era AEC.
+            es.put("tipo", "AEC");
             es.put("descricao_tipo", "AJUSTE DE ESTOQUE RAPIDO");
             es.put("descricao", "AJUSTE DE ESTOQUE RAPIDO");
             store.insert("estoque", es);
@@ -1419,7 +1424,7 @@ public class AjusteGeralStep extends StepBase {
             + " id_produto, id_lote, quantidade, data_hora, operacao, tipo, "
             + " descricao_tipo, descricao) "
             + "SELECT 1, 1, 13, id, id_produto, 0, diferenca, data_hora, "
-            + "  'E', 'AE', 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO' "
+            + "  'E', 'AEC', 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO' "
             + "FROM lc_sistemas.ajusteestoque WHERE id_empresa = 1",
             "inserir estoque");
 

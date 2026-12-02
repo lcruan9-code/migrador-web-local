@@ -230,4 +230,66 @@ class AjusteGeralEstoqueH2Test {
             "TIME() nao existe no H2 e o INSERT morre calado no execIgnore — "
             + "monte a data no Java (nowTs()). Encontrado em: " + achados);
     }
+
+    /**
+     * <b>O tipo do movimento e' {@code AEC}, nao {@code AE}.</b> Medido em 02/12/2026 na
+     * base de um cliente ja' em producao: os 311 ajustes que o proprio LC gravou estao
+     * todos com {@code estoque.tipo = 'AEC'} — nao existe uma unica linha com
+     * {@code 'AE'} em nenhuma base da LC. O worker gravava {@code 'AE'} desde sempre, e
+     * ninguem notou porque o saldo fecha igual: o {@code tipo} so' muda como o LC rotula
+     * o lancamento nas telas e no kardex. A {@code ajusteestoque.status} ja' era
+     * {@code 'AEC'} e continua.
+     */
+    @Test
+    void o_movimento_sai_com_tipo_AEC() throws Exception {
+        new AjusteGeralStep().popularEstoque(h2);
+
+        try (Statement s = h2.createStatement();
+             ResultSet r = s.executeQuery(
+                 "SELECT DISTINCT tipo FROM lc_sistemas.estoque")) {
+            assertTrue(r.next(), "estoque ficou vazia");
+            assertEquals("AEC", r.getString(1),
+                "o LC usa AEC no estoque.tipo; AE nao aparece em base nenhuma dele");
+            assertTrue(!r.next(), "saiu mais de um tipo na estoque");
+        }
+        try (Statement s = h2.createStatement();
+             ResultSet r = s.executeQuery(
+                 "SELECT DISTINCT status FROM lc_sistemas.ajusteestoque")) {
+            assertTrue(r.next(), "ajusteestoque ficou vazia");
+            assertEquals("AEC", r.getString(1), "a ajusteestoque.status tem de continuar AEC");
+        }
+    }
+
+    /**
+     * Guarda para a arvore toda: ninguem pode reintroduzir {@code 'AE'} como tipo de
+     * movimento de ajuste. Varre a {@code src/} inteira, como o teste do {@code TIME()}.
+     */
+    @Test
+    void nenhum_step_grava_o_tipo_AE() throws Exception {
+        java.nio.file.Path src = java.nio.file.Paths.get("src");
+        if (!java.nio.file.Files.isDirectory(src)) src = java.nio.file.Paths.get("worker-java", "src");
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isDirectory(src),
+            "pasta src/ fora de alcance — varredura nao executada");
+
+        java.util.regex.Pattern ae = java.util.regex.Pattern.compile("'AE'|\"AE\"");
+        java.util.List<String> achados = new java.util.ArrayList<>();
+
+        try (java.util.stream.Stream<java.nio.file.Path> fontes = java.nio.file.Files.walk(src)) {
+            for (java.nio.file.Path f : fontes
+                    .filter(p -> p.toString().endsWith(".java"))
+                    .collect(java.util.stream.Collectors.toList())) {
+                java.util.List<String> linhas =
+                    java.nio.file.Files.readAllLines(f, java.nio.charset.StandardCharsets.UTF_8);
+                for (int i = 0; i < linhas.size(); i++) {
+                    String linha = linhas.get(i).trim();
+                    if (linha.startsWith("//") || linha.startsWith("*") || linha.startsWith("/*")) continue;
+                    if (ae.matcher(linha).find()) achados.add(f + ":" + (i + 1));
+                }
+            }
+        }
+
+        assertTrue(achados.isEmpty(),
+            "o tipo do movimento de ajuste e' AEC, que e' o que o LC usa. Encontrado AE em: "
+            + achados);
+    }
 }

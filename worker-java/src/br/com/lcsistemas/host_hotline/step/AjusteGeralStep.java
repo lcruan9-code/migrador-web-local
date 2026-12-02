@@ -849,7 +849,7 @@ public class AjusteGeralStep extends StepBase {
             es.put("quantidade", estoque);
             es.put("data_hora", now);
             es.put("operacao", "E");
-            es.put("tipo", "AE");
+            es.put("tipo", "AEC");
             es.put("descricao_tipo", "AJUSTE DE ESTOQUE RAPIDO");
             es.put("descricao", "AJUSTE DE ESTOQUE RAPIDO");
             store.insert("estoque", es);
@@ -1214,7 +1214,7 @@ public class AjusteGeralStep extends StepBase {
             + " id_produto, id_lote, quantidade, data_hora, operacao, tipo, "
             + " descricao_tipo, descricao) "
             + "SELECT 1, 1, 13, id, id_produto, 0, diferenca, data_hora, "
-            + "  'E', 'AE', 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO' "
+            + "  'E', 'AEC', 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO' "
             + "FROM lc_sistemas.ajusteestoque WHERE id_empresa = 1",
             "inserir estoque");
 

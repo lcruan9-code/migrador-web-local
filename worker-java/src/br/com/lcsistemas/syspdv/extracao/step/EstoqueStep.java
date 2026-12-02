@@ -100,7 +100,7 @@ public class EstoqueStep extends StepExtracaoBase implements ExtracaoStep {
               + " (id_empresa, id_localestoque, id_naturezaoperacao, id_controle, id_produto,"
               + "  id_lote, quantidade, data_hora, operacao, tipo, descricao_tipo, descricao) "
               + "SELECT a.id_empresa, a.id_localestoque, a.id_naturezaoperacao, a.id, a.id_produto,"
-              + " 0, a.diferenca, a.data_hora, 'E', 'AE', 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO' "
+              + " 0, a.diferenca, a.data_hora, 'E', 'AEC', 'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO' "
               + "FROM " + tabela(schema, "ajusteestoque") + " a");
 
         executar(ctx,

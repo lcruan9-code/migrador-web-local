@@ -141,12 +141,17 @@ SELECT d.id_empresa, d.id_localestoque, 13, @ID_USUARIO,
 -- fechada em si mesma — por isso o LEFT JOIN acontece DENTRO dela e o
 -- INSERT só lê o resultado. Testado em MySQL 5.7, inclusive rodando duas
 -- vezes (não duplica).
+-- O tipo do movimento e AEC, nao AE. Medido em 02/12/2026: os ajustes que o
+-- proprio LC grava usam AEC, e AE nao aparece em base nenhuma dele. O worker
+-- gravava AE desde sempre; corrigido junto com este script. O saldo fecha igual
+-- dos dois jeitos - o tipo so muda como o LC rotula o lancamento nas telas e no
+-- kardex. A `ajusteestoque.status` ja era AEC e continua.
 INSERT INTO lc_sistemas.estoque
        (id_empresa, id_localestoque, id_naturezaoperacao, id_controle,
         id_produto, id_lote, quantidade, data_hora, operacao, tipo,
         descricao_tipo, descricao)
 SELECT x.id_empresa, x.id_localestoque, 13, x.id,
-       x.id_produto, 0, x.diferenca, x.data_hora, 'E', 'AE',
+       x.id_produto, 0, x.diferenca, x.data_hora, 'E', 'AEC',
        'AJUSTE DE ESTOQUE RAPIDO', 'AJUSTE DE ESTOQUE RAPIDO'
   FROM (
         SELECT a.id, a.id_empresa, a.id_localestoque, a.id_produto,
@@ -155,9 +160,10 @@ SELECT x.id_empresa, x.id_localestoque, 13, x.id,
           LEFT JOIN lc_sistemas.estoque e
             -- A ancora e' a `descricao_tipo`, NAO o `tipo`. Medido em
             -- 02/12/2026 numa base real: as linhas do ajuste ficaram com
-            -- `tipo = 'AEC'` (o tipo que o LC usa para ajuste naquela base)
-            -- e nao com o 'AE' que este INSERT grava. Com a trava olhando
-            -- `tipo = 'AE'` ela nao enxergava nada, e rodar o script uma
+            -- `tipo = 'AEC'` enquanto o INSERT ainda gravava 'AE'. Hoje os
+            -- dois gravam AEC (o worker tambem), mas a ancora continua na
+            -- `descricao_tipo` porque as duas variantes ja estao no mundo.
+            -- Com a trava olhando `tipo = 'AE'`, rodar o script uma
             -- segunda vez DUPLICAVA as 13.944 linhas de movimento (medido:
             -- estoque 23.980 -> 37.924) enquanto o cabecalho, protegido por
             -- outra trava, nao duplicava. A `descricao_tipo` e' igual nas
