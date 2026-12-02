@@ -54,13 +54,25 @@
 -- ---------------------------------------------------------------------
 -- 0. PARÂMETRO: a data da migração
 -- ---------------------------------------------------------------------
--- Troque pela data/hora do job no portal. No dump do próprio cliente ela
--- aparece no `datahora_alteracao` do estoquesaldo (a parte 1, bloco 7,
--- mostra). Exemplo real: o FARMA CENTER foi migrado em 2026-11-19 08:40:57.
+-- NAO precisa digitar nada aqui: a data sai da propria base. A migracao
+-- carimbou a `estoquesaldo` no momento em que rodou, entao a MENOR
+-- `datahora_alteracao` dessa tabela E a hora da migracao. A parte 4 usa a
+-- mesma fonte.
 --
--- Usar a data da migração (e não NOW()) põe a entrada inicial ANTES das
--- vendas do cliente no extrato, que é a ordem que faz sentido ler.
-SET @DATA_MIGRACAO = '2026-11-19 08:40:57';
+-- Por que a data importa: o saldo final nao depende dela, mas a CRONOLOGIA
+-- sim. A entrada inicial tem de vir ANTES das vendas do cliente, senao
+-- qualquer extrato/kardex por periodo le venda sem entrada e mostra saldo
+-- negativo na janela. Medido em 02/12/2026: rodando com a data de exemplo
+-- (19/11) num cliente migrado em 17/09, um kardex fechando em 15/10 dava
+-- 731 produtos negativos; com a data certa, 3.
+--
+-- Esta linha era um `SET` fixo com uma data de exemplo, e numa rodada real
+-- ela passou direto sem ninguem trocar. Por isso virou consulta.
+SET @DATA_MIGRACAO = (SELECT MIN(datahora_alteracao) FROM lc_sistemas.estoquesaldo);
+
+-- Confira o que ele pegou ANTES de seguir. Se vier NULL ou uma data que nao
+-- bate com o job no portal, pare e ponha a data a mao no lugar da consulta.
+SELECT @DATA_MIGRACAO AS data_da_migracao_que_sera_usada;
 
 -- Usuário a quem o lançamento fica atribuído. 1 = o usuário padrão do LC.
 SET @ID_USUARIO = 1;
