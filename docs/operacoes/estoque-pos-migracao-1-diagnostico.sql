@@ -1,6 +1,10 @@
 -- =====================================================================
 --  DIAGNÓSTICO — estoque migrado só com `estoquesaldo`
 --  Parte 1 de 2. ESTE ARQUIVO SÓ LÊ. Nenhum comando altera dado.
+--
+--  CONFERIDO contra base real em 02/12/2026 (cliente migrado em 17/09/2026,
+--  18.679 produtos): os 8 blocos rodaram sem alteracao e os numeros deram o
+--  mesmo que a conferencia independente. Ver a nota da parte 2.
 -- =====================================================================
 --
 --  QUANDO USAR

@@ -11,7 +11,23 @@
 --
 --  Faça backup antes, como sempre.
 --
+--  TESTADO em 02/12/2026 contra a base real de um cliente (18.679
+--  produtos, 14.442 saldos), depois de aplicar a parte 2: removeu as
+--  13.944 linhas de cada tabela e devolveu a base ao estado EXATO de
+--  antes — contagens e checksum linha a linha iguais.
+--
 -- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 0. O banco em que tudo acontece
+-- ---------------------------------------------------------------------
+-- NÃO APAGUE ESTA LINHA. O `DELETE` de duas tabelas abaixo precisa de um
+-- banco selecionado mesmo com todos os nomes escritos por extenso: sem
+-- ela o MySQL responde "ERROR 1046 (3D000): No database selected", para
+-- no meio e NÃO APAGA NADA — o bloco 1 já terá impresso os números, o
+-- que faz parecer que funcionou. Medido em 02/12/2026.
+-- Troque o nome aqui se o banco do cliente for outro.
+USE lc_sistemas;
 
 -- 1. O que vai sair (confira ANTES de apagar)
 SELECT 'estoque a remover' AS o_que, COUNT(*) AS linhas
@@ -26,10 +42,14 @@ SELECT 'ajusteestoque a remover', COUNT(*)
 -- 2. Remoção, na ordem certa: o movimento antes do cabeçalho.
 START TRANSACTION;
 
-DELETE e
-  FROM lc_sistemas.estoque e
-  JOIN lc_sistemas.ajusteestoque a ON a.id = e.id_controle
- WHERE a.obs = 'MIGRACAO' AND e.tipo = 'AE';
+-- Subconsulta em vez de `DELETE e FROM ... JOIN ...`: faz o mesmo, não
+-- depende do banco selecionado e aponta só para a tabela que vai perder
+-- linhas. A `estoque` e a `ajusteestoque` são tabelas diferentes, então o
+-- MySQL aceita a subconsulta sem reclamar de ler e apagar ao mesmo tempo.
+DELETE FROM lc_sistemas.estoque
+ WHERE tipo = 'AE'
+   AND id_controle IN (SELECT id FROM lc_sistemas.ajusteestoque
+                        WHERE obs = 'MIGRACAO');
 
 DELETE FROM lc_sistemas.ajusteestoque
  WHERE obs = 'MIGRACAO';
@@ -40,6 +60,7 @@ SELECT (SELECT COUNT(*) FROM lc_sistemas.ajusteestoque WHERE obs = 'MIGRACAO') A
        (SELECT COUNT(*) FROM lc_sistemas.estoque e
           JOIN lc_sistemas.ajusteestoque a ON a.id = e.id_controle
          WHERE a.obs = 'MIGRACAO')                                              AS sobrou_estoque,
+       (SELECT COUNT(*) FROM lc_sistemas.estoque WHERE tipo = 'AE')             AS sobrou_tipo_AE,
        (SELECT ROUND(SUM(quantidade),3) FROM lc_sistemas.estoquesaldo)          AS saldo_total;
 
 COMMIT;

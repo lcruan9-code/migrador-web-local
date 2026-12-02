@@ -12,6 +12,16 @@
 --  10,000 nos três, o extrato passou a bater com o saldo nos três, e o
 --  produto de tipo SERVICO ficou de fora. Rodar duas vezes não duplica.
 --
+--  TESTADO TAMBEM CONTRA BASE REAL em 02/12/2026 (MySQL 5.7 descartavel,
+--  copia do dump do cliente: 18.679 produtos, 14.442 saldos, migrado em
+--  17/09/2026 11:46). Reconstruiu 13.944 linhas em cada tabela; o
+--  `estoquesaldo` nao mudou (398.765,354 antes e depois), o movimento que o
+--  cliente gerou ficou intacto (checksum linha a linha igual) e nao sobrou
+--  nenhum orfao. A prova de que a conta esta certa: a `produto.estoque`
+--  guarda ainda hoje o saldo que a migracao gravou (o LC nao a reescreve nas
+--  vendas), e a diferenca calculada bateu com ela em TODOS os 13.944
+--  produtos, com erro absoluto 0,000. Rodado duas vezes: zero duplicacao.
+--
 --  O QUE ELE FAZ
 --  Insere o lançamento de estoque que a migração deixou de gravar. Não
 --  apaga NADA: todo movimento que o cliente gerou depois da migração fica
