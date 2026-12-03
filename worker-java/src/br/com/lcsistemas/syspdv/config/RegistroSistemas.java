@@ -279,6 +279,11 @@ public final class RegistroSistemas {
         // de tab_estoque + receber (tab_receber)/pagar (tab_pagar). Tributação por regime. Cidade por
         // IBGE direto. Isolado em br...syspdv.rm.
         MAP.put("rm", new Origem("sqlserver", "dbo", "rm"));
+        // ATX XPERT: .MDF+.LDF (SQL Server), schema dbo, banco anexado "atxxpert". PRODUTOS +
+        // PRODUTOSCODBAR (barras) + PRODUTOSPORLOCALVENDA (o preco, que NAO esta no cadastro) +
+        // GRUPOPRODUTOS/MARCAS/LOCALVENDAS; cliente em ENTIDADES e receber em CONTASRECEBER.
+        // SEM fornecedor e SEM pagar (tabelas existem vazias). Isolado em br...syspdv.atxxpert.
+        MAP.put("atxxpert", new Origem("sqlserver", "dbo", "atxxpert"));
         MAP.put("moderniza", new Origem("sqlserver", "dbo", "moderniza")); // MODERNIZA / Lojamix (.bak SQL Server)
         // SUPORTEWERE: ERP partido em 52 bancos no mesmo servidor. O principal e' o
         // cadastro; preco e titulo moram nos companheiros declarados abaixo.

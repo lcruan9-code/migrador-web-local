@@ -624,6 +624,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("atxxpert".equalsIgnoreCase(sistema)) {
+            // ATX XPERT SQL Server (.MDF+.LDF, schema dbo) — PRODUTO (PRODUTOS + PRODUTOSCODBAR +
+            // PRODUTOSPORLOCALVENDA, que é onde mora o preço) + lookups (UNIDADE/CATEGORIA/
+            // FABRICANTE/NCM/CST) + CLIENTE (ENTIDADES) + RECEBER (CONTASRECEBER em aberto).
+            // Tributação por regime; cidade por IBGE. SEM fornecedor e SEM pagar (vazios na
+            // origem). Isolado em pacote próprio br.com.lcsistemas.syspdv.atxxpert.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.atxxpert.MigracaoAtxXpert(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("rm".equalsIgnoreCase(sistema)) {
             // RM SISTEMAS SQL Server (.MDF+.LDF, schema dbo, banco "rm") — PRODUTO (tab_estoque)/
             // FORNECEDOR (tab_fornecedor)/CLIENTE (tab_cliente) + lookups (UNIDADE/NCM/CEST/CST)

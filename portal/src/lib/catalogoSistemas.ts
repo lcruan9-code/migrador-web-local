@@ -159,6 +159,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "cmmsistemas", grupo: "sqlserver", label: "CMM Sistemas",       arquivo: ".BAK / .MDF",    sigla: "CS" },
   { value: "jcsistemas", grupo: "sqlserver", label: "JC Sistemas",         arquivo: ".BAK / .MDF",    sigla: "JS" },
   { value: "ssrestro", grupo: "sqlserver", label: "SS Restro",             arquivo: ".BAK / .MDF",    sigla: "SR" },
+  { value: "atxxpert", grupo: "sqlserver", label: "ATX Xpert",             arquivo: ".MDF+.LDF / .BAK", sigla: "AX" },
   // ── MySQL ──
   { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip · .xlsx",   sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
@@ -371,7 +372,7 @@ export const PRECOS_PADRAO: Record<string, string[]> = {
 /** O sistema pergunta o de-para de preço? */
 export const exigeEscolhaDePreco = (sistema: string) => sistema in PRECOS_DA_ORIGEM;
 
-export const SISTEMAS_SQLSERVER = new Set(["siscomsql", "vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere"]);
+export const SISTEMAS_SQLSERVER = new Set(["siscomsql", "vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere", "atxxpert"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 
 /**
@@ -597,6 +598,11 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // cobre o financeiro. O RECEBER entra (570 titulos em aberto medidos), mas sem relatorio do
   // cliente para conferir — ver a LIMITACAO no javadoc do ErpRetReceberStep.
   erpretaguarda: ["pagar"],
+  // ATX XPERT: a origem TEM as tabelas de fornecedor e de contas a pagar, e as duas chegaram
+  // com ZERO linha na base de referencia (03/12/2026). O cliente e' uma conveniencia de posto
+  // que so' registra o que vende. CLIENTE (54 entidades) e RECEBER (275 titulos em aberto,
+  // R$ 16.985,00) entram, embora o script do setor nao cubra nenhum dos dois.
+  atxxpert: ["fornecedores", "pagar"],
   // SYS ALA NAO entra aqui: o pagar fica LIBERADO por decisao do operador em 27/11/2026, que
   // confirmou que a loja tem contas a pagar de verdade. O que ele sabe ao decidir: a origem nao
   // registra NENHUMA baixa de pagar (sys_despesa com 0 linhas, cpagar_status NULL nos 17.289
