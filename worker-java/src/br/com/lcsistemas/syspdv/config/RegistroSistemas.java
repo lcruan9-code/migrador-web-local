@@ -165,6 +165,15 @@ public final class RegistroSistemas {
         // lookups (Categoria/Fabricante/Unidade/NCM/CEST) e tributação por regime.
         // Isolado em br.com.lcsistemas.syspdv.sti3.
         MAP.put("sti3", new Origem("mysqldump", "", "sti3database"));
+        // ECF FS: dump do HeidiSQL (servidor 5.7.26) com CREATE DATABASE + USE do schema
+        // `ecf-local` — COM HIFEN. Funciona porque o entrypoint do mysql:5.7 cria o
+        // MYSQL_DATABASE entre crases e o nome entra como argumento posicional do cliente
+        // mysql (sem espaco nem glob). Os steps NAO qualificam a tabela: usam o database
+        // default da conexao, ja que `FROM ecf-local.produto` seria erro de sintaxe.
+        // Frente de caixa: so' PRODUTO + lookups (UNIDADE/NCM/CEST/FABRICANTE). Sem cliente,
+        // fornecedor, estoque nem financeiro — a origem nao tem. Tributacao por regime.
+        // Isolado em br.com.lcsistemas.syspdv.ecffs.
+        MAP.put("ecffs", new Origem("mysqldump", "", "ecf-local"));
         // I9 AMAZON / I9 EMPRESA: dump do HeidiSQL sobre MySQL 5.5, schema i9erp. O
         // proprio dump traz CREATE DATABASE + USE, entao o nome do banco e' o do schema.
         MAP.put("i9amazon", new Origem("mysqldump", "", "i9erp"));

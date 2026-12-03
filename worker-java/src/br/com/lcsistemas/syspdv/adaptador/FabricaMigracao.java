@@ -478,6 +478,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("ecffs".equalsIgnoreCase(sistema)) {
+            // ECF FS — origem MySQL via dump .sql (schema `ecf-local`, com hifen) restaurado
+            // em container 5.7. Frente de caixa: so' PRODUTO + lookups (UNIDADE/NCM/CEST/
+            // FABRICANTE). A origem NAO tem cliente, fornecedor, estoque nem financeiro
+            // (varredura das 640 colunas das 37 tabelas em 03/12/2026). Tributação por regime
+            // (SIMPLES→CST tabela B; NORMAL→tabela A). Isolado em br.com.lcsistemas.syspdv.ecffs.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.ecffs.MigracaoEcfFs(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("prosystem".equalsIgnoreCase(sistema)) {
             // PROSYSTEM (farmácia/drogaria) — origem MySQL via dump .sql (schema prosystem)
             // restaurado em container 5.7. PRODUTO (produto+generico+estoque+estoque_lote+

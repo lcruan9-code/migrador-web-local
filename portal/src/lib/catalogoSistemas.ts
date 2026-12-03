@@ -162,6 +162,7 @@ export const SISTEMAS: Sistema[] = [
   // ── MySQL ──
   { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip · .xlsx",   sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
+  { value: "ecffs",    grupo: "mysql",     label: "ECF FS",                 arquivo: ".sql",           sigla: "EF" },
   { value: "tcl",      grupo: "mysql",     label: "TCL ERP",                arquivo: ".sql",           sigla: "TC" },
   { value: "i9amazon", grupo: "mysql",     label: "I9 Amazon / I9 Empresa", arquivo: ".sql",           sigla: "IA" },
   { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
@@ -406,7 +407,7 @@ export const CONTAS_HIPER_SLOTS = [
   { tipo: "receber" as const, label: "Contas a receber (relatório do Hiper)", emoji: "💰" },
   { tipo: "pagar" as const, label: "Contas a pagar (relatório do Hiper)", emoji: "🧾" },
 ];
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "ecffs", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
 
@@ -573,6 +574,10 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // SYSON PDV: a contapagar existe no schema mas chegou vazia no banco de referencia, e o
   // script do setor tambem so' cobre o receber (venda a prazo com saldo).
   sysonpdv: ["pagar"],
+  // ECF FS: frente de caixa, nao retaguarda. A varredura das 640 colunas das 37 tabelas
+  // (03/12/2026) nao achou cliente, fornecedor, estoque nem financeiro — a unica tabela
+  // de pessoa e' a comanda_cliente (telefone de delivery) e ela veio vazia. So' produto.
+  ecffs: ["fornecedores", "cliente", "receber", "pagar"],
   // NEX: o fiado fica em Debito/Recebiveis, e as duas tabelas vieram vazias no banco de
   // referencia (Credito e' credito de fidelidade, nao titulo). So' o contas a pagar existe.
   nex: ["receber"],
