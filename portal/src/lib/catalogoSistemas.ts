@@ -723,6 +723,10 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   { key: "estoque",         label: "Estoque (quantidade)" },
   { key: "estoque_minimo",  label: "Estoque mínimo" },
   { key: "estoque_max",     label: "Estoque máximo" },
+  // Vem ANTES das duas colunas dedicadas: é UMA coluna só para as duas balanças, com a
+  // sigla dizendo qual (CX = checkout, B = etiqueta/MGV). No passo "contém" vence quem
+  // aparece primeiro, e cabeçalho como "Produtos Pesáveis" contém "pesa"/"pesado".
+  { key: "pesaveis",        label: "Pesáveis — uma coluna só (CX = checkout, B = etiqueta/MGV)" },
   { key: "balanca",         label: "Balança (S/N → pesável + fracionado)" },
   { key: "lerpeso",         label: "Balança checkout (S/N → lê o peso no caixa)" },
   // Antes de `unidade`: no passo "contém" vence quem vem primeiro, e o cabeçalho
@@ -863,7 +867,11 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     nome: ["nome", "descricao", "produto", "descricao do produto"],
     codigo: ["codigo", "cod", "cod interno", "codigo interno"],
     referencia: ["referencia", "ref"],
-    codigo_barras: ["codigo de barras", "cod barras", "barras", "ean", "gtin"],
+    /* "codigo ean"/"cod ean" precisam ser EXATOS: o campo `codigo` vem antes na lista e o
+       sinônimo "codigo" casaria por "contém" dentro de "Código EAN", levando o código de
+       barras para o campo do código interno. */
+    codigo_barras: ["codigo ean", "cod ean", "codigo de barras", "codigo de barra",
+                    "codigo barras", "cod barras", "barras", "ean", "gtin"],
     descricao: ["descricao complementar", "complemento"],
     ncm: ["ncm", "nbm"],
     cest: ["cest"],
@@ -881,7 +889,14 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     icms_aliquota: ["aliquota icms", "aliq icms", "percentual icms", "icms percent",
                     "aliquota icms saida", "icms"],
     preco_custo: ["preco custo", "preco de custo", "custo", "preco compra"],
-    preco_venda: ["preco venda", "preco de venda", "preco 1", "preco", "venda"],
+    /* "precovenda" sem espaço é sinônimo EXATO de propósito: a exportação do KITANDA
+       KAZUHIRO (03/12/2026) tem PRECOREP, ULTPRECO, PRECOMEDIO, PRECOVENDA, PRECODOLAR e
+       PRECOATACADO lado a lado, e o sinônimo genérico "preco" casava por "contém" com a
+       PRIMEIRA delas — a PRECOREP, que está VAZIA nas 3.842 linhas. A loja inteira entraria
+       valendo zero, enquanto a PRECOVENDA (3.830 preenchidas) ficava de fora. O passo exato
+       roda antes do "contém" e resolve. Mesma armadilha de `valor` x `valor parcela`. */
+    preco_venda: ["precovenda", "preco venda", "preco de venda", "valor venda", "preco 1",
+                  "preco", "venda"],
     // As quatro tabelas de preço do LC (config.estoque_nome_tab_preco1..4). O sinônimo
     // numerado precisa existir para TODAS: o passo "exato" roda antes do "contém", e é
     // só ele que impede `preco_venda` (sinônimo "preco") de tomar a coluna "Preço 3".
@@ -935,6 +950,11 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
        cada uma, "balanca" casa por "contém" dentro de "Balança CheckOut" e o campo da
        balança do setor fica com a coluna do caixa (medido no CPLUG: "Produto Pesado" com
        154 Sim | "Balança CheckOut" com 42). O passo exato roda antes e resolve. */
+    /* Uma coluna so' para as duas (KITANDA KAZUHIRO, 03/12/2026): 226 "CX" e 189 "B" em
+       3.842 produtos. "pesavel" NÃO entra aqui — é sinônimo exato de `balanca` e roubaria
+       a coluna de quem manda S/N numa coluna só. */
+    pesaveis: ["pesaveis", "pesavel cx b", "pesaveis cx b", "tipo balanca",
+               "tipo de balanca", "balanca tipo", "tipo pesavel"],
     balanca: ["produto pesado", "pesado", "balanca", "pesavel"],
     lerpeso: ["balanca checkout", "balanca check out", "checkout", "check out",
               "ler peso", "lerpeso", "le o peso", "balanca caixa", "pesa no caixa"],
@@ -1036,6 +1056,26 @@ export const normalizarCabecalho = normalizarTexto;
  * Auto-mapeia colunas da planilha → campos do LC.
  * Casa por igualdade exata do sinônimo primeiro; depois por "contém".
  */
+/**
+ * O "contém" do passo 2, com uma trava para sinônimo curto.
+ *
+ * Sinônimo de até 4 letras dentro de uma palavra maior quase sempre é coincidência, e o
+ * estrago é mudo. MEDIDO na planilha do KITANDA KAZUHIRO (03/12/2026): o cabeçalho
+ * `QTDEANT` (quantidade anterior, zero em todas as 3.842 linhas) contém **"ean"** e levava
+ * o campo do código de barras — enquanto a coluna com 3.337 GTIN de verdade ficava de fora.
+ *
+ * A trava: sinônimo curto só casa no COMEÇO do cabeçalho ("EAN13" continua valendo) ou como
+ * palavra inteira ("Código EAN"). Sinônimo de 5 letras para cima segue casando em qualquer
+ * posição, como sempre.
+ */
+function contem(cabecalho: string, sinonimo: string): boolean {
+  if (!cabecalho.includes(sinonimo)) return false;
+  if (sinonimo.length > 4 || sinonimo.includes(" ")) return true;
+  const escapado = sinonimo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escapado}([^a-z0-9]|$)`).test(cabecalho)
+      || new RegExp(`^${escapado}`).test(cabecalho);
+}
+
 export function autoMapearColunas(cabecalhos: string[], aba: AbaExcel): Record<string, string> {
   const campos = ABAS_EXCEL.find((a) => a.key === aba)!.campos;
   const syn = SINONIMOS_EXCEL[aba];
@@ -1049,7 +1089,7 @@ export function autoMapearColunas(cabecalhos: string[], aba: AbaExcel): Record<s
       const alvos = (syn[campo.key] ?? [campo.key]).map(normalizarTexto);
       const achado = heads.find(
         (h) => !usados.has(h.raw) &&
-          (passo === "exato" ? alvos.includes(h.norm) : alvos.some((a) => h.norm.includes(a))),
+          (passo === "exato" ? alvos.includes(h.norm) : alvos.some((a) => contem(h.norm, a))),
       );
       if (achado) { mapa[campo.key] = achado.raw; usados.add(achado.raw); }
     }

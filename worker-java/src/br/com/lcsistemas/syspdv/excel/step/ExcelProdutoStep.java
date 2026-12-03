@@ -141,6 +141,11 @@ public class ExcelProdutoStep extends StepBase {
                 // balanca do setor: no CPLUG do MERCADO MANECO sao 154 pesados e 42 desses
                 // tambem passam pela balanca do caixa. Quem nao mapeia a coluna fica em 'N'.
                 String lerPesoSN = parseSN(ExcelValores.campo(r, "lerpeso"));  // pode_lerpeso
+                // Terceira forma: UMA coluna so', com a sigla dizendo QUAL balanca (ver
+                // pesaveis()). Soma com as colunas dedicadas — 'S' de qualquer uma vale.
+                Pesavel pes = pesaveis(ExcelValores.campo(r, "pesaveis"));
+                if (pes.balanca) balancaSN = "S";
+                if (pes.lerPeso) lerPesoSN = "S";
 
                 Integer idNcm  = codNcm.length() == 8 ? mNcm.get(codNcm) : null;
                 Integer idCest = codCest.length() == 7 ? mCest.get(codCest) : null;
@@ -371,6 +376,46 @@ public class ExcelProdutoStep extends StepBase {
         String v = ExcelValores.campo(r, "unidade_tributavel");
         String t = v == null ? "" : v.trim().toUpperCase();
         return t.isEmpty() ? "UN" : t;
+    }
+
+    /** Qual das duas balanças uma única célula ligou. */
+    static final class Pesavel {
+        final boolean balanca;   // pode_balanca + pode_fracionado (balanca de ETIQUETA, do setor)
+        final boolean lerPeso;   // pode_lerpeso (balanca do CHECKOUT, o caixa pesa na hora)
+        Pesavel(boolean balanca, boolean lerPeso) { this.balanca = balanca; this.lerPeso = lerPeso; }
+    }
+
+    private static final Pesavel NENHUMA = new Pesavel(false, false);
+
+    /**
+     * Uma coluna so' para as DUAS balancas, com a sigla dizendo qual.
+     *
+     * <p>MEDIDO em 03/12/2026 na planilha do KITANDA KAZUHIRO (3.842 produtos): a coluna
+     * {@code pesaveis} tem 3.427 celulas vazias, <b>226 "CX"</b> e <b>189 "B"</b> — conjuntos
+     * disjuntos, nenhum terceiro valor. O cliente definiu as siglas:
+     * <b>CX = le o peso na balanca do CHECKOUT</b> ({@code pode_lerpeso}) e
+     * <b>B = vai para a balanca de etiqueta por integracao com o MGV</b>
+     * ({@code pode_balanca} + {@code pode_fracionado}).
+     *
+     * <p><b>Por que nao da' para mapear essa coluna no campo {@code balanca} que ja' existia:</b>
+     * o {@code parseSN} devolve "N" tanto para "CX" quanto para "B" (nenhum comeca com
+     * S/1/T/Y nem contem "BALAN"). A planilha inteira entraria com as duas balancas
+     * desligadas, <b>em silencio</b> — 415 produtos pesaveis virando produto de prateleira.
+     *
+     * <p>Celula com um "sim" generico ("S", "SIM", "1") cai na balanca do setor: e' o que
+     * "pesavel" sempre significou no importador, e e' o sinonimo que o campo {@code balanca}
+     * ja' usava. O <b>"X"</b> entra aqui e NAO no {@code parseSN}: numa coluna de marcacao o
+     * X e' o "sim" de sempre, mas nas colunas S/N dos outros clientes ele nunca significou
+     * isso — mexer no parseSN mudaria a balanca de toda planilha ja' migrada.
+     */
+    static Pesavel pesaveis(String v) {
+        if (v == null) return NENHUMA;
+        String t = v.trim().toUpperCase();
+        if (t.isEmpty()) return NENHUMA;
+        boolean cx = t.contains("CX") || t.contains("CHECK") || t.contains("CAIXA");
+        boolean b  = t.equals("B") || t.contains("BALAN") || t.contains("ETIQ") || t.contains("MGV");
+        if (!cx && !b && ("S".equals(parseSN(t)) || t.equals("X"))) b = true;
+        return (cx || b) ? new Pesavel(b, cx) : NENHUMA;
     }
 
     /** Texto → "S"/"N" (default "N"). Aceita S/SIM/1/TRUE/Y e "balança". */

@@ -423,6 +423,79 @@ eq(linhasCplug[0].lerpeso, "Sim", "e o checkout no campo dele");
 eq(linhasCplug[1].balanca, "0", "produto de prateleira não é pesado");
 eq(linhasCplug[1].lerpeso, "0", "nem vai para a balança do caixa");
 
+/* ── As duas balanças numa coluna só, com sigla ────────────────────────────
+   KITANDA KAZUHIRO (03/12/2026): a planilha não tem duas colunas, tem UMA — "pesaveis" —,
+   e a sigla diz qual balança. MEDIDO nos 3.842 produtos: 3.427 em branco (produto simples),
+   226 "CX" (lê o peso no checkout) e 189 "B" (vai para a balança de etiqueta via MGV).
+
+   A armadilha, pela quinta vez: na lista antiga o campo `balanca` tem o sinônimo "pesa",
+   que casa por "contém" dentro de "pesaveis". Se ele levasse a coluna, "CX" e "B" virariam
+   N no parseSN do worker e os 415 produtos pesáveis entrariam como prateleira, em silêncio.
+   Dois nomes exatos ("pesaveis") e a ordem na lista de campos impedem isso. */
+const hdrKazu = ["ID", "CODIGO", "DESCRICAO", "UN", "QTDE", "PRECOVENDA", "pesaveis", "NBM"];
+const mapKazu = autoMapearColunas(hdrKazu, "produto");
+eq(mapKazu.pesaveis, "pesaveis", "a coluna de sigla vai para o campo das duas balanças");
+eq(mapKazu.balanca, undefined, "e a balança do setor não rouba a coluna");
+eq(mapKazu.lerpeso, undefined, "nem a do checkout");
+
+/* A ordem das colunas no cabeçalho não muda nada. */
+const mapKazuInv = autoMapearColunas(["pesaveis", "DESCRICAO", "UN"], "produto");
+eq(mapKazuInv.pesaveis, "pesaveis", "a ordem das colunas não troca o campo");
+
+/* E quem manda as duas colunas separadas continua caindo nos campos de sempre:
+   o campo novo não pode roubar "Produto Pesado" nem "Balança CheckOut". */
+const mapAindaCplug = autoMapearColunas(hdrCplug, "produto");
+eq(mapAindaCplug.balanca, "Produto Pesado", "duas colunas separadas seguem funcionando");
+eq(mapAindaCplug.lerpeso, "Balança CheckOut", "a do checkout também");
+eq(mapAindaCplug.pesaveis, undefined, "e o campo da coluna única fica de fora");
+
+/* A linha chega ao worker com a sigla crua — quem traduz CX/B é o ExcelProdutoStep. */
+const linhasKazu = linhasDaPlanilha({
+  fileName: "produtos kazu.xls", headers: hdrKazu, mapping: mapKazu,
+  rows: [["2", "0001", "ALCATRA KG", "KG", "12", "49,90", "CX", "02013000"],
+         ["6", "0004", "QUEIJO MUSSARELA", "KG", "8", "39,90", "B", "04061010"],
+         ["1", "123456789", "REFRIGERANTE 2L", "UN", "30", "9,99", "", "22021000"]],
+}, "produto");
+eq(linhasKazu[0].pesaveis, "CX", "a sigla do checkout chega ao worker");
+eq(linhasKazu[1].pesaveis, "B", "a sigla da balança de etiqueta também");
+eq(linhasKazu[2].pesaveis, "", "e o produto simples chega vazio");
+
+/* ── Sinônimo curto não pode casar no meio de outra palavra ────────────────
+   MEDIDO na mesma planilha: "QTDEANT" (quantidade anterior, 0 nas 3.842 linhas) CONTÉM
+   "ean" e levava o campo do código de barras, enquanto a coluna "CODIGO" — com 3.337 GTIN
+   de verdade — ficava de fora. O produto chegaria ao LC sem código de barras nenhum. */
+const hdrEan = ["CODIGO", "DESCRICAO", "QTDEANT", "QTDE"];
+const mapEan = autoMapearColunas(hdrEan, "produto");
+eq(mapEan.codigo_barras, undefined, "'ean' dentro de QTDEANT não é código de barras");
+eq(mapEan.codigo, "CODIGO", "e o código segue na coluna dele");
+
+/* Mas no começo ou como palavra inteira continua valendo — a trava é só contra coincidência. */
+eq(autoMapearColunas(["Nome", "EAN13"], "produto").codigo_barras, "EAN13",
+   "EAN13 continua sendo código de barras");
+eq(autoMapearColunas(["Nome", "EAN do Produto"], "produto").codigo_barras, "EAN do Produto",
+   "e 'EAN' como palavra inteira também");
+/* "Código EAN" contém "codigo", e o campo `codigo` vem antes na lista — só o sinônimo
+   exato impede que o código de barras vire código interno. */
+eq(autoMapearColunas(["Nome", "Código EAN"], "produto").codigo_barras, "Código EAN",
+   "'Código EAN' é código de barras, não código interno");
+
+/* ── Seis colunas de preço, e o automap pegava a vazia ─────────────────────
+   MEDIDO: PRECOREP e ULTPRECO estão VAZIAS nas 3.842 linhas; quem tem preço é PRECOVENDA
+   (3.830 preenchidas, soma R$ 5.503.837). Com o sinônimo genérico "preco" casando por
+   "contém", a loja inteira entrava valendo ZERO — e o erro é mudo: o LC aceita preço 0. */
+const hdrPreco = ["CODIGO", "DESCRICAO", "PRECOREP", "ULTPRECO", "PRECOMEDIO",
+                  "PRECOVENDA", "PRECODOLAR", "PRECOATACADO"];
+const mapPreco = autoMapearColunas(hdrPreco, "produto");
+eq(mapPreco.preco_venda, "PRECOVENDA", "o preço de venda é o da coluna de venda");
+
+/* E a ordem no cabeçalho não muda isso. */
+eq(autoMapearColunas(["PRECOVENDA", "PRECOREP", "DESCRICAO"], "produto").preco_venda,
+   "PRECOVENDA", "nem com a coluna de venda na frente");
+
+/* Quem manda uma coluna de preço só continua caindo no preço de venda, como sempre. */
+eq(autoMapearColunas(["Nome", "Preço"], "produto").preco_venda, "Preço",
+   "uma coluna 'Preço' sozinha segue sendo o preço de venda");
+
 /* ── A aba de apoio nao vira entidade no JSON ───────────────────────────
    A tela mostra 7 blocos de upload, mas so' 5 viram lista no JSON que vai ao worker.
    Se "categoria" ou "cidade" vazasse para o payload, o LeitorPlanilha ignoraria em

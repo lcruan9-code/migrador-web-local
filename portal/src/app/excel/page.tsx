@@ -97,6 +97,10 @@ const CAMPOS_PRODUTO: Campo[] = [
   // Apareceu no export do SYSMARKET, que tem as duas colunas.
   { key: "estoque_minimo", label: "Estoque mínimo" },
   { key: "fornecedor",    label: "Fornecedor (só o nome já serve)" },
+  // Antes das duas dedicadas: é UMA coluna com a sigla dizendo qual balança. Aqui a ordem
+  // é obrigatória — `balanca` tem o sinônimo "pesa", que casa por "contém" dentro de
+  // "pesaveis" e levaria a coluna, onde "CX"/"B" viram N e as duas balanças somem calado.
+  { key: "pesaveis",      label: "Pesáveis — uma coluna só (CX = checkout, B = etiqueta/MGV)" },
   { key: "balanca",       label: "Balança (S/N → pesável + fracionado)" },
   { key: "lerpeso",       label: "Balança checkout (S/N → lê o peso no caixa)" },
   // Antes de `unidade`: "Unidade Tributável" contém "unidade" e seria roubada no passo
@@ -203,6 +207,8 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
   /* As duas balanças da planilha são colunas VIZINHAS e as duas falam de peso, então
      cada uma precisa do nome exato: no automap, sinônimo que casa por "contém" rouba a
      coluna do vizinho (medido no CPLUG, cabeçalho "Produto Pesado" | "Balança CheckOut"). */
+  pesaveis:        ["pesaveis", "pesavel cx b", "pesaveis cx b", "tipo balanca",
+                    "tipo de balanca", "balanca tipo", "tipo pesavel"],
   balanca:         ["balanca", "pesavel", "produto balanca", "produto pesado", "pesado", "pesa"],
   lerpeso:         ["balanca checkout", "balanca check out", "checkout", "check out",
                     "ler peso", "lerpeso", "le o peso", "balanca caixa", "pesa no caixa"],
