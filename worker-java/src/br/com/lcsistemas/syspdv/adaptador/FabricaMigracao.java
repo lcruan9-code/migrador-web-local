@@ -479,6 +479,19 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("controlaestoque".equalsIgnoreCase(sistema)) {
+            // CONTROLA ESTOQUE — origem SQL Server via .bak (banco restaurado "controlaestoque",
+            // schema dbo). PRODUTO/FORNECEDOR (deduplicado por CNPJ: 140 linhas = 26 empresas)/
+            // CLIENTE + RECEBER (tbVendaAprazoParcela, o crediario) + PAGAR (tbEntrada, a nota
+            // de entrada e' a divida) + lookups (CATEGORIA/FABRICANTE/UNIDADE/NCM). A origem NAO
+            // tem CST nem CEST: tributacao inteiramente pelo regime do portal. O a pagar liga ao
+            // fornecedor por CNPJ, nunca por idFornecedor (ele aponta para a empresa errada em
+            // 112 de 157). Isolado em br.com.lcsistemas.syspdv.controlaestoque.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.controlaestoque.MigracaoControlaEstoque(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sti3".equalsIgnoreCase(sistema)) {
             // STI3 POWER STOCK — origem MySQL via dump .sql (schema sti3database) restaurado
             // em container 5.7. PRODUTO (estoque+produtos)/FORNECEDOR/CLIENTE + RECEBER + PAGAR

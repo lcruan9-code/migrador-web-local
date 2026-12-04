@@ -37,10 +37,26 @@ foreach ($m in $rxTable.Matches($sql)) {
 Write-Host ("[schema] " + $tables.Count + " tabelas lidas de banco_novo.sql")
 
 # 2) Varrer todos os steps/adapters em busca de INSERT INTO lc_sistemas.X(...)
+# Caminhos IGNORADOS: codigo que existe no repositorio mas nao tem caminho de execucao.
+#   syspdv\gerado\  -> pacotes que a MIA gerou como teste (microtech, paiva, paiv).
+#     Nenhum deles esta ligado: sem MAP.put em config\RegistroSistemas.java, sem bloco em
+#     adaptador\FabricaMigracao.java e sem entrada em portal\src\lib\catalogoSistemas.ts.
+#     Em 04/12/2026 somavam 39 colunas inexistentes (cliente.email, produto.ncm, ...).
+#     Decisao do dono do projeto: ficam parados ate a MIA estar confiavel.
+#     ATENCAO: ao LIGAR um desses sistemas, tire-o daqui antes — senao ele entra em
+#     producao sem nunca ter passado pelo pente fino, e quebra no primeiro INSERT.
+$IGNORAR = @(
+  '\src\br\com\lcsistemas\syspdv\gerado\'
+)
 $rxIns = [regex]'(?s)INSERT\s+(?:IGNORE\s+)?INTO\s+lc_sistemas\.(\w+)\s*\('
 $problemas = New-Object System.Collections.ArrayList
 $nInserts = 0
-$arquivos = Get-ChildItem $srcDir -Filter *.java -Recurse
+$todos    = Get-ChildItem $srcDir -Filter *.java -Recurse
+$arquivos = @($todos | Where-Object { $caminho = $_.FullName; -not ($IGNORAR | Where-Object { $caminho -like "*$_*" }) })
+$nIgnorados = $todos.Count - $arquivos.Count
+if ($nIgnorados -gt 0) {
+  Write-Host ("[ignorados] " + $nIgnorados + " arquivo(s) em caminho ignorado (ver `$IGNORAR no topo da secao 2)") -ForegroundColor DarkYellow
+}
 foreach ($f in $arquivos) {
   $txt = Get-Content $f.FullName -Raw
   foreach ($mm in $rxIns.Matches($txt)) {

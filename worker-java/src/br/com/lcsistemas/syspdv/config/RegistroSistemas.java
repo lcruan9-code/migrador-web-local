@@ -293,6 +293,10 @@ public final class RegistroSistemas {
         // GRUPOPRODUTOS/MARCAS/LOCALVENDAS; cliente em ENTIDADES e receber em CONTASRECEBER.
         // SEM fornecedor e SEM pagar (tabelas existem vazias). Isolado em br...syspdv.atxxpert.
         MAP.put("atxxpert", new Origem("sqlserver", "dbo", "atxxpert"));
+        // CONTROLA ESTOQUE: .bak SQL Server. O banco dentro do backup chama-se "BancoEstoque",
+        // mas o RESTORE o renomeia para o nome declarado aqui, entao as queries dos steps usam
+        // tabela sem qualificar. 46 tabelas, nenhuma FK, todo valor em varchar pt-BR.
+        MAP.put("controlaestoque", new Origem("sqlserver", "dbo", "controlaestoque"));
         MAP.put("moderniza", new Origem("sqlserver", "dbo", "moderniza")); // MODERNIZA / Lojamix (.bak SQL Server)
         // SUPORTEWERE: ERP partido em 52 bancos no mesmo servidor. O principal e' o
         // cadastro; preco e titulo moram nos companheiros declarados abaixo.

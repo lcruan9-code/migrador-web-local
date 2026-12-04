@@ -160,6 +160,11 @@ export const SISTEMAS: Sistema[] = [
   { value: "jcsistemas", grupo: "sqlserver", label: "JC Sistemas",         arquivo: ".BAK / .MDF",    sigla: "JS" },
   { value: "ssrestro", grupo: "sqlserver", label: "SS Restro",             arquivo: ".BAK / .MDF",    sigla: "SR" },
   { value: "atxxpert", grupo: "sqlserver", label: "ATX Xpert",             arquivo: ".MDF+.LDF / .BAK", sigla: "AX" },
+  // CONTROLA ESTOQUE: .bak SQL Server (banco "BancoEstoque" na origem). Origem sem nenhuma
+  // FK e com todo valor em varchar pt-BR; sem CST e sem CEST, tributação 100% pelo regime.
+  // O a pagar é a própria nota de entrada e liga ao fornecedor por CNPJ — o idFornecedor
+  // da entrada aponta para a empresa errada. Ver ControlaEstoquePagarStep.
+  { value: "controlaestoque", grupo: "sqlserver", label: "Controla Estoque", arquivo: ".BAK / .MDF",    sigla: "CE" },
   // ── MySQL ──
   { value: "digisat",  grupo: "mysql",     label: "Digisat",                arquivo: ".zip · .xlsx",   sigla: "DG" },
   { value: "sti3",     grupo: "mysql",     label: "STI3 Power Stock",       arquivo: ".sql",           sigla: "S3" },
@@ -376,7 +381,7 @@ export const PRECOS_PADRAO: Record<string, string[]> = {
 /** O sistema pergunta o de-para de preço? */
 export const exigeEscolhaDePreco = (sistema: string) => sistema in PRECOS_DA_ORIGEM;
 
-export const SISTEMAS_SQLSERVER = new Set(["siscomsql", "vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere", "atxxpert"]);
+export const SISTEMAS_SQLSERVER = new Set(["siscomsql", "vrsystem", "sicnet", "better", "hiper", "esystem", "rm", "moderniza", "cmmsistemas", "nortesys", "jcsistemas", "ssrestro", "suportewere", "atxxpert", "controlaestoque"]);
 export const SISTEMAS_MYSQL     = new Set(["digisat"]);
 
 /**
