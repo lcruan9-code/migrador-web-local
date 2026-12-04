@@ -72,6 +72,7 @@
 | gfil | gfil | firebird (padrão) | MigracaoGfil | Categoria Cest Cliente Fabricante Fornecedor GrupoTributacao Ncm Pagar Produto Receber Unidade |
 | herasistemas | hera | mysqldump | MigracaoHera | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | ourofarmavsm | ourofarma | mysqldump | MigracaoOurofarma | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
+| pallas | pallas | mysqldump | MigracaoPallas | Categoria Cest Cliente CstCfop Fornecedor Ncm Pagar Produto Receber Unidade |
 | shoficina | shoficina | access | MigracaoShoficina | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | hiper | hiper | sqlserver | MigracaoHiper | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | hos | hos | firebird (padrão) | MigracaoHos | Categoria Cest Cliente **Convenio ConvenioCliente** Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |

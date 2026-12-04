@@ -172,6 +172,10 @@ export const SISTEMAS: Sistema[] = [
   { value: "quicksys", grupo: "mysql",     label: "Quicksys",               arquivo: ".sql",           sigla: "QS" },
   { value: "sysonpdv", grupo: "mysql",     label: "SYSON PDV",              arquivo: ".sql",           sigla: "SY" },
   { value: "herasistemas", grupo: "mysql", label: "HERA Sistemas / Gestão Fácil", arquivo: ".sql",   sigla: "HR" },
+  // PALLAS: PDV de restaurante/loja. O dump traz CREATE DATABASE/USE e o banco chama-se
+  // sempre "sispallas". O a receber não é título: é saldo de conta corrente de correntista,
+  // tirado de movimento.valor1 — ver PallasReceberStep.
+  { value: "pallas",   grupo: "mysql",     label: "PALLAS",                 arquivo: ".sql",           sigla: "PL" },
   // VSM (farmácia): dump de mysqldump com CREATE DATABASE/USE — o banco chama-se "myouro",
   // não "ouro_farma". 1.056 tabelas, ~2,4 GB; o restore completo levou 209 s na medição.
   { value: "ourofarmavsm", grupo: "mysql", label: "OURO Farma VSM",              arquivo: ".sql",   sigla: "OF" },
@@ -408,7 +412,7 @@ export const CONTAS_HIPER_SLOTS = [
   { tipo: "receber" as const, label: "Contas a receber (relatório do Hiper)", emoji: "💰" },
   { tipo: "pagar" as const, label: "Contas a pagar (relatório do Hiper)", emoji: "🧾" },
 ];
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "ecffs", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "ecffs", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm", "pallas"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
 

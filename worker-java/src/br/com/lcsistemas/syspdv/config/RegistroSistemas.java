@@ -243,6 +243,15 @@ public final class RegistroSistemas {
         // sem erro nenhum (mesma armadilha do i9amazon).
         MAP.put("ourofarmavsm", new Origem("mysqldump", "", "myouro"));
 
+        // PALLAS (PDV de restaurante/loja; cliente de referencia KEROBIS DOCES E CIA): dump de
+        // mysqldump de verdade, COM CREATE DATABASE e USE. O banco chama-se "sispallas" —
+        // "pallas" e' so' o nome do produto. O USE do dump sobrepoe o banco padrao da linha de
+        // comando, entao apontar para o nome errado daria migracao vazia sem erro nenhum
+        // (mesma armadilha do i9amazon e do ourofarmavsm).
+        // A origem e' MariaDB 10.2, mas o dump importou limpo no mysql:5.7 do gerenciador
+        // (MEDIDO em 03/12/2026: 506,7 MB, 74 tabelas, zero erro).
+        MAP.put("pallas", new Origem("mysqldump", "", "sispallas"));
+
         // LC DASHBOARD: o painel na nuvem da propria LC (RDS da AWS). O cliente entrega um
         // .rar com UM DUMP POR TABELA -- db_<codigo>_produto.sql, _saldoproduto.sql,
         // _categoria.sql, _subcategoria.sql, _fabricante.sql, _empresa.sql -- e NENHUM deles

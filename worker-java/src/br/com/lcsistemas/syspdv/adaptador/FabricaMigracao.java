@@ -468,6 +468,17 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("pallas".equalsIgnoreCase(sistema)) {
+            // PALLAS (PDV de restaurante/loja) — origem MySQL via dump .sql (schema "sispallas")
+            // restaurado em container 5.7. PRODUTO (produto+estoque)/FORNECEDOR/CLIENTE +
+            // RECEBER (saldo de conta corrente de correntista, a titulo chega vazia) + PAGAR
+            // (conta+conta_itens) + lookups (CATEGORIA/UNIDADE/NCM/CEST). Tributacao por regime
+            // (a origem so' tem CSOSN). Isolado em br.com.lcsistemas.syspdv.pallas.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.pallas.MigracaoPallas(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("sti3".equalsIgnoreCase(sistema)) {
             // STI3 POWER STOCK — origem MySQL via dump .sql (schema sti3database) restaurado
             // em container 5.7. PRODUTO (estoque+produtos)/FORNECEDOR/CLIENTE + RECEBER + PAGAR
