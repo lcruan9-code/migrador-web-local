@@ -115,6 +115,10 @@ export const SISTEMAS: Sistema[] = [
   // ODS 13.1 (engine 5.0). Validado em banco real em 23/10/2026: 5.973 produtos, 184
   // clientes, 203 fornecedores, 1.053 titulos a receber (ver docs/estado/facilsistemas.md).
   { value: "facilsistemas", grupo: "firebird", label: "Facil Sistemas",     arquivo: ".FDB / .FBK",    sigla: "FS" },
+  // FACILE (CHS Sistemas) — ODS 12 (engine 3.0). Outro fornecedor, nao confundir com o
+  // "facilsistemas" acima. Medido em 07/12/2026: 5.777 produtos, 37 fornecedores (de 345
+  // linhas duplicadas), 69 NCM, 7 CEST (ver docs/estado/facile.md).
+  { value: "facile",   grupo: "firebird",  label: "Facile (CHS Sistemas)",  arquivo: ".FDB / .CHS",    sigla: "FC" },
   // ── PostgreSQL ──
   { value: "arpa",     grupo: "postgres",  label: "ARPA",                   arquivo: ".backup",        sigla: "AR" },
   // Promovido de SISTEMAS_CATALOGADOS ("Incompleto", 17 migracoes a mao) em 26/11/2026 — era o
@@ -598,6 +602,15 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // TORGE: nao existe contas a pagar em nenhuma das fontes (nem no SQLite, nem nos
   // relatorios), e categoria o sistema nao exporta.
   torge: ["pagar"],
+  // FACILE (CHS Sistemas), medido em 07/12/2026: CLIENTES chegou com ZERO linha e nenhum dos
+  // 7.579 cupons identifica comprador (CAIXA.COD_CLIENTE = 0 em todos). O TITULO_REC tem UMA
+  // linha — R$ 3,90 vencida em 2015, apontando para um cliente que nao existe — e REC_CONTAS
+  // esta vazia. Ja o CONTAS_PAGAR tem 352 linhas e so' 5 baixas em toda a historia (ultima em
+  // 2022-12-14), com 247 das 347 "em aberto" vencendo entre 2016 e 2018 (R$ 152 mil), enquanto
+  // a loja vendeu ate 2026-11-30: e o log das notas de compra importadas, nao controle de
+  // divida. Decisao do operador em 07/12/2026: nao migrar. Liberar o pagar quando um cliente
+  // trouxer relatorio do proprio Facile com as dividas vivas.
+  facile: ["cliente", "receber", "pagar"],
   // MEGASYS: CONTAS_PAGAR e CONTAS_PAGAR_DADOS existem com as colunas certas e chegaram com
   // ZERO linha na base de referencia (DROGA MELO, 24/11/2026). Liberar quando um cliente com
   // contas a pagar for conferido contra relatorio do proprio MEGASYS.

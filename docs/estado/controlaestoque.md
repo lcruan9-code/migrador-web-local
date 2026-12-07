@@ -100,9 +100,16 @@ devedor pelo `idCliente` primeiro e mandava 6 parcelas de EDUARDO para EDJANE. C
 
 ## PRÓXIMA AÇÃO EXATA
 
-Commitar os 16 arquivos e publicar (push → runner espelha o worker; depois
-`powershell -ExecutionPolicy Bypass -File deploy\Publicar-Producao.ps1 -Forcar` para o portal).
+Nenhuma — publicado em 04/12/2026. O sistema aparece no portal de produção
+(`https://migrador-web-delta.vercel.app`) e o worker de produção
+(`C:\migrador-worker`) já tem o pacote espelhado e compilado pelo runner.
+
+Quando o primeiro cliente real rodar, conferir no `.sql` gerado: 26 fornecedores,
+345 títulos a receber (R$ 169.646,33) e 157 a pagar (R$ 670.736,92) **com nenhum**
+`id_fornecedor = 1` — fornecedor PADRÃO neste sistema significa CNPJ que não casou.
 
 ## Último ponto seguro
 
-(preencher com o sha do commit)
+`cf99ad3` — "feat: novo sistema CONTROLA ESTOQUE (SQL Server .bak)", 19 arquivos,
+push em `backup/main` em 04/12/2026. Portal republicado pelo
+`deploy\Publicar-Producao.ps1` no mesmo dia (deployment `dpl_EwihBtvdHpTDAaC8sd2Hk1KizNYj`).

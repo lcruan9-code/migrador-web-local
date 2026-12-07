@@ -74,6 +74,7 @@
 | ourofarmavsm | ourofarma | mysqldump | MigracaoOurofarma | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | pallas | pallas | mysqldump | MigracaoPallas | Categoria Cest Cliente CstCfop Fornecedor Ncm Pagar Produto Receber Unidade |
 | controlaestoque | controlaestoque | sqlserver | MigracaoControlaEstoque | Categoria Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
+| facile | facile | firebird | MigracaoFacile | Cest CstCfop Fornecedor Ncm Produto Unidade |
 | shoficina | shoficina | access | MigracaoShoficina | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | hiper | hiper | sqlserver | MigracaoHiper | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | hos | hos | firebird (padrão) | MigracaoHos | Categoria Cest Cliente **Convenio ConvenioCliente** Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |

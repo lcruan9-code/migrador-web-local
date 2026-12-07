@@ -134,10 +134,12 @@ cd portal && node scripts/teste-sistemas-registrados.mjs
 cd portal && node scripts/teste-velo-grade.mjs
 ```
 
-O `validar_colunas.ps1` tem **48 linhas de saída conhecidas** (problemas pré-existentes de
-outros sistemas). Mais que isso = você introduziu coluna inexistente. Ele sai com código 1
-mesmo quando está "igual ao de sempre" — o que vale é a contagem e o nome do seu sistema
-não aparecer.
+A baseline do `validar_colunas.ps1` é **zero**: desde 04/12/2026 ele sai limpo
+("nenhum problema NOVO"), porque os pacotes `syspdv/gerado/` da MIA — que nunca foram
+ligados e somavam 39 colunas inexistentes — passaram a ser ignorados explicitamente.
+**Qualquer linha que ele reportar é problema de verdade, seu.** Se você LIGAR um sistema de
+`syspdv/gerado/`, tire-o da lista `$IGNORAR` antes, senão ele entra em produção sem nunca
+ter passado pelo pente fino.
 
 **Nenhum teste é "aprovado" sem ter rodado.** Se não deu para rodar, registre a limitação.
 

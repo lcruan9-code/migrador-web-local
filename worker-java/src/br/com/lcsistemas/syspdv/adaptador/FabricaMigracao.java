@@ -437,6 +437,18 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("facile".equalsIgnoreCase(sistema)) {
+            // FACILE (CHS Sistemas) — origem Firebird ODS 12 (engine 3.0). PRODUTO e
+            // FORNECEDOR + lookups (UNIDADE/NCM/CEST/CST-CFOP). Sem CLIENTE (a tabela veio
+            // com 0 linhas), sem RECEBER (1 titulo de R$ 3,90 de 2015) e sem PAGAR (decisao
+            // do operador em 07/12/2026: e log de nota importada, nao divida). Nao confundir
+            // com "facilsistemas", que e outro fornecedor. Isolado em
+            // br.com.lcsistemas.syspdv.facile.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.facile.MigracaoFacile(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("megasys".equalsIgnoreCase(sistema)) {
             // MEGASYS (Santana Software) — origem Firebird 3.0 (ODS 12). PRODUTO/CLIENTE/
             // FORNECEDOR + RECEBER + lookups (CATEGORIA/FABRICANTE/UNIDADE). Sem NCM/CEST (a
