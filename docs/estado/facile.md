@@ -140,9 +140,25 @@ nenhum número de migração mudou entre as duas rodadas.
 
 ## PRÓXIMA AÇÃO EXATA
 
-Commitar e publicar (push → runner espelha o worker; depois
-`powershell -ExecutionPolicy Bypass -File deploy\Publicar-Producao.ps1 -Forcar` para o portal).
+Nenhuma — publicado em 07/12/2026. "Facile (CHS Sistemas)" aparece no portal de produção
+(`https://migrador-web-delta.vercel.app`).
+
+Quando o primeiro cliente real rodar, conferir no `.sql`: 37 fornecedores, 5.777 produtos,
+**434 com CFOP 355** (os de substituição tributária) e nenhum produto com o texto `SEMGTIN`
+no `codigo_barras`.
 
 ## Último ponto seguro
 
-nada commitado deste sistema ainda; último commit do repo é `cf99ad3` (CONTROLA ESTOQUE).
+`908db22` — "feat: novo sistema FACILE (CHS Sistemas, Firebird ODS 12)", 15 arquivos,
+push em `backup/main` em 07/12/2026. Portal republicado pelo `deploy\Publicar-Producao.ps1`
+no mesmo dia (deployment `dpl_DP84ws9hEQ8zKaYsMS79uSCuh3zz`).
+
+**Worker em produção:** o runner self-hosted estava fora do ar quando o push saiu, e o job
+"Deploy do worker" ficou em `queued` — o `C:\migrador-worker` seguiu sem o pacote `facile`
+por cerca de uma hora, com o portal já oferecendo o sistema. Subindo o runner
+(`C:\actions-runner-migrador\run.cmd`, é interativo, **não** é serviço do Windows) o job
+`47909998506` rodou e passou; `C:\migrador-worker` recebeu os 7 fontes + classes e o worker
+reiniciou (pid novo, `/health` = 200).
+
+> **Armadilha:** push verde não significa worker atualizado. Conferir
+> `rtk gh run list -L 1` e, na dúvida, `ls C:\migrador-worker\src\...\<sistema>`.
