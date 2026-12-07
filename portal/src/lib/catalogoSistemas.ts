@@ -602,10 +602,19 @@ export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
   // TORGE: nao existe contas a pagar em nenhuma das fontes (nem no SQLite, nem nos
   // relatorios), e categoria o sistema nao exporta.
   torge: ["pagar"],
-  // FACILE (CHS Sistemas), medido em 07/12/2026: CLIENTES chegou com ZERO linha e nenhum dos
-  // 7.579 cupons identifica comprador (CAIXA.COD_CLIENTE = 0 em todos). O TITULO_REC tem UMA
-  // linha — R$ 3,90 vencida em 2015, apontando para um cliente que nao existe — e REC_CONTAS
-  // esta vazia. Ja o CONTAS_PAGAR tem 352 linhas e so' 5 baixas em toda a historia (ultima em
+  // FACILE (CHS Sistemas), medido em 07/12/2026. NAO basta olhar a tabela CLIENTES: foi feita
+  // varredura das 210 tabelas (208 contadas, 89 nao vazias; as 2 que faltam sao externas e o
+  // servidor recusa), cruzando RDB$RELATION_FIELDS atras das 208 colunas com CLIENT/CPF/CNPJ/
+  // NOME/FONE/FIADO/CONVENIO. Resultado: CLIENTES com ZERO linha; nenhum dos 7.579 cupons
+  // identifica comprador (CAIXA.COD_CLIENTE nulo ou zero em TODOS, e NOME_CLIENTE/CNPJ/TELEFONE
+  // vazios em todos); ITENS_VENDA.CLIENTE vazio nas 10.686; PGTO_FIADO != 0 em zero cupons;
+  // REC_CONTAS, ENCOMENDA e PEDIDO vazias. As candidatas restantes eram outra coisa: VENDEDOR
+  // (funcionario), TRANSPORTADORA, FORNECEDOR (migrado) e 6 NFE cujo destinatario e' o proprio
+  // emitente. O unico comprador do banco inteiro esta DENTRO do TITULO_REC: uma linha que carrega
+  // nome e CNPJ no proprio registro (THOR GRANITOS E MARMORES LTDA, COD_CLIENTE 48 que nao existe
+  // em CLIENTES), R$ 3,90 vencida em 2015-07-18 e em aberto. Decisao do operador em 07/12/2026:
+  // nao migrar — um PJ de 2015 e uma cobranca de tres reais nao ajudam o lojista e entram no LC
+  // como cliente que ele nao reconhece. Ja o CONTAS_PAGAR tem 352 linhas e so' 5 baixas em toda a historia (ultima em
   // 2022-12-14), com 247 das 347 "em aberto" vencendo entre 2016 e 2018 (R$ 152 mil), enquanto
   // a loja vendeu ate 2026-11-30: e o log das notas de compra importadas, nao controle de
   // divida. Decisao do operador em 07/12/2026: nao migrar. Liberar o pagar quando um cliente

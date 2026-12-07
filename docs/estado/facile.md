@@ -37,8 +37,8 @@ Duas tabelas (`MULTIPDV2`, `TRIBEXT`) são **tabelas externas** apontando para
 |---|---|---|
 | **engine Firebird 3.0.14 do bundle** | ODS do header = 12 | `EngineEmbedded.java:60` mapeia `major == 12` → `Firebird-3.0.14.manual`; o `isql` do bundle abriu a cópia |
 | **é sistema NOVO, não o `facilsistemas`** | schema diferente | dos 12 nomes de tabela que os steps do `facilsistemas` usam, só 4 existem aqui, e são genéricos (PRODUTOS, UNIDADES, CLIENTES, CIDADES). Lá: `FORNECEDORES`, `LOCALIDADES`, `ARECEBER`. Aqui: `FORNECEDOR`, `CONTAS_PAGAR`, `TITULO_REC`. E lá são 591 tabelas em ODS 13.1 |
-| **CLIENTE não migra** | a origem não tem cliente | `CLIENTES` tem **0 linhas**; `CAIXA.COD_CLIENTE` é 0 nos 7.579 cupons; `CAIXA.NOME_CLIENTE` nunca traz "CONSUMIDOR FINAL"/"BALCÃO". É loja de varejo que nunca cadastrou ninguém |
-| **A RECEBER não migra** | não existe crediário | `TITULO_REC` tem **1 linha**: R$ 3,90, vencida em 2015-07-18, apontando para `COD_CLIENTE = 48` numa tabela de clientes vazia. `REC_CONTAS` tem 0 linhas e `CAIXA.PGTO_FIADO` é 0 em todas |
+| **CLIENTE não migra — reconfirmado por varredura em 07/12/2026** | a origem não tem cadastro de cliente, e o único comprador do banco é de 2015 | **Não basta olhar a `CLIENTES`** (0 linhas). Varredura das 210 tabelas (208 contadas, 89 não vazias; as 2 restantes são externas e o servidor recusa), cruzando `RDB$RELATION_FIELDS` atrás das 208 colunas com CLIENT/CPF/CNPJ/NOME/FONE/FIADO/CONVENIO: `CAIXA.COD_CLIENTE` nulo ou zero nos **7.579** cupons e `NOME_CLIENTE`/`CNPJ`/`TELEFONE` vazios em todos; `ITENS_VENDA.CLIENTE` vazio nas 10.686; `PGTO_FIADO ≠ 0` em **zero**; `REC_CONTAS`, `ENCOMENDA` e `PEDIDO` vazias. As candidatas que sobraram são outra coisa: `VENDEDOR` (funcionário), `TRANSPORTADORA`, `FORNECEDOR` (migrado) e 6 `NFE` cujo destinatário é o próprio emitente |
+| **A RECEBER não migra — decisão do operador em 07/12/2026** | um título de R$ 3,90 de 2015 não é crediário | `TITULO_REC` tem **1 linha**, e ela **carrega nome e CNPJ no próprio registro**: THOR GRANITOS E MARMORES LTDA, `COD_CLIENTE = 48` que não existe em `CLIENTES`. R$ 3,90, vencida em 2015-07-18, `DT_BAIXA` e `VALOR_PAGO` nulos (em aberto). **Este é o único comprador identificável do banco inteiro.** Operador optou por não migrar: um PJ de 2015 e uma cobrança de três reais não ajudam o lojista e entram no LC como cliente que ele não reconhece |
 | **A PAGAR não migra — decisão do operador em 07/12/2026** | é log de nota importada, não controle de dívida | `CONTAS_PAGAR` tem 352 linhas e **5 baixas em toda a história**, a última em 2022-12-14. Das 347 sem `DATA_PAGAMENTO`, **247 venceram entre 2016 e 2018** (R$ 152 mil de R$ 195.266,04), enquanto a loja vendeu até 2026-11-30. `VALOR_PAGO` é NULL nas 352. Migrar criaria cobrança inventada. **Liberar quando um cliente trouxer relatório do próprio Facile com as dívidas vivas** |
 | **fornecedor deduplicado por CNPJ: 345 linhas → 37 empresas** | a origem recadastra o fornecedor a cada nota | 345 linhas, **37 CNPJ distintos**, nenhum vazio. CALCADOS BEIRA RIO aparece **114×** sob um CNPJ só; o segundo maior tem 56. **Correção de defeito da origem — o operador pode recusar** |
 | **o nome não serve de chave de deduplicação** | grafias concorrentes | **2 dos 37 CNPJ têm duas razões sociais** ("VULCABRAS AZALEIA BA CALC E ART ESP SA" × "VULCABRAS BA CALCADOS E ARTIGOS ESPORTIVOS S.A." no 00733658000102; idem no 00954394000117). Vence o menor CODIGO |
@@ -62,10 +62,10 @@ Duas tabelas (`MULTIPDV2`, `TRIBEXT`) são **tabelas externas** apontando para
 | CEST | 269 produtos com 7 dígitos, mas só **7 códigos distintos**; 9 com `'00'` | 7 (+1 fixo); 269 produtos com CEST |
 | unidade | PA 2.707 · PE 1.393 · PR 1.190 · UN 349 · PC 137 · vazio 1 | 3 novas (PA/PE/PR) + 2 reaproveitadas das 36 fixas |
 | categoria / fabricante / grade | não existem | 0 (ficam os fixos) |
-| cliente | **0** | não migra |
+| cliente | **0** cadastrados; 1 comprador avulso dentro do `TITULO_REC` (PJ, 2015) | não migra |
 | fornecedor | 345 linhas / **37 CNPJ** | 37 (+2 fixos) |
 | vínculo produto↔fornecedor | `FORN_PROD`: 3.598 linhas, 3.538 produtos, **3.486 casam com fornecedor cadastrado** | 3.486 com fornecedor próprio, 2.291 no PADRÃO |
-| a receber | 1 título de R$ 3,90 (2015, cliente inexistente) | não migra |
+| a receber | 1 título de R$ 3,90, vencido em 2015-07-18, em aberto (THOR GRANITOS, cód. 48 órfão) | não migra (decisão do operador) |
 | a pagar | 347 "em aberto" / R$ 195.266,04 — histórico abandonado | não migra (decisão do operador) |
 | estoque | `PRODUTOS_LOJAS` cobre os 5.777, com 794 negativos | negativos zerados pelo `AjusteGeralStep` |
 
