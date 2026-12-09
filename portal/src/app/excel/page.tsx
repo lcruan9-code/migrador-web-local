@@ -90,6 +90,11 @@ const CAMPOS_PRODUTO: Campo[] = [
   { key: "preco_venda4",  label: "Preço de venda 4" },
   // Antes do estoque: no passo "contém" vence quem vem primeiro, e "Localização no
   // Estoque" contém "estoque". Ver a nota em lib/catalogoSistemas.ts.
+  // Par obrigatorio da `unidade_tributavel`: a unidade so' e' migrada com ela (ver o
+  // ExcelProdutoStep). Vem ANTES do estoque porque "Quantidade Tributavel" contem
+  // "quantidade", sinonimo solto de `estoque`, e no passo "contem" vence quem vem antes.
+  // A tela com o controle ao lado da unidade e' a do assistente (_assistente), nao esta.
+  { key: "qtd_tributavel", label: "Quantidade tributável (qTrib — fator por unidade)" },
   { key: "local",         label: "Localização (prateleira, gôndola, corredor)" },
   { key: "estoque",       label: "Estoque (quantidade)" },
   // `estoque_minimo` e `fornecedor` existiam no catálogo (lib/catalogoSistemas.ts) e no worker,
@@ -216,6 +221,10 @@ const SINONIMOS_PRODUTO: Record<string, string[]> = {
      unidade comercial. Ver a nota em lib/catalogoSistemas.ts. */
   unidade_tributavel: ["unidade tributavel", "unid tributavel", "unidade trib",
                        "unidade tributaria", "utrib", "u trib", "unidade fiscal"],
+  qtd_tributavel:  ["quantidade tributavel", "qtd tributavel", "qtde tributavel",
+                    "quantidade trib", "qtd trib", "qtrib", "q trib",
+                    "fator unidade", "fator de unidade", "fator conversao",
+                    "fator de conversao", "fator tributavel"],
   unidade:         ["unidade", "unid", "und", "un", "medida", "unidade medida"],
   categoria:       ["categoria", "grupo", "secao", "departamento", "familia"],
   fabricante:      ["fabricante", "marca"],

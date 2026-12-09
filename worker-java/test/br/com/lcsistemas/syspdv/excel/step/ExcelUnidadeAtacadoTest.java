@@ -93,6 +93,10 @@ class ExcelUnidadeAtacadoTest {
             pst.setObject(38, null);
             pst.setObject(39, null);
             pst.setObject(40, null);          // qtd_minimapv4
+            // trib_fatorunidade — o par da unidade tributável do bind 36. Entrou no FIM da
+            // lista em 08/12/2026 e é por isso que este teste existe: sem ele, o ? a mais
+            // só apareceria na casa do cliente.
+            pst.setDouble(41, 1.0);
             pst.executeUpdate();
         }
 

@@ -294,6 +294,11 @@ export default function AssistenteMigracao() {
   const [faseUni, setFaseUni] = useState<"inspecao" | "gravando" | "pronto">("inspecao");
   const [dedupPorNome, setDedupPorNome] = useState(true);
 
+  // Quantidade tributavel (qTrib) digitada de uma vez para TODOS os produtos, para a planilha
+  // que traz a unidade tributavel mas nao traz a quantidade. A coluna mapeada, quando existe,
+  // ganha desta: o valor por linha e' sempre mais especifico que o valor unico da tela.
+  const [qtdTribFixa, setQtdTribFixa] = useState("");
+
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const inputArquivoRef = useRef<HTMLInputElement | null>(null);
@@ -733,7 +738,16 @@ export default function AssistenteMigracao() {
 
   /** Aplica o mapeamento e devolve as linhas no formato que o worker espera. */
   const construirLinhas = (aba: AbaExcel): LinhasPlanilha => {
-    const cruas = dadosVelo ? (dadosVelo[aba] ?? []) : linhasDaPlanilha(planilhas[aba], aba);
+    let cruas = dadosVelo ? (dadosVelo[aba] ?? []) : linhasDaPlanilha(planilhas[aba], aba);
+    // A quantidade digitada na tela entra ANTES do apoio, direto no campo da linha, para o
+    // worker ter um caminho so' — nao saber se o numero veio da coluna ou da tela. Mesmo
+    // arranjo que a "Qtd. minima atacado (padrao)" ja' usava.
+    if (aba === "produto" && qtdTribFixa.trim()) {
+      // String(): a linha da planilha guarda string | number | boolean, e a celula numerica
+      // chega como number — `.trim()` nela quebra o build.
+      cruas = cruas.map((r) =>
+        String(r["qtd_tributavel"] ?? "").trim() ? r : { ...r, qtd_tributavel: qtdTribFixa });
+    }
     if (ehAbaApoio(aba) || !apoiosCarregados.length) return cruas;
     return aplicarApoio(cruas, apoiosCarregados).registros;
   };
@@ -1826,7 +1840,15 @@ export default function AssistenteMigracao() {
                           </div>
                           <div className="map-grid">
                             {campos.map((c) => {
+                              // A quantidade tributável não ganha linha própria: ela é o par
+                              // da unidade tributável e aparece DENTRO da linha dela, logo
+                              // abaixo. Linha solta no meio da grade deixava o operador
+                              // mapear a unidade sem perceber que faltava a quantidade.
+                              if (c.key === "qtd_tributavel") return null;
                               const val = p.mapping[c.key] ?? "";
+                              const ehUnidTrib = c.key === "unidade_tributavel";
+                              const colQtd = p.mapping["qtd_tributavel"] ?? "";
+                              const semQtd = ehUnidTrib && !!val && !colQtd && !qtdTribFixa.trim();
                               return (
                                 <div className="map-row" key={c.key}>
                                   <div className="fld">
@@ -1838,6 +1860,32 @@ export default function AssistenteMigracao() {
                                     <option value="">— não mapear —</option>
                                     {p.headers.map((h, i) => <option key={`${h}-${i}`} value={h}>{h}</option>)}
                                   </select>
+                                  {ehUnidTrib && !!val && (
+                                    <div className="qtrib">
+                                      <span className="qtrib-lbl">
+                                        Quantidade (qTrib) — a unidade só é migrada com ela
+                                      </span>
+                                      <div className="qtrib-ctl">
+                                        <select className="control" value={colQtd}
+                                          onChange={(e) => setMapeamento(aba, "qtd_tributavel", e.target.value)}>
+                                          <option value="">— coluna da planilha —</option>
+                                          {p.headers.map((h, i) => <option key={`${h}-${i}`} value={h}>{h}</option>)}
+                                        </select>
+                                        <input className="control" type="number" min={0} step="any"
+                                          placeholder="ou valor fixo"
+                                          value={qtdTribFixa} disabled={!!colQtd}
+                                          onChange={(e) => setQtdTribFixa(e.target.value)} />
+                                      </div>
+                                      <span className={semQtd ? "qtrib-alerta" : "qtrib-ok"}>
+                                        {semQtd
+                                          ? "Sem quantidade, a unidade tributável NÃO será migrada — "
+                                            + "unidade com qTrib zero é rejeitada na SEFAZ."
+                                          : colQtd
+                                            ? `Quantidade por produto, da coluna "${colQtd}".`
+                                            : `Quantidade ${qtdTribFixa} para todos os produtos.`}
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}

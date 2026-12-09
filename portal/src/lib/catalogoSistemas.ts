@@ -750,6 +750,12 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   // que aparece primeiro, e cabeçalho como "Localização no Estoque" contém "estoque".
   // Invertendo a ordem, o `estoque` levaria a coluna de localização. O contrário não
   // acontece: "Estoque" e "Estoque Mínimo" não contêm "local".
+  // Vem ANTES do estoque pelo mesmo motivo do `local` acima: "Quantidade Tributável" contém
+  // "quantidade", que é sinônimo solto de `estoque`. No passo "contém" vence quem aparece
+  // primeiro, então estando aqui o estoque não rouba a coluna. O passo "exato" já resolveria
+  // o cabeçalho escrito por extenso, mas não resolve "Qtd Tributavel (qTrib)" e parecidos.
+  // Par obrigatório da `unidade_tributavel`: ver o aviso na tela e o ExcelProdutoStep.
+  { key: "qtd_tributavel",  label: "Quantidade tributável (qTrib — fator por unidade)" },
   { key: "local",           label: "Localização (prateleira, gôndola, corredor)" },
   { key: "estoque",         label: "Estoque (quantidade)" },
   { key: "estoque_minimo",  label: "Estoque mínimo" },
@@ -994,6 +1000,14 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
        `estoque` x `estoque_minimo`, `valor` x `valor parcela` e `local` x `local de estoque`. */
     unidade_tributavel: ["unidade tributavel", "unid tributavel", "unidade trib",
                          "unidade tributaria", "utrib", "u trib", "unidade fiscal"],
+    /* Nenhum sinônimo SOLTO aqui ("qtd", "quantidade", "fator" sozinhos). Todos são
+       compostos de propósito: solto, "qtd" casaria por "contém" com "Qtd Minima Atacado 2"
+       e a quantidade tributável levaria a mínima do atacado — o inverso da armadilha que o
+       comentário de `qtd_minima2` descreve. */
+    qtd_tributavel: ["quantidade tributavel", "qtd tributavel", "qtde tributavel",
+                     "quantidade trib", "qtd trib", "qtrib", "q trib",
+                     "fator unidade", "fator de unidade", "fator conversao",
+                     "fator de conversao", "fator tributavel"],
     unidade: ["unidade", "unid", "un"],
     categoria: ["categoria", "grupo de mercadoria", "grupo", "setor"],
     subcategoria: ["subcategoria", "subgrupo", "sub grupo", "sub categoria", "familia"],

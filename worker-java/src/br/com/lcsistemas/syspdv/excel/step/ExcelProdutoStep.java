@@ -56,8 +56,9 @@ public class ExcelProdutoStep extends StepBase {
         "trib_pissaida, trib_pisaliqsaida, trib_cofinssaida, trib_cofinsaliqsaida, " +
         "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes, " +
         "local, trib_unidadetributavel, " +
-        "id_unidadeatacado2, id_unidadeatacado3, id_unidadeatacado4, qtd_minimapv4) " +
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+        "id_unidadeatacado2, id_unidadeatacado3, id_unidadeatacado4, qtd_minimapv4, " +
+        "trib_fatorunidade) " +
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
 
     @Override
     public void execute(MigracaoContext ctx) throws MigracaoException {
@@ -82,6 +83,10 @@ public class ExcelProdutoStep extends StepBase {
         Map<String, Integer> mCstB = mapaStr(ctx, "mapaCstB");
 
         int ins = 0, err = 0, ign = 0;
+        // Quantos produtos levaram o par uTrib+fator, e quantos tinham a unidade mapeada mas
+        // ficaram sem ela por falta da quantidade. O segundo número é o que o suporte precisa
+        // ver ANTES de entregar: unidade descartada em silêncio vira nota sem uTrib na loja.
+        int comUnidTrib = 0, unidDescartada = 0;
         PreparedStatement pst = null;
         try {
             pst = prepararInsert(my, SQL_INSERT);
@@ -218,12 +223,14 @@ public class ExcelProdutoStep extends StepBase {
                     // local: onde o produto fica na loja (prateleira, gôndola, corredor). É o
                     // campo que o LC mostra na conferência e no inventário. varchar(80).
                     pst.setString(35, fit(ExcelValores.campo(r, "local"), 80));
-                    // Unidade tributável (uTrib da NF-e). Em geral 'UN' ou 'KG'. Quando a
-                    // planilha não traz a coluna, vai 'UN' — que é o padrão do LC e o caso
-                    // da esmagadora maioria dos produtos. Sem isso o campo sairia VAZIO:
-                    // os steps de ajuste só põem '' onde está nulo, e nota com uTrib em
-                    // branco é rejeitada na SEFAZ.
-                    pst.setString(36, fit(unidadeTributavel(r), 10));
+                    // Unidade tributável (uTrib) e o fator que vira a qTrib da NF-e. Andam
+                    // JUNTOS: sem fator > 0 a unidade não é gravada. Ver o javadoc de
+                    // unidadeTributavel() — é regra fiscal, não estilo.
+                    Double fatorTrib = fatorUnidadeTributavel(r);
+                    pst.setString(36, fit(unidadeTributavel(r, fatorTrib), 10));
+                    if (fatorTrib == null && !ExcelValores.campo(r, "unidade_tributavel").trim().isEmpty())
+                        unidDescartada++;
+                    if (fatorTrib != null) comUnidTrib++;
                     // A unidade de venda das tabelas 2, 3 e 4 — a caixa, o fardo, o pacote.
                     // Coluna não mapeada (ou sigla que não virou unidade) fica NULL, e não 0:
                     // o ExcelAjusteGeralStep é quem decide o default no fim, e ele só mexe no
@@ -232,6 +239,9 @@ public class ExcelProdutoStep extends StepBase {
                     setIntOrNull(pst, 38, idUnidadeAtacado(r, "unidade_atacado3", mUnid));
                     setIntOrNull(pst, 39, idUnidadeAtacado(r, "unidade_atacado4", mUnid));
                     setDoubleOrNull(pst, 40, qtdMinima(r, "qtd_minima4", ctx));
+                    // Coluna NOVA entra no fim da lista do INSERT (ver o javadoc do
+                    // SQL_INSERT): no meio ela renumeraria tudo daqui para baixo em silêncio.
+                    setDoubleOrNull(pst, 41, fatorTrib);
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -361,21 +371,56 @@ public class ExcelProdutoStep extends StepBase {
      * A unidade tributável do produto — o {@code uTrib} da NF-e.
      *
      * <p>É a unidade em que a quantidade é declarada para o fisco. Quase sempre {@code UN}
-     * ou {@code KG}; por isso o padrão é <b>UN</b> quando a planilha não traz a coluna ou a
-     * célula está vazia.
+     * ou {@code KG}.
      *
-     * <p><b>Por que não deixar nulo:</b> os steps de ajuste só preenchem
-     * {@code trib_unidadetributavel} com string vazia onde ela está NULL — o produto sairia
-     * com o campo em branco, e nota fiscal com {@code uTrib} vazio é rejeitada.
+     * <h3>Contraintuitivo de propósito: a unidade só vale acompanhada do fator</h3>
+     * {@code uTrib} e {@code qTrib} são um par na NF-e, e {@code qTrib} sai de
+     * {@code qCom × trib_fatorunidade}. <b>Fator zero com unidade preenchida gera
+     * {@code qTrib = 0}, que a SEFAZ rejeita</b> — então esta função só devolve a unidade
+     * quando {@link #fatorUnidadeTributavel} achou um fator maior que zero.
+     *
+     * <p><b>O que havia aqui antes, e por que mudou (08/12/2026):</b> a versão anterior
+     * devolvia {@code "UN"} fixo quando a planilha não trazia a coluna, com a justificativa
+     * de que "nota com uTrib em branco é rejeitada". Só que o {@code trib_fatorunidade}
+     * nunca era gravado — não estava nem na lista do INSERT — e o {@code ExcelAjusteGeralStep}
+     * o zerava depois. Ou seja: <b>todo</b> produto migrado por Excel saía com unidade
+     * preenchida e fator 0, que é justamente a combinação rejeitada. Reportado pelo operador
+     * a partir do campo. Decisão dele em 08/12/2026: <b>sem quantidade, sem unidade</b> — o
+     * LC usa a unidade comercial do produto na emissão.
+     *
+     * <p>Quem quiser reviver o default precisa trazer junto um fator, nunca a unidade
+     * sozinha.
      *
      * <p>O valor mapeado passa só por {@code trim} e maiúscula. <b>Não</b> traduzimos
      * "Quilo" para KG nem "Peça" para UN: o operador escolheu a coluna, e adivinhar a
      * unidade fiscal de um produto é o tipo de palpite que vira rejeição na SEFAZ.
      */
-    static String unidadeTributavel(Map<String, String> r) {
+    static String unidadeTributavel(Map<String, String> r, Double fator) {
+        if (fator == null) return "";
         String v = ExcelValores.campo(r, "unidade_tributavel");
         String t = v == null ? "" : v.trim().toUpperCase();
-        return t.isEmpty() ? "UN" : t;
+        return t;
+    }
+
+    /**
+     * O fator que transforma a quantidade comercial na tributável →
+     * {@code produto.trib_fatorunidade}. É o que vira o {@code qTrib} da NF-e.
+     *
+     * <p>Chega da coluna da planilha ou do campo "Quantidade tributável" do portal — o portal
+     * preenche o campo da linha nos dois casos, então aqui o caminho é um só, igual ao que a
+     * {@link #qtdMinima} já fazia.
+     *
+     * <p>Devolve {@code null} — e não zero — quando a coluna não veio, veio vazia, não é
+     * número, ou é <b>menor ou igual a zero</b>. Nulo faz a unidade tributável sair vazia
+     * junto, que é a regra do par. Zero aqui seria pior que nulo: ficaria indistinguível de
+     * um fator legítimo e levaria a unidade junto para a nota rejeitada.
+     */
+    static Double fatorUnidadeTributavel(Map<String, String> r) {
+        String bruto = ExcelValores.campo(r, "qtd_tributavel");
+        if (bruto == null || bruto.trim().isEmpty()) return null;
+        double v = ExcelValores.parseNumero(bruto);
+        if (Double.isNaN(v) || Double.isInfinite(v) || v <= 0) return null;
+        return Double.valueOf(v);
     }
 
     /** Qual das duas balanças uma única célula ligou. */
