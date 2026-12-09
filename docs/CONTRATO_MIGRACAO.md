@@ -104,6 +104,29 @@ título para lá** (o `GigatronReceberStep` ainda faz isso; pendente de conferê
 **Estoque negativo** é zerado pelo `AjusteGeralStep`, no fim, para todos os sistemas — não
 zere no step.
 
+**`trib_unidadetributavel` e `trib_fatorunidade` são um PAR — nunca grave uma sem a outra.**
+Na NF-e o `qTrib` sai de `qCom × trib_fatorunidade`. Unidade preenchida com fator **0** gera
+`qTrib = 0`, e a SEFAZ rejeita a nota. A regra é: **sem quantidade, sem unidade** — a unidade
+fica `''` e o LC usa a unidade comercial do produto na emissão.
+
+Nunca invente a unidade. Não existe default `'UN'`: adivinhar a unidade fiscal de um produto
+que pode ser vendido em KG é o tipo de palpite que vira rejeição.
+
+Os steps de ajuste (`AjusteGeralStep`, `AjusteProdutoStep`, e os do Excel e do host_hotline)
+são a rede de segurança e limpam o que escapou, logo depois de zerarem o fator:
+
+```sql
+UPDATE produto SET trib_unidadetributavel = ''
+WHERE (trib_fatorunidade IS NULL OR trib_fatorunidade = 0)
+  AND trib_unidadetributavel IS NOT NULL AND TRIM(trib_unidadetributavel) <> ''
+```
+
+Isso **não** dispensa o step de fazer a coisa certa — a rede existe porque são dezenas de
+sistemas e qualquer um que grave a unidade sem o fator cai no mesmo erro. Histórico: até
+08/12/2026 a importação por planilha gravava `'UN'` fixo e **nunca** gravava o fator, que
+nem estava na lista do INSERT; todo produto migrado por Excel saía quebrado. Reportado pelo
+operador a partir do campo (commits `e5015a2` e `d8b9737`).
+
 ## 6. Isolamento por sistema
 
 Cada sistema tem **pasta própria** (`syspdv/<sistema>/`), steps próprios com prefixo próprio
