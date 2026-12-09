@@ -264,6 +264,20 @@ public class ExcelProdutoStep extends StepBase {
                 + "da faixa 0..999 — ajustada(s) para o limite, registro mantido.");
         }
 
+        // Unidade tributavel: o segundo numero e' o que o suporte precisa ver ANTES de
+        // entregar. Unidade descartada em silencio vira nota sem uTrib na loja do cliente,
+        // e so' aparece quando a SEFAZ rejeita. WARNING, nao INFO, de proposito.
+        if (unidDescartada > 0) {
+            LOG.warning("[ExcelProdutoStep] " + unidDescartada + " produto(s) tinham unidade "
+                + "tributavel na planilha mas NAO a quantidade (qTrib) — a unidade nao foi "
+                + "migrada. Unidade com fator zero e' rejeitada na SEFAZ. Informe a coluna da "
+                + "quantidade, ou um valor fixo, na tela de mapeamento.");
+        }
+        if (comUnidTrib > 0) {
+            LOG.info("[ExcelProdutoStep] " + comUnidTrib + " produto(s) migrados com o par "
+                + "unidade tributavel + fator.");
+        }
+
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);
