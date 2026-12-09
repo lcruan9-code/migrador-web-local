@@ -185,6 +185,10 @@ public class AjusteProdutoStep extends AjusteBase {
             if (isNull(p.get("peso_bruto")))          p.put("peso_bruto", 0.0);
             if (isNull(p.get("peso_liquido")))        p.put("peso_liquido", 0.0);
             if (isNull(p.get("trib_fatorunidade")))   p.put("trib_fatorunidade", 0.0);
+            // PAR uTrib + qTrib: unidade tributavel preenchida com fator 0 gera qTrib = 0
+            // na NF-e, e a SEFAZ rejeita. Sem quantidade, a unidade sai vazia. Reportado
+            // pelo operador a partir do campo em 08/12/2026; vale para todo sistema.
+            if (ehZero(p.get("trib_fatorunidade"))) p.put("trib_unidadetributavel", "");
             if (isNull(p.get("trib_icmsaliqsaida")))  p.put("trib_icmsaliqsaida", 0.0);
             if (isNull(p.get("trib_icmsaliqredbasecalcsaida"))) p.put("trib_icmsaliqredbasecalcsaida", 0.0);
             if (isNull(p.get("trib_icmsfcpaliq")))    p.put("trib_icmsfcpaliq", 0.0);
@@ -406,6 +410,14 @@ public class AjusteProdutoStep extends AjusteBase {
         execIgnore(c, "UPDATE "+t+" SET id_unidadeatacado4 = 0 WHERE qtd_minimapv4 <= 0 AND preco_venda4 <= 0", t);
         execIgnore(c, "UPDATE "+t+" SET origem_produto     = 0 WHERE origem_produto IS NULL OR origem_produto = ''", t);
         execIgnore(c, "UPDATE "+t+" SET trib_fatorunidade  = 0.000 WHERE trib_fatorunidade IS NULL", t);
+        // PAR uTrib + qTrib: o fator acabou de virar 0 na linha de cima, e unidade
+        // tributavel preenchida com fator 0 gera qTrib = 0 na NF-e, que a SEFAZ rejeita.
+        // Reportado pelo operador a partir do campo em 08/12/2026. A limpeza vale para
+        // TODO sistema, nao so' o Excel: qualquer step que grave a unidade sem o fator
+        // cairia no mesmo erro. Checa IS NULL tambem para nao depender da ordem.
+        execIgnore(c, "UPDATE "+t+" SET trib_unidadetributavel = '' "
+            + "WHERE (trib_fatorunidade IS NULL OR trib_fatorunidade = 0) "
+            + "AND trib_unidadetributavel IS NOT NULL AND TRIM(trib_unidadetributavel) <> ''", t);
         execIgnore(c, "UPDATE "+t+" SET trib_icmsaliqsaida = 0.000 WHERE trib_icmsaliqsaida IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET trib_icmsaliqredbasecalcsaida = 0.000 WHERE trib_icmsaliqredbasecalcsaida IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET trib_icmsfcpaliq   = 0.000 WHERE trib_icmsfcpaliq  IS NULL", t);

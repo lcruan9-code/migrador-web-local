@@ -106,6 +106,18 @@ public abstract class AjusteBase extends StepBase {
         return v == null;
     }
 
+    /**
+     * O valor e' zero (ou ausente/ilegivel)? Usado no par uTrib + qTrib: fator zero
+     * obriga a unidade tributavel a sair vazia, senao a NF-e leva qTrib = 0 e e'
+     * rejeitada. Texto que nao e' numero conta como zero de proposito — nao da' para
+     * emitir com um fator que ninguem sabe ler.
+     */
+    protected static boolean ehZero(Object v) {
+        if (v == null) return true;
+        try { return Double.parseDouble(v.toString().trim().replace(",", ".")) == 0; }
+        catch (NumberFormatException e) { return true; }
+    }
+
     // =========================================================================
     //  HELPERS — formatação
     // =========================================================================

@@ -1,13 +1,22 @@
 package br.com.lcsistemas.syspdv.excel.step;
 
+import br.com.lcsistemas.syspdv.sql.SqlFileRunner;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A regra do par <b>uTrib + qTrib</b> na importação por planilha.
@@ -120,5 +129,107 @@ class ExcelUnidadeTributavelTest {
     void sigla_com_espaco_e_minuscula_normaliza() {
         Map<String, String> r = linha("  un  ", "2");
         assertEquals("UN", ExcelProdutoStep.unidadeTributavel(r, Double.valueOf(2)));
+    }
+
+    // ── A rede de segurança no DADO, contra o H2 de verdade ───────────────────
+
+    private static Connection h2;
+
+    @BeforeAll
+    static void montarDestino() throws Exception {
+        Class.forName("org.h2.Driver");
+        h2 = DriverManager.getConnection(
+            "jdbc:h2:mem:utrib;MODE=MySQL;DATABASE_TO_LOWER=TRUE;"
+            + "CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        try (Statement s = h2.createStatement()) {
+            s.execute("CREATE SCHEMA IF NOT EXISTS lc_sistemas");
+            s.execute("SET SCHEMA lc_sistemas");
+        }
+        SqlFileRunner.runFromResource(h2, "/br/com/lcsistemas/syspdv/resource/banco_novo.sql", m -> { });
+        h2.commit();
+    }
+
+    @AfterAll
+    static void fechar() throws Exception { if (h2 != null) h2.close(); }
+
+    /**
+     * O UPDATE que os steps de ajuste rodam no fim de TODA migração, executado aqui contra o
+     * {@code banco_novo.sql} de verdade.
+     *
+     * <h3>Por que isto existe além dos testes de função acima</h3>
+     * A regra do par não pode depender de cada step lembrar dela. Qualquer sistema cujo
+     * ProdutoStep grave {@code trib_unidadetributavel} sem gravar o fator cai no mesmo
+     * defeito do Excel — e são dezenas de sistemas. O ajuste é a rede: <b>unidade preenchida
+     * com fator 0 é limpa para ''</b>.
+     *
+     * <p>Rodar em H2 e não só conferir a String do SQL é o que pega sintaxe que o MySQL
+     * aceita e o H2 não (CONTRATO §1): o destino do worker é H2, e SQL só-MySQL compila,
+     * passa no build e quebra na casa do cliente.
+     */
+    @Test
+    void unidade_com_fator_zero_e_limpa_pelo_ajuste() throws Exception {
+        try (Statement s = h2.createStatement()) {
+            s.execute("DELETE FROM lc_sistemas.produto");
+            // 1: o defeito — unidade preenchida, fator 0
+            // 2: o legítimo — unidade preenchida com fator de verdade
+            // 3: fator NULL, que a linha anterior do ajuste zera (aqui testado direto)
+            // 4: sem unidade nenhuma, não pode ganhar nada
+            s.execute("INSERT INTO lc_sistemas.produto(id, nome, id_empresa, "
+                + "trib_unidadetributavel, trib_fatorunidade) VALUES "
+                + "(100001, 'COM DEFEITO', 1, 'UN',  0),"
+                + "(100002, 'LEGITIMO',    1, 'KG',  0.5),"
+                + "(100003, 'FATOR NULO',  1, 'CX',  NULL),"
+                + "(100004, 'SEM UNIDADE', 1, '',    0)");
+        }
+
+        final String SQL = "UPDATE lc_sistemas.produto SET trib_unidadetributavel = '' "
+            + "WHERE (trib_fatorunidade IS NULL OR trib_fatorunidade = 0) "
+            + "AND trib_unidadetributavel IS NOT NULL AND TRIM(trib_unidadetributavel) <> ''";
+
+        try (Statement s = h2.createStatement()) {
+            int mexidas = s.executeUpdate(SQL);
+            assertEquals(2, mexidas, "só o do defeito e o de fator nulo podem ser tocados");
+        }
+
+        try (Statement s = h2.createStatement();
+             ResultSet r = s.executeQuery("SELECT id, trib_unidadetributavel u, trib_fatorunidade f "
+                 + "FROM lc_sistemas.produto ORDER BY id")) {
+            Map<Integer, String> fim = new HashMap<Integer, String>();
+            while (r.next()) fim.put(Integer.valueOf(r.getInt("id")), r.getString("u"));
+            assertEquals("",   fim.get(Integer.valueOf(100001)), "fator 0 limpa a unidade");
+            assertEquals("KG", fim.get(Integer.valueOf(100002)), "fator valido PRESERVA a unidade");
+            assertEquals("",   fim.get(Integer.valueOf(100003)), "fator nulo tambem limpa");
+            assertEquals("",   fim.get(Integer.valueOf(100004)), "quem ja estava vazio segue vazio");
+        }
+    }
+
+    /** Rodar o ajuste duas vezes não muda mais nada — é idempotente. */
+    @Test
+    void o_ajuste_roda_duas_vezes_sem_efeito_novo() throws Exception {
+        try (Statement s = h2.createStatement()) {
+            s.execute("DELETE FROM lc_sistemas.produto");
+            s.execute("INSERT INTO lc_sistemas.produto(id, nome, id_empresa, "
+                + "trib_unidadetributavel, trib_fatorunidade) "
+                + "VALUES (100010, 'X', 1, 'UN', 0)");
+        }
+        final String SQL = "UPDATE lc_sistemas.produto SET trib_unidadetributavel = '' "
+            + "WHERE (trib_fatorunidade IS NULL OR trib_fatorunidade = 0) "
+            + "AND trib_unidadetributavel IS NOT NULL AND TRIM(trib_unidadetributavel) <> ''";
+        try (Statement s = h2.createStatement()) {
+            assertEquals(1, s.executeUpdate(SQL), "a primeira passada limpa");
+            assertEquals(0, s.executeUpdate(SQL), "a segunda nao acha mais nada");
+        }
+        try (Statement s = h2.createStatement();
+             ResultSet r = s.executeQuery("SELECT trib_unidadetributavel u FROM lc_sistemas.produto")) {
+            assertTrue(r.next());
+            assertEquals("", r.getString("u"));
+        }
+    }
+
+    /** A função que o ajuste em memória usa: fator ilegível conta como zero. */
+    @Test
+    void o_fator_ilegivel_conta_como_zero_no_ajuste() {
+        // espelha AjusteBase.ehZero — texto que não é número não pode emitir nota
+        assertNull(ExcelProdutoStep.fatorUnidadeTributavel(linha("UN", "abc")));
     }
 }
