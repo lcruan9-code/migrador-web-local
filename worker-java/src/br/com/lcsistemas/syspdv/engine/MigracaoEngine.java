@@ -202,6 +202,7 @@ public class MigracaoEngine {
                 }
 
                 sqlWriter = new SqlFileWriter(Paths.get(config.getSqlOutputPath()));
+                sqlWriter.setAssinatura(config.getAssinatura());
             } else {
                 log("[1/5] Conectando ao banco de destino (MySQL)...");
                 destinoConn = conectarMySQL();

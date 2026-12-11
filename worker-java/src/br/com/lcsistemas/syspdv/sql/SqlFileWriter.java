@@ -15,9 +15,18 @@ public class SqlFileWriter {
     private final Path outputPath;
     private final List<String> deferredSql = new ArrayList<String>(); // UPDATEs do AjusteGeral
     private Map<String, String> originalDdls = null;
+    private String assinatura = null;
 
     public SqlFileWriter(Path outputPath) {
         this.outputPath = outputPath;
+    }
+
+    /**
+     * Linha de comentário que identifica a execução (número do job). Vai no cabeçalho, nas
+     * primeiras linhas, para o leitor da Fase 3 não precisar percorrer um dump de gigabytes.
+     */
+    public void setAssinatura(String linha) {
+        this.assinatura = (linha == null || linha.trim().isEmpty()) ? null : linha.trim();
     }
 
     public void addDeferredSql(String sql) {
@@ -66,6 +75,11 @@ public class SqlFileWriter {
         w.write("-- Host: 127.0.0.1    Database: lc_sistemas\n");
         w.write("-- ------------------------------------------------------\n");
         w.write("-- Server version\t5.5.38\n");
+        if (assinatura != null) {
+            // Quebra de linha dentro do valor viraria SQL executável: corta na primeira.
+            String linha = assinatura.split("[\\r\\n]", 2)[0];
+            w.write((linha.startsWith("--") ? linha : "-- " + linha) + "\n");
+        }
         w.write("\n");
         w.write("/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;\n");
         w.write("/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;\n");

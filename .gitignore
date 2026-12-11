@@ -30,6 +30,10 @@ nbproject/private/
 
 # Estado de runtime: quais migracoes foram entregues (worker grava; nao versiona)
 worker-java/entregues.json
+# Contador de numero de job (relatorio.NumeradorJobs). Versionado, um pull no servidor
+# voltaria o contador e repetiria numeros ja assinados em arquivos entregues.
+worker-java/numero-job.txt
+worker-java/numero-job.txt.tmp
 
 # Trava que o Firebird cria ao subir de dentro do bundle (FIREBIRD/<engine>/<HOST>.lck).
 *.lck

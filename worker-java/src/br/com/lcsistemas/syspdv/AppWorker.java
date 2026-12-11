@@ -657,6 +657,7 @@ public class AppWorker {
 
             ObjectNode resp = JSON.createObjectNode();
             resp.put("jobId",       job.id);
+            resp.put("numero",      job.numero);   // 0 = ainda não começou a processar
             resp.put("status",      job.status);
             resp.put("progresso",   job.progresso);
             resp.put("total",       job.total);
@@ -805,6 +806,7 @@ public class AppWorker {
                 ObjectNode o = rodando.addObject();
                 o.put("jobId",        j.id.substring(0, 8));
                 o.put("idFull",       j.id);
+                o.put("numero",       j.numero);
                 o.put("sistema",      j.sistema);
                 o.put("arquivo",      j.arquivo);
                 o.put("progresso",    j.progresso);
@@ -1814,7 +1816,10 @@ public class AppWorker {
                                                    String sistema, String fdbPath,
                                                    MultipartData data) {
         job.status = "PROCESSANDO";
-        job.addLog("[Worker] Job " + jobId.substring(0, 8) + " — sistema=" + sistema);
+        // Número sequencial da execução: é ele que vai assinado no .sql entregue e que o
+        // relatório cruza com a solicitação do portal (ver relatorio.NumeradorJobs).
+        if (job.numero == 0) job.numero = br.com.lcsistemas.syspdv.relatorio.NumeradorJobs.proximo();
+        job.addLog("[Worker] Job nº " + job.numero + " (" + jobId.substring(0, 8) + ") — sistema=" + sistema);
         job.addLog("[Worker] Arquivo: " + fdbPath);
         salvarLogMigracao(job);   // marca o início do processamento no histórico
         final CountDownLatch latch = new CountDownLatch(1);
@@ -1822,6 +1827,9 @@ public class AppWorker {
             MigracaoConfig config = buildConfig(sistema, fdbPath, job, data);
             final Path sqlOut = job.tmpDir.resolve("TabelasParaImportacao.sql");
             config.setSqlOutputPath(sqlOut.toString());
+            config.setAssinatura(br.com.lcsistemas.syspdv.relatorio.NumeradorJobs.linhaAssinatura(
+                job.numero, job.id, sistema,
+                new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss").format(new java.util.Date())));
             if (config.isGerarLcWeb()) {
                 config.setXmlOutputPath(job.tmpDir.resolve("exportacaoTabelas.xml").toString());
                 config.setRarOutputPath(job.tmpDir.resolve("MIGRACAO_" + sistema.toUpperCase() + ".rar").toString());
@@ -1947,6 +1955,7 @@ public class AppWorker {
                 sb.append("Arquivo: ").append(job.arquivo).append('\n');
                 sb.append("Status:  ").append(st).append('\n');
                 sb.append("Job:     ").append(job.id).append('\n');
+                if (job.numero > 0) sb.append("Numero:  ").append(job.numero).append('\n');
                 sb.append("Quando:  ").append(new java.util.Date(when)).append('\n');
                 sb.append("=========================================================\n");
                 synchronized (job.logs) { for (String l : job.logs) sb.append(l).append('\n'); }
@@ -2935,6 +2944,7 @@ public class AppWorker {
         volatile int   total      = 15;
         volatile Path  sqlPath    = null;
         volatile Path  rarPath    = null;
+        volatile long  numero     = 0L;   // sequencial, atribuído ao começar a processar
         final List<String> logs   = new ArrayList<>();
         // ── Identificação (exibida no portal admin) ──
         volatile String sistema   = "";

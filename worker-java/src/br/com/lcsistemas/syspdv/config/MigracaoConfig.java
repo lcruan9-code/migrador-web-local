@@ -437,6 +437,15 @@ public class MigracaoConfig {
     public String  getRarOutputPath()         { return rarOutputPath; }
     public void    setRarOutputPath(String v) { this.rarOutputPath = v; }
 
+    /**
+     * Linha de comentário gravada no cabeçalho do .sql (e, por consequência, dentro do .rar)
+     * com o número do job. Ver {@code relatorio.NumeradorJobs}. Nula = sem assinatura
+     * (UI desktop e smokes).
+     */
+    private String assinatura;
+    public String  getAssinatura()            { return assinatura; }
+    public void    setAssinatura(String v)    { this.assinatura = v; }
+
     // ── Helpers para montar as JDBC URLs ──────────────────────────────────────
 
     /**

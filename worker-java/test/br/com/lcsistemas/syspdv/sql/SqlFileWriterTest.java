@@ -129,4 +129,44 @@ class SqlFileWriterTest {
             assertEquals("'obs com \\'aspas\\''", SqlFileWriter.formatValue(clob));
         }
     }
+
+    // ── Assinatura do job (Fase 2 do relatório de migrações, 11/12/2026) ─────────
+    // O relatório baixa o arquivo anexado à solicitação do portal e procura esta linha
+    // nas primeiras linhas do .sql para saber qual execução do worker foi entregue.
+
+    private static String dumpVazio(String assinatura) throws Exception {
+        Class.forName("org.h2.Driver");
+        java.nio.file.Path out = java.nio.file.Files.createTempFile("assinatura", ".sql");
+        try (Connection conn = DriverManager.getConnection(
+                "jdbc:h2:mem:assinatura_" + System.nanoTime() + ";MODE=MySQL;DATABASE_TO_UPPER=FALSE", "sa", "")) {
+            SqlFileWriter w = new SqlFileWriter(out);
+            w.setAssinatura(assinatura);
+            // Filtro com tabela inexistente: só cabeçalho e rodapé, sem depender do schema.
+            w.writeFromConnection(conn, java.util.Collections.singleton("__nenhuma__"));
+            return new String(java.nio.file.Files.readAllBytes(out), java.nio.charset.StandardCharsets.UTF_8);
+        } finally {
+            java.nio.file.Files.deleteIfExists(out);
+        }
+    }
+
+    @Test
+    void assinatura_vaiNoCabecalhoComoComentario() throws Exception {
+        String linha = "-- MIGRADOR-LC job=42 id=abc sistema=hos gerado=2026-12-11T10:00:00";
+        String sql = dumpVazio(linha);
+        String[] linhas = sql.split("\n");
+        int idx = java.util.Arrays.asList(linhas).indexOf(linha);
+        assertTrue(idx >= 0 && idx < 10, "assinatura precisa estar nas 10 primeiras linhas, achei em " + idx);
+    }
+
+    @Test
+    void semAssinatura_cabecalhoNaoMuda() throws Exception {
+        assertFalse(dumpVazio(null).contains("MIGRADOR-LC"));
+    }
+
+    @Test
+    void assinaturaComQuebraDeLinha_naoViraSqlExecutavel() throws Exception {
+        String sql = dumpVazio("MIGRADOR-LC job=1\nDROP TABLE produto;");
+        assertTrue(sql.contains("-- MIGRADOR-LC job=1\n"));
+        assertFalse(sql.contains("DROP TABLE produto"));
+    }
 }
