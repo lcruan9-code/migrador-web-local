@@ -1219,3 +1219,24 @@ sairiam sem CST nenhum.
 `produto.VALOR_VENDA` é 0 ou nulo nos 10.628, e `produto.QUANTIDADE_ESTOQUE` é NULL nos
 10.628. O preço mora em `tabela_preco_produto` e o estoque em `produto_estoque`. Coluna com o
 nome certo e conteúdo vazio é pior que coluna inexistente: não dá erro, dá zero.
+
+## HARDCLUB AUTOMAÇÃO: o convênio que nunca chegava ao .sql (14/12/2026)
+
+Farmácia, dump MySQL `cumbica`. Estado completo em `docs/estado/hardclub.md`.
+
+* **Tabela preenchida no H2 não é tabela no dump.** O `SqlFileWriter` só escreve
+  `LcSchema.TABLE_ORDER` (16 tabelas). O HOS e o HARDCLUB preenchiam `convenio` e
+  `conveniocliente`, o log dizia "ConvenioStep OK, inseridos=39" e o `.sql` saía sem as duas,
+  com `receber.id_convenio` apontando para nada. Só apareceu carregando o `.sql` gerado num
+  MySQL 5.5 e contando. **A prova é sobre o arquivo entregue, não sobre o log.**
+* **E não dava para pôr na lista fixa:** cada tabela do dump sai com `DROP TABLE` + `CREATE`.
+  Com `convenio` na lista, a migração de todos os outros sistemas apagaria os convênios que o
+  cliente já tem. Saída: `TABELAS_SE_PREENCHIDAS`, exportadas só quando têm linha.
+* **Gabarito de outra base.** O `TabelasParaImportação.sql` mandado junto era de uma
+  mercearia (ARROZ, TUBO PVC) — 0 nomes em comum com a origem. Cruzar nomes antes de usar
+  gabarito como régua.
+* **Tabela por item não é tabela de título.** `pdvconv` tem uma linha por produto vendido; o
+  `VLR_RECEBIDO` repete o total do documento em cada linha. Título = agrupar por documento e
+  somar o `VLR_LIQUIDO` do item.
+* **Baixa que parou.** Nenhuma duplicata marcada paga desde 12/2022 (1.676 "abertas" de 2023+,
+  R$ 8 mi). Migrou tudo por decisão do Ruan, com aviso no log para o operador conferir.

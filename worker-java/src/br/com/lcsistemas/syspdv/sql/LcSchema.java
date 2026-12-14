@@ -17,6 +17,33 @@ public class LcSchema {
         "receber","pagar"
     );
 
+    /**
+     * Tabelas que só vão para o dump quando o worker as <b>preencheu</b>.
+     *
+     * <p>Cada tabela do dump sai com {@code DROP TABLE IF EXISTS} + {@code CREATE}. Se
+     * {@code convenio} entrasse em {@link #TABLE_ORDER}, a migração de qualquer um dos ~70
+     * sistemas que não migram convênio apagaria os convênios que o cliente já tem no LC.
+     * Ficando de fora de vez (como até 12/2026), o HOS e o HARDCLUB preenchiam convênio no H2
+     * e o {@code .sql} saía sem ele — com {@code receber.id_convenio} apontando para o nada.
+     * Achado na prova do HARDCLUB em 14/12/2026 (39 convênios, 4.188 vínculos perdidos).
+     *
+     * <p>Dependem do cliente: com seleção de tabelas no portal, só saem se CLIENTE foi pedido.
+     */
+    public static final List<String> TABELAS_SE_PREENCHIDAS = Arrays.asList(
+        "convenio", "conveniocliente"
+    );
+
+    /**
+     * Decide se uma tabela de {@link #TABELAS_SE_PREENCHIDAS} vai para o dump.
+     *
+     * @param linhas    quantas linhas a tabela tem no H2
+     * @param sqlTables a seleção do portal já em nomes do dump (vazia/null = tudo)
+     */
+    public static boolean exportaSePreenchida(long linhas, Set<String> sqlTables) {
+        if (linhas <= 0) return false;
+        return sqlTables == null || sqlTables.isEmpty() || sqlTables.contains("cliente");
+    }
+
     /** Verifica se a tabela está no escopo da migração */
     public static boolean hasTable(String table) {
         return TABLE_ORDER.contains(table.toLowerCase());

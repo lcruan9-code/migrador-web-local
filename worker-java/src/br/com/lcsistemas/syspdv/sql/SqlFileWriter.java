@@ -57,8 +57,23 @@ public class SqlFileWriter {
                 if (filtrar && !sqlTables.contains(table)) continue; // pula tabela não selecionada
                 writeTableFromDatabase(w, conn, table);
             }
+            for (String table : LcSchema.TABELAS_SE_PREENCHIDAS) {
+                if (LcSchema.exportaSePreenchida(contarLinhas(conn, table), sqlTables)) {
+                    writeTableFromDatabase(w, conn, table);
+                }
+            }
             writeDeferredUpdates(w);
             writeFooter(w);
+        }
+    }
+
+    /** Linhas da tabela no H2; tabela ausente conta como vazia. */
+    private static long contarLinhas(java.sql.Connection conn, String table) {
+        try (java.sql.Statement st = conn.createStatement();
+             java.sql.ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM " + table)) {
+            return rs.next() ? rs.getLong(1) : 0L;
+        } catch (java.sql.SQLException e) {
+            return 0L;
         }
     }
 

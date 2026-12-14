@@ -252,6 +252,12 @@ public final class RegistroSistemas {
         // (MEDIDO em 03/12/2026: 506,7 MB, 74 tabelas, zero erro).
         MAP.put("pallas", new Origem("mysqldump", "", "sispallas"));
 
+        // HARDCLUB AUTOMACAO (farmacia; cliente de referencia NEOFARMA/DROGARIA JKT, Guarulhos):
+        // mysqldump 5.5 SEM CREATE DATABASE e SEM USE (conferido em 14/12/2026) -- o schema e'
+        // o que este registro mandar criar. "cumbica" e' o que o cabecalho do dump diz
+        // ("Database: cumbica") e o que HcUtil.SCHEMA le; os dois tem de ser iguais.
+        MAP.put("hardclub", new Origem("mysqldump", "", "cumbica"));
+
         // LC DASHBOARD: o painel na nuvem da propria LC (RDS da AWS). O cliente entrega um
         // .rar com UM DUMP POR TABELA -- db_<codigo>_produto.sql, _saldoproduto.sql,
         // _categoria.sql, _subcategoria.sql, _fabricante.sql, _empresa.sql -- e NENHUM deles

@@ -188,6 +188,9 @@ export const SISTEMAS: Sistema[] = [
   // VSM (farmácia): dump de mysqldump com CREATE DATABASE/USE — o banco chama-se "myouro",
   // não "ouro_farma". 1.056 tabelas, ~2,4 GB; o restore completo levou 209 s na medição.
   { value: "ourofarmavsm", grupo: "mysql", label: "OURO Farma VSM",              arquivo: ".sql",   sigla: "OF" },
+  // HARDCLUB AUTOMAÇÃO (farmácia): mysqldump 5.5 sem CREATE DATABASE/USE; o worker restaura
+  // no schema "cumbica". Cliente é o beneficiário de convênio (empresa vira convênio).
+  { value: "hardclub", grupo: "mysql",     label: "HARDCLUB AUTOMAÇÃO",     arquivo: ".sql",           sigla: "HC" },
   // LC DASHBOARD: o painel na nuvem da própria LC. O cliente manda um .rar com UM DUMP POR
   // TABELA (db_<codigo>_produto.sql, _saldoproduto.sql, …) — por isso o arquivo aceito é o
   // compactado, e não um .sql solto: sozinho, o dump do produto vem sem o estoque.
@@ -421,7 +424,7 @@ export const CONTAS_HIPER_SLOTS = [
   { tipo: "receber" as const, label: "Contas a receber (relatório do Hiper)", emoji: "💰" },
   { tipo: "pagar" as const, label: "Contas a pagar (relatório do Hiper)", emoji: "🧾" },
 ];
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "ecffs", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm", "pallas"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "ecffs", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm", "pallas", "hardclub"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
 
