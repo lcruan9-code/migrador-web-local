@@ -154,6 +154,11 @@ export const SISTEMAS: Sistema[] = [
   // RCA FARMA: o nome e do fabricante do software, nao do ramo — a base medida em 14/12/2026
   // e de um supermercado. Uma empresa so, um preco por produto; fornecedor e contas a pagar
   // nao existem na origem (PessoaFornecedor e ContasAPagar com 0 linhas).
+  // ATENCAO: existe um "RCA (.DBF)" catalogado em sistemasCatalogados.ts que e OUTRO
+  // sistema (confirmado com o operador em 14/12/2026). Em 14/12 um job real foi enviado
+  // no "rca" por engano: o worker nao tem step para ele, caiu no caminho padrao Firebird
+  // e devolveu "is not a valid database" para um .bak de SQL Server. O rotulo do outro
+  // leva o ".DBF" justamente para nao se confundir com este.
   { value: "rcafarma", grupo: "sqlserver", label: "RCA Farma",              arquivo: ".BAK",           sigla: "RF" },
   { value: "hiper",    grupo: "sqlserver", label: "Hiper",                  arquivo: ".BAK",           sigla: "HP" },
   { value: "esystem",  grupo: "sqlserver", label: "ESystem / Amazon System",arquivo: ".MDF+.LDF",      sigla: "ES" },
