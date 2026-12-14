@@ -2777,7 +2777,12 @@ public class AppWorker {
                 String safeName = fname.replaceAll("[^\\w.\\-]", "_");
                 if (safeName.isEmpty()) safeName = "upload.fdb";
                 Path dest = outDir.resolve(safeName);
-                try (OutputStream fos = new FileOutputStream(dest.toFile())) {
+                // O upload chega byte a byte (copyTillDelim varre o delimitador do
+                // multipart), entao a saida PRECISA de buffer: sem ele cada byte vira uma
+                // chamada de escrita. MEDIDO em 14/12/2026 com um .bak de 3,6 GB em
+                // 127.0.0.1: 0,38 MB/s, ~2h so' para receber o arquivo.
+                try (OutputStream fos = new BufferedOutputStream(
+                        new FileOutputStream(dest.toFile()), 1 << 16)) {
                     boolean more = copyTillDelim(in, delim, fos);
                     result.fileStreamPath = dest.toAbsolutePath().toString();
                     if (!more) break;
