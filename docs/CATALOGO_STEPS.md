@@ -73,6 +73,7 @@
 | herasistemas | hera | mysqldump | MigracaoHera | Categoria Cest Cliente Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | ourofarmavsm | ourofarma | mysqldump | MigracaoOurofarma | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
 | hardclub | hardclub | mysqldump | MigracaoHardclub | Categoria Cliente Convenio ConvenioCliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
+| rcafarma | rcafarma | sqlserver | MigracaoRcaFarma | Categoria Cest Cliente Ncm Produto Receber Subcategoria Unidade |
 | pallas | pallas | mysqldump | MigracaoPallas | Categoria Cest Cliente CstCfop Fornecedor Ncm Pagar Produto Receber Unidade |
 | controlaestoque | controlaestoque | sqlserver | MigracaoControlaEstoque | Categoria Cliente CstCfop Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | facile | facile | firebird | MigracaoFacile | Cest CstCfop Fornecedor Ncm Produto Unidade |

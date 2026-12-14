@@ -151,6 +151,10 @@ export const SISTEMAS: Sistema[] = [
   { value: "vrsystem", grupo: "sqlserver", label: "E-Trade / VR System",    arquivo: ".MDF+.LDF ou .BAK", sigla: "VR" },
   { value: "sicnet",   grupo: "sqlserver", label: "Sicnet",                 arquivo: ".BAK",           sigla: "SC" },
   { value: "better",   grupo: "sqlserver", label: "Better Desktop",         arquivo: ".BAK",           sigla: "BT" },
+  // RCA FARMA: o nome e do fabricante do software, nao do ramo — a base medida em 14/12/2026
+  // e de um supermercado. Uma empresa so, um preco por produto; fornecedor e contas a pagar
+  // nao existem na origem (PessoaFornecedor e ContasAPagar com 0 linhas).
+  { value: "rcafarma", grupo: "sqlserver", label: "RCA Farma",              arquivo: ".BAK",           sigla: "RF" },
   { value: "hiper",    grupo: "sqlserver", label: "Hiper",                  arquivo: ".BAK",           sigla: "HP" },
   { value: "esystem",  grupo: "sqlserver", label: "ESystem / Amazon System",arquivo: ".MDF+.LDF",      sigla: "ES" },
   { value: "rm",       grupo: "sqlserver", label: "RM Sistemas",            arquivo: ".MDF+.LDF",      sigla: "RM" },
@@ -554,6 +558,9 @@ export const aceitaMultiplos = (sistema: string) =>
    ainda não tem step para ele). Sem a declaração o operador marca o grupo e o job
    volta CONCLUÍDO com zero linhas, sem aviso nenhum. */
 export const SISTEMA_GRUPOS_INDISPONIVEIS: Record<string, string[]> = {
+  // RCA FARMA: a origem nao tem o dado. MEDIDO em 14/12/2026 — PessoaFornecedor 0 linhas;
+  // ContasAPagar, VendasDuplicatas, Conta, EntradaNF e ContaMovimentacao, todas 0 linhas.
+  rcafarma: ["fornecedores", "pagar"],
   gestores: ["pagar"],
   sief: ["receber", "pagar"],
   supermarket: ["receber", "pagar"],

@@ -304,6 +304,9 @@ public final class RegistroSistemas {
         // tabela sem qualificar. 46 tabelas, nenhuma FK, todo valor em varchar pt-BR.
         MAP.put("controlaestoque", new Origem("sqlserver", "dbo", "controlaestoque"));
         MAP.put("moderniza", new Origem("sqlserver", "dbo", "moderniza")); // MODERNIZA / Lojamix (.bak SQL Server)
+        // RCA FARMA: .BAK restaurado como "rcafarma". O banco do cliente se chama "Comercio",
+        // mas quem nomeia o restore e este registro, entao o nome de la nao vaza para ca.
+        MAP.put("rcafarma", new Origem("sqlserver", "dbo", "rcafarma"));
         // SUPORTEWERE: ERP partido em 52 bancos no mesmo servidor. O principal e' o
         // cadastro; preco e titulo moram nos companheiros declarados abaixo.
         MAP.put("suportewere", new Origem("sqlserver", "dbo", "sg01cadastro"));

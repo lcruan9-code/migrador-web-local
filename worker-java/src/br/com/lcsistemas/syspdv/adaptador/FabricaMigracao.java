@@ -368,6 +368,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("rcafarma".equalsIgnoreCase(sistema)) {
+            // RCA FARMA (supermercado) — .BAK SQL Server, schema dbo. PRODUTO (Produto +
+            // ProdutoPreco/Qtd/Ean/ImpostoEmpresa) + CLIENTE (PessoaCliente+Pessoa+Endereco)
+            // + RECEBER (VendasCrediario em aberto). Sem fornecedor e sem pagar: a origem
+            // nao tem o dado. Isolado em syspdv.rcafarma.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.rcafarma.MigracaoRcaFarma(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("hos".equalsIgnoreCase(sistema)) {
             // HOS (farmacia/drogaria) — origem Firebird CADASTRO.FDB (ODS 13 / FB 4.0).
             // PRODUTO (clonado por codigo de barras) / CLIENTE / FORNECEDOR + CONVENIO e
