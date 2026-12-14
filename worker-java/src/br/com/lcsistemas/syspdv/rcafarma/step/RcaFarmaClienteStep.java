@@ -69,7 +69,7 @@ public class RcaFarmaClienteStep extends StepBase {
                 + "obs, ativo, tipo, id_pais, id_estado, id_cidade, id_estado2, id_cidade2, "
                 + "id_empresa, id_clientecanal, email_adi, nascimento_adi) "
                 + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?," + ID_PAIS + ",?,?,?,?,"
-                + ID_EMPRESA + ", 1, ?, ?)",
+                + ID_EMPRESA + ", 0, ?, ?)",
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {

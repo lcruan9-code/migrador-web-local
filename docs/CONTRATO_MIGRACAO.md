@@ -75,6 +75,14 @@ jogam. A `obs` é complementar, nunca substituta.
 **Balcão não é cliente.** Não migre "CONSUMIDOR FINAL" / "BALCÃO" / "A VISTA": o LC já tem o
 seu. E o título a receber dele some junto.
 
+**`cliente.id_clientecanal` é sempre `0`.** Em todos os clientes, de todos os sistemas. A
+coluna é `int(11) NOT NULL` **sem default** no destino, então ela tem de ir no INSERT — mas
+o valor é `0`, nunca `1`: o canal 1 não existe na base nova, e o cliente entra apontando
+para um canal inexistente. MEDIDO em 14/12/2026: 92 dos 97 steps de cliente já usavam `0`;
+os 5 que usavam `1` (RCA Farma, Controla Estoque, Pallas, Supermarket, Digisat) foram
+corrigidos no mesmo dia. Ao escrever um step novo, copie a **estrutura** de um dos 92 — e
+confira este campo, porque é o tipo de constante que passa despercebida na revisão.
+
 **Tributação pelo regime do portal, nunca por heurística.** `SIMPLES` → tabela `B` (CSOSN),
 `NORMAL` → tabela `A` (CST), cada uma com o seu de-para. O portal manda exatamente
 `SIMPLES` ou `NORMAL`. **Nunca resolva as duas tabelas em sequência deixando a segunda

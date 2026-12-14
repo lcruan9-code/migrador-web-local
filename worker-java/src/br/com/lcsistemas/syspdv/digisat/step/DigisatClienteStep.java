@@ -121,7 +121,7 @@ public class DigisatClienteStep extends StepBase {
                     pst.setInt(17, ce[1]);
                     pst.setInt(18, ID_PAIS);
                     pst.setInt(19, ID_EMPRESA);
-                    pst.setInt(20, 1);
+                    pst.setInt(20, 0);
                     pst.executeUpdate();
                     ResultSet gk = pst.getGeneratedKeys();
                     if (gk.next() && idOrigem != null) mapaCliente.put(idOrigem, gk.getInt(1));

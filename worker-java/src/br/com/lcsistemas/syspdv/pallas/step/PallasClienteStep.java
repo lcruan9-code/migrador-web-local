@@ -74,7 +74,7 @@ public class PallasClienteStep extends StepBase {
                 + "nascimento_adi, sexo_adi, estcivil_adi, pai_adi, mae_adi, data_cadastro, "
                 + "id_cidade, id_estado, id_cidade2, id_estado2, id_pais, id_empresa, id_clientecanal) "
                 + "VALUES (?,?,?,?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?,?,?, "
-                + "?,?,?,?," + ID_PAIS + "," + ID_EMPRESA + ",1)",
+                + "?,?,?,?," + ID_PAIS + "," + ID_EMPRESA + ",0)",
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {

@@ -54,7 +54,7 @@ public class SupermarketClienteStep extends StepBase {
                 "nascimento_adi, data_cadastro, pai_adi, mae_adi, estcivil_adi, conjuje, " +
                 "id_cidade, id_cidade2, id_estado, id_estado2, tipo, ativo, id_pais, " +
                 "id_clientecanal, id_empresa) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'F','S',?,1,1)",
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'F','S',?,0,1)",
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {

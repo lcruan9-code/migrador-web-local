@@ -244,7 +244,7 @@ public class ControlaEstoqueClienteStep extends StepBase {
              + "ativo, id_cidade, id_estado, id_cidade2, id_estado2, id_pais, id_empresa, "
              + "id_clientecanal) "
              + "VALUES (?,?,?,?,?, ?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?, '1', ?,?,?,?, "
-             + ID_PAIS + "," + ID_EMPRESA + ",1)";
+             + ID_PAIS + "," + ID_EMPRESA + ",0)";
     }
 
     /** O documento manda; sem documento vale o {@code tipoPessoa} que a origem declara. */
