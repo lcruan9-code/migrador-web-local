@@ -30,7 +30,7 @@ public class AjusteParidadeSmoke {
     private static int falhas = 0;
 
     /** Quantas tabelas o {@code banco_novo.sql} cria. Subir junto com o espelho do schema. */
-    private static final int TABELAS_DO_SCHEMA = 238;
+    private static final int TABELAS_DO_SCHEMA = 240;
 
     public static void main(String[] args) throws Exception {
         System.out.println("=== bootstrap do schema (banco_novo.sql) ===");
