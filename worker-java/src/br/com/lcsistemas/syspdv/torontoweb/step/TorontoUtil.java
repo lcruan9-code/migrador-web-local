@@ -30,7 +30,45 @@ final class TorontoUtil {
     /** O local de estoque que o operador escolheu migrar (Estoque Loja (Padrão)). */
     static final int LOCAL_ESTOQUE = 1;
 
+    /**
+     * CST de PIS/COFINS de saída quando a origem não tem nenhum.
+     *
+     * <p><b>MEDIDO em 16/12/2026:</b> a tabela {@code produto} desta origem <b>não tem
+     * coluna de CST de PIS nem de COFINS</b> — só {@code pRetPIS}/{@code pRetCOFINS}, que
+     * são percentuais de RETENÇÃO, coisa diferente. 99 ("Outras Operações") é o mesmo
+     * valor que o projeto já usa nesse caso (ver {@code AtProdutoStep.CST_PIS_SEM}).
+     */
+    static final String CST_PIS_COFINS_SEM = "99";
+
     static String s(String v) { return v == null ? "" : v.trim(); }
+
+    /**
+     * Cidade/estado a usar quando a linha não traz IBGE que case com o destino: o que o
+     * operador escolheu no portal.
+     *
+     * <p>Antes isto caía em {@code 0}, que satisfaz o NOT NULL e não aponta para cidade
+     * nenhuma — o cadastro chegava ao LC sem municipio.
+     */
+    static int[] cidadePadrao(br.com.lcsistemas.syspdv.core.MigracaoContext ctx) {
+        return new int[] { ctx.getConfig().getCidadeDefaultId(),
+                           ctx.getConfig().getEstadoDefaultId() };
+    }
+
+    /**
+     * Resolve cidade/estado do destino pelo IBGE da linha, caindo no padrão do operador.
+     *
+     * @return {@code int[]{id_cidade, id_estado}}
+     */
+    static int[] cidadeDoIbge(Map<Integer, int[]> mapa, String ibgeBruto, int[] padrao) {
+        String ibge = s(ibgeBruto).replaceAll("[^0-9]", "");
+        if (!ibge.isEmpty() && mapa != null) {
+            try {
+                int[] par = mapa.get(Integer.valueOf(Integer.parseInt(ibge)));
+                if (par != null) return new int[] { par[0], par[1] };
+            } catch (NumberFormatException e) { /* IBGE torto: cai no padrao */ }
+        }
+        return padrao;
+    }
 
     /** O código de barras já limpo: o literal de "sem GTIN" vira vazio. */
     static String barras(String bruto) {

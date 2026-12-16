@@ -43,15 +43,23 @@ public class TorontoFornecedorStep extends StepBase {
 
         exec(my, "DELETE FROM lc_sistemas.fornecedor WHERE id > " + FIXOS);
 
+        // id_estado e id_cidade sao NOT NULL na fornecedor do LC (conferido no
+        // banco_novo.sql). O validar_colunas nao pega isso: ele so' confere que a coluna
+        // USADA existe, nao que a obrigatoria foi preenchida — por isso o step passou no
+        // portao e so' quebrou na base real, com os 44 fornecedores em erro.
+        Map<Integer, int[]> cidades = carregarMapaCidade(my, getNome());
+        int[] padrao = TorontoUtil.cidadePadrao(ctx);
+
         Map<Integer, Integer> mapa = new HashMap<Integer, Integer>();
-        int ins = 0, ign = 0, err = 0;
+        int ins = 0, ign = 0, err = 0, semIbge = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = or.createStatement();
             rs = st.executeQuery(
                 "SELECT f.sr_recno, f.RazaoSocial, f.NomeFantasia, f.Cnpj, f.cpf,"
               + " f.InscricaoEstadual, f.endereco, f.Numero, f.Bairro, f.CEP,"
-              + " f.Fone, f.Celular, f.Fax, f.email, f.TipoPessoa"
+              + " f.DDDFone, f.Fone, f.DDDCEL, f.Celular, f.DDDFAX, f.Fax,"
+              + " f.email, f.TipoPessoa, f.codigoIBGE"
               + " FROM fontederecursos f");
 
             // A fornecedor do LC NAO tem ie_indicador nem id_pais (so' a cliente tem),
@@ -59,8 +67,8 @@ public class TorontoFornecedorStep extends StepBase {
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.fornecedor(nome, razao_social, tipo, tipo_fornecedor,"
               + " cnpj_cpf, ie, endereco, numero, bairro, cep, fone, fax,"
-              + " email_site, id_empresa, ativo)"
-              + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?," + ID_EMPRESA + ",'1')",
+              + " email_site, id_cidade, id_estado, id_empresa, ativo)"
+              + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?," + ID_EMPRESA + ",'1')",
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
@@ -79,6 +87,13 @@ public class TorontoFornecedorStep extends StepBase {
                 String tipo = "2".equals(TorontoUtil.s(rs.getString("TipoPessoa"))) ? "J" : "F";
                 String ie   = TorontoUtil.s(rs.getString("InscricaoEstadual"));
 
+                // MEDIDO: 35 dos 44 tem codigoIBGE e UF, e sao de 6 estados (MG 24, SP 3,
+                // SC 3, ES 2, PR 2, AM 1). Carimbar a cidade do operador em todos poria
+                // fornecedor de Manaus em Ipatinga.
+                int[] cidEst = TorontoUtil.cidadeDoIbge(
+                    cidades, rs.getString("codigoIBGE"), padrao);
+                if (cidEst == padrao) semIbge++;
+
                 try {
                     int i = 1;
                     pst.setString(i++, fit(nome, 80));
@@ -93,12 +108,15 @@ public class TorontoFornecedorStep extends StepBase {
                     pst.setString(i++, fit(TorontoUtil.s(rs.getString("Bairro")), 45));
                     pst.setString(i++, fit(extrairNumeros(
                                            TorontoUtil.s(rs.getString("CEP"))), 20));
-                    // Telefone vai no campo PRÓPRIO, nunca só na obs.
-                    String fone = TorontoUtil.s(rs.getString("Fone"));
-                    if (fone.isEmpty()) fone = TorontoUtil.s(rs.getString("Celular"));
-                    pst.setString(i++, limparTelefone(fone, 14));
-                    pst.setString(i++, limparTelefone(TorontoUtil.s(rs.getString("Fax")), 14));
+                    // Telefone vai no campo PRÓPRIO, nunca só na obs. O DDD mora em coluna
+                    // separada nesta origem (DDDFone/DDDCEL/DDDFAX), entao junta antes.
+                    String fone = telefone(rs, "DDDFone", "Fone");
+                    if (fone.isEmpty()) fone = telefone(rs, "DDDCEL", "Celular");
+                    pst.setString(i++, fone);
+                    pst.setString(i++, telefone(rs, "DDDFAX", "Fax"));
                     pst.setString(i++, fit(TorontoUtil.s(rs.getString("email")), 80));
+                    pst.setInt(i++, cidEst[0]);
+                    pst.setInt(i++, cidEst[1]);
                     pst.executeUpdate();
 
                     ResultSet gk = pst.getGeneratedKeys();
@@ -120,10 +138,19 @@ public class TorontoFornecedorStep extends StepBase {
         } finally { close(rs); close(st); close(pst); }
 
         ctx.put("mapaFornecedorToronto", mapa);
-        LOG.info("[" + getNome() + "] inseridos=" + ins + " sem nome=" + ign);
+        LOG.info("[" + getNome() + "] inseridos=" + ins + " sem nome=" + ign
+               + " | sem IBGE que casasse (ficaram na cidade do operador)=" + semIbge);
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
         contarErros(ctx, err);
+    }
+
+    /** DDD e número moram em colunas separadas nesta origem; o destino quer juntos. */
+    private String telefone(ResultSet rs, String colDdd, String colNumero) throws SQLException {
+        String num = TorontoUtil.s(rs.getString(colNumero));
+        if (num.isEmpty()) return "";
+        String ddd = extrairNumeros(TorontoUtil.s(rs.getString(colDdd)));
+        return limparTelefone(ddd + num, 14);
     }
 
     @Override public void rollback(MigracaoContext ctx) {

@@ -168,16 +168,104 @@ exato que quebrava criou a tabela e inseriu.
 
 Testes: `DialetoDoDumpTest` (7 casos) — suite 1.140 -> **1.147, 0 falhas**.
 
+## 2a tentativa real (job nº 10, 16/12/2026 10:39) — restore OK, 2 steps quebraram
+
+O restore passou limpo (a correcao do dialeto funcionou). Quebrou depois, e as duas
+causas eram coluna que eu ASSUMI sem conferir:
+
+| step | erro | causa medida |
+|---|---|---|
+| FornecedorStep | `NULL not allowed for column "id_estado"` nos 44 | `fornecedor.id_estado` e `id_cidade` sao **NOT NULL** no LC e o INSERT nao os mandava |
+| ProdutoStep | `Unknown column 'p.cst_pis'` | esta origem **nao tem** coluna de CST de PIS/COFINS |
+
+**Por que o portao nao pegou:** o `validar_colunas.ps1` confere que toda coluna USADA
+num INSERT existe no destino. Ele nao confere (a) que as colunas NOT NULL foram
+preenchidas, nem (b) que as colunas lidas existem na ORIGEM — a origem nem esta
+disponivel quando ele roda. Os dois buracos so' aparecem contra a base real.
+
+### Medido na base restaurada (16/12, MariaDB 10.6 local, porta 53218)
+
+| pergunta | resposta |
+|---|---|
+| `produto` tem CST de PIS/COFINS? | **Nao.** So' `pRetPIS`/`pRetCOFINS`, que sao % de RETENCAO |
+| `produto.cod_cst_Icms` (que existe) | **NULL nos 1.079.** A origem nao tributa nada: quem decide e' o regime |
+| `fontederecursos` tem endereco? | 35 dos 44 com `codigoIBGE` e `UF`, em 6 estados (MG 24, SP 3, SC 3, ES 2, PR 2, AM 1) |
+| DDD do fornecedor | colunas separadas, e os nomes sao `DDDFone`, **`DDDCEL`**, **`DDDFAX`** |
+| unidades em uso | 28 (22 nascem no destino, 6 ja existiam por sigla) |
+
+### Correcoes
+
+- **Fornecedor:** `id_cidade`/`id_estado` no INSERT, resolvidos pelo IBGE da linha
+  (`carregarMapaCidade`), caindo na cidade do operador quando nao casa. Telefone passa a
+  juntar DDD + numero, nos campos proprios.
+- **Produto:** o SELECT nao le mais `cst_pis`/`cst_cofins`; `trib_pissaida` e
+  `trib_cofinssaida` recebem **99** ("Outras Operacoes"), que e' o que o projeto ja usa
+  nesse caso (`AtProdutoStep.CST_PIS_SEM`).
+- **Cliente:** sem IBGE que case, ia para cidade/estado **0** — satisfaz o NOT NULL e
+  deixa o cadastro sem municipio. Agora cai na cidade do operador, igual ao fornecedor.
+
+## 3a execucao — AQUI, contra o dump real, ANTES de subir
+
+`TorontoMigracaoRealSmoke` roda o engine inteiro fora do portal (sobe o container,
+restaura, roda os 8 steps, gera o .sql). Nao entra no `run-tests.bat` porque depende do
+arquivo do cliente e do Docker:
+
+```
+java -cp "bin;lib/*" br.com.lcsistemas.syspdv.torontoweb.TorontoMigracaoRealSmoke \
+     "<dump>.sql" MG 2686 11 SIMPLES
+```
+
+Resultado: **8 steps OK, 0 erros**, e os numeros batem com a origem:
+
+| step | previsto | obtido |
+|---|---|---|
+| Unidade | 22 novas (28 em uso) | **22** |
+| Ncm | 80 | **80** |
+| Cest | 1 | **1** |
+| Fornecedor | 44 | **44** |
+| Produto | 1.079 | **1.079** |
+| Cliente | ~21-25 | **21** (+23 ignorados das 44 notas de saida) |
+
+Conferido tambem o CONTEUDO do `.sql` entregue (948 KB), nao so' a contagem:
+
+| conferencia | esperado | no arquivo |
+|---|---|---|
+| produto sem `codigo_barras` | 126 (10 vazios + 116 `SEM GTIN`) | **126** |
+| literal `SEM GTIN` gravado | 0 | **0** |
+| `preco_venda <= 0` | 30 | **30** |
+| `estoque > 0` | 772 | **772** |
+| `estoque < 0` | 0 (negativo zera, decisao do operador) | **0** |
+| `id_cst` | 15 = CSOSN **102** tabela B (SIMPLES) | 15 nos 1.079 |
+| `trib_pissaida` | 99 | 99 nos 1.079 |
+| `id_ncm` / `id_unidade` nulos | 0 | **0** |
+| fornecedor por estado | 7 estados, nao so' MG | 11(MG)=33, 24=3, 26=3, 14=2, 8=2, 17=2, 1=1 |
+| fornecedor/cliente com `id_cidade = 0` | nenhum | **0** |
+| `tipo_fornecedor` | todos `Outros` | **46/46** |
+| cliente com telefone | 3 (a origem so' tem 4 com fone nas 44) | **3** |
+
+(fornecedor 46 e cliente 23 no arquivo = os migrados + as 2 linhas de fabrica do LC.)
+
+Portao: build OK | **1.147 testes, 0 falhas** | `validar_colunas` OK | 2 smokes OK.
+
 ## PROXIMA ACAO EXATA
 
-Repetir o job pelo portal com a MESMA config do job nº 9 (Toronto Web, MG, IPATINGA,
-**SIMPLES**) e conferir contra a tabela "Numeros medidos na origem" acima.
-Na 1a vez o Docker vai baixar a imagem `mariadb:10.6` — o passo do container demora
-alguns minutos a mais, so' nessa rodada.
+Rodar pelo portal com a MESMA config (Toronto Web, MG, IPATINGA, **SIMPLES**) e conferir
+contra a tabela acima. Na 1a vez o Docker baixa a `mariadb:10.6` — o passo do container
+demora alguns minutos a mais so' nessa rodada.
 
-Atencao a uma pendencia nova do proprio dump: o cabecalho avisa
-`tabelas bloqueadas pelo painel ficam sem dados`. Se algum step vier com 0 inseridos,
-conferir essa lista no fim do .sql antes de culpar o mapeamento.
+Depois disso, entregar ao cliente e abrir o escopo seguinte (receber, pagar, grupo de
+tributacao) se ele pedir.
+
+## Pendencias que a execucao real NAO resolveu
+
+- **O regime NORMAL nunca rodou contra a base.** A ramificacao tem teste proprio
+  (`TorontoRegrasTest.cst_ramifica_pelo_regime`), mas a prova real so' cobriu SIMPLES.
+- **844 x 989.** O relatorio impresso do cliente tem 844 linhas; o local 1 tem 989
+  produtos e 816 com saldo <> 0. A diferenca continua sem explicacao.
+- **`tributacao.pdf` nao lido** (codificacao CID). Fora do escopo atual.
+- O cabecalho do dump avisa `tabelas bloqueadas pelo painel ficam sem dados`. Nenhum step
+  do escopo atual bateu nisso, mas se um step novo vier com 0 inseridos, conferir essa
+  lista no fim do .sql antes de culpar o mapeamento.
 
 ## Ultimo ponto seguro
 

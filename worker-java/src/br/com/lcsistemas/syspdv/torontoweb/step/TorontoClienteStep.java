@@ -101,12 +101,11 @@ public class TorontoClienteStep extends StepBase {
                 String tipo = !cnpj.isEmpty() ? "J" : "F";
                 String ie   = TorontoUtil.s(rs.getString("InscricaoEstadual"));
 
-                int idCidade = 0, idEstado = 0;
-                Integer ibge = toIntOrNull(TorontoUtil.s(rs.getString("codigoIBGE")));
-                if (ibge != null) {
-                    int[] par = cidades.get(ibge);
-                    if (par != null) { idCidade = par[0]; idEstado = par[1]; }
-                }
+                // Sem IBGE que case, vai a cidade do operador — nao zero, que satisfaz o
+                // NOT NULL e deixa o cadastro sem municipio nenhum no LC.
+                int[] cidEst = TorontoUtil.cidadeDoIbge(
+                    cidades, rs.getString("codigoIBGE"), TorontoUtil.cidadePadrao(ctx));
+                int idCidade = cidEst[0], idEstado = cidEst[1];
 
                 try {
                     int i = 1;

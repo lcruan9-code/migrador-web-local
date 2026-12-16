@@ -96,8 +96,12 @@ public class TorontoProdutoStep extends StepBase {
         try {
             st = or.createStatement();
             rs = st.executeQuery(
+                // MEDIDO em 16/12/2026: esta origem NAO tem coluna de CST de PIS/COFINS
+                // (so' pRetPIS/pRetCOFINS, que sao percentuais de retencao), e o
+                // cod_cst_Icms, que existe, esta NULL nos 1.079 produtos. Ou seja: a
+                // origem nao tributa nada — quem decide e' o regime do portal.
                 "SELECT p.codigo, p.codigoBarras, p.Descricao, p.valorUnitario,"
-              + " p.NCM, p.cest, p.IDUnidade, p.cst_pis, p.cst_cofins"
+              + " p.NCM, p.cest, p.IDUnidade"
               + " FROM produto p");
 
             pst = prepararInsert(my,
@@ -148,8 +152,8 @@ public class TorontoProdutoStep extends StepBase {
                     pst.setString(i++, fit(nome, 250));
                     pst.setDouble(i++, preco);
                     pst.setDouble(i++, estoque);
-                    pst.setString(i++, fit(TorontoUtil.s(rs.getString("cst_pis")), 3));
-                    pst.setString(i++, fit(TorontoUtil.s(rs.getString("cst_cofins")), 3));
+                    pst.setString(i++, TorontoUtil.CST_PIS_COFINS_SEM);
+                    pst.setString(i++, TorontoUtil.CST_PIS_COFINS_SEM);
                     setIntOuNulo(pst, i++, idCstPadrao);
                     setIntOuNulo(pst, i++, idNcm);
                     setIntOuNulo(pst, i++, idCest);
