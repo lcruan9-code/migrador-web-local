@@ -69,8 +69,8 @@ public class ClippProdutoStep extends StepBase {
                 "preco_venda2,qtd_minimapv2,preco_venda3,qtd_minimapv3," +
                 "trib_genero,codigo_barras,referencia," +
                 "id_ncm,id_cest,id_categoria,id_subcategoria,id_unidade," +
-                "estoque,id_cfop,id_cst,trib_icmsaliqsaida,id_fornecedor,id_empresa)" +
-                " VALUES (?,?,?,NOW(),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
+                "estoque,id_cfop,id_cst,trib_icmsaliqsaida,id_fornecedor,tipo_produto,id_empresa)" +
+                " VALUES (?,?,?,NOW(),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
 
             while (rs.next()) {
                 int    idEst   = rs.getInt(1);
@@ -129,10 +129,23 @@ public class ClippProdutoStep extends StepBase {
                 if (cfopId != null) idCfopVal = cfopId;
                 else { cfopId = mapaCfop.get(CFOP_PADRAO_VENDA); if (cfopId != null) idCfopVal = cfopId; }
 
-                // trib_genero: S=09(serviço), C=03(comb), else 00
+                // MEDIDO em 16/12/2026 (base CLIPP.FDB de 1.820 itens): ID_TIPOITEM e'
+                // NUMERICO — e' o tipo de item da NF-e (0 revenda, 1 materia-prima, 5, 7,
+                // 8, 9 = Servicos, 99 outras). A comparacao com "S" NUNCA casava, entao
+                // todo produto saia com trib_genero "00" e nenhum servico era marcado.
+                // As duas formas ficam aceitas: o schema do Clipp varia por cliente e nao
+                // ha base do motor legado aqui para provar que nenhuma guarda letra.
+                boolean ehServico = ehServico(tipoItem);
+
+                // trib_genero: servico=09, combustivel=03 (so' por letra: a tabela da NF-e
+                // nao tem codigo de combustivel), resto 00
                 String tribGenero = "00";
-                if ("S".equals(tipoItem)) tribGenero = "09";
-                else if ("C".equals(tipoItem)) tribGenero = "03";
+                if (ehServico) tribGenero = "09";
+                else if ("C".equalsIgnoreCase(tipoItem)) tribGenero = "03";
+
+                // O LC precisa do tipo certo para cadastrar o servico; o AjusteGeralStep
+                // zera o estoque de quem e' SERVICO, no fim da migracao.
+                String tipoProduto = ehServico ? "SERVICO" : "PRODUTO";
 
                 String aliqIcms = "";
 
@@ -167,6 +180,7 @@ public class ClippProdutoStep extends StepBase {
                     if (idCstVal!= null) pst.setInt(25, idCstVal); else pst.setNull(25, Types.INTEGER);
                     pst.setString(26, aliqIcms);
                     if (idForn  != null) pst.setInt(27, idForn);  else pst.setNull(27, Types.INTEGER);
+                    pst.setString(28, tipoProduto);
                     pst.executeUpdate(); ins++;
                 } catch (SQLException e) {
                     LOG.warning("[ClippProdutoStep] id=" + idEst + ": " + e.getMessage()); err++;
@@ -184,5 +198,20 @@ public class ClippProdutoStep extends StepBase {
     @Override
     public void rollback(MigracaoContext ctx) {
         execIgnore(ctx.getDestinoConn(), "DELETE FROM lc_sistemas.produto", "rollback ClippProdutoStep");
+    }
+
+    /**
+     * Se o item do cadastro e' SERVICO, e nao produto.
+     *
+     * <p>MEDIDO em 16/12/2026 (base CLIPP.FDB de 1.820 itens): {@code ID_TIPOITEM} e'
+     * NUMERICO — o tipo de item da NF-e, onde 9 = Servicos (0 revenda, 1 materia-prima,
+     * 5, 7, 8, 99 outras). O codigo antigo comparava com {@code "S"}, que nunca casava:
+     * todo produto saia com {@code trib_genero} "00" e nenhum servico era marcado.
+     *
+     * <p>A letra continua aceita porque o schema do Clipp varia por cliente e nao ha base
+     * do motor legado aqui para provar que nenhuma guarda letra em vez de numero.
+     */
+    static boolean ehServico(String idTipoItem) {
+        return "9".equals(idTipoItem) || "S".equalsIgnoreCase(idTipoItem);
     }
 }
