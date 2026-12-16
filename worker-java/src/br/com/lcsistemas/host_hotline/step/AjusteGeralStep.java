@@ -296,15 +296,7 @@ public class AjusteGeralStep extends StepBase {
             p.put("codigo", cod);
             p.put("codigo_barras", codBar);
 
-            // Zeros de ENCHIMENTO do sistema de origem (ver GtinValidator.normalizar):
-            //   0095188878572 -> 095188878572 (UPC-A)   0000078942653 -> 78942653 (EAN-8)
-            // Este pacote é isolado e não tem o corretor/realocador de GTIN do
-            // AjusteGeralStep do syspdv, então aqui só troca quando o resultado
-            // continua um GTIN válido — nunca piora o dado.
-            String barrasNorm = GtinValidator.normalizar(codBar);
-            if (!barrasNorm.equals(codBar) && GtinValidator.escaneavel(barrasNorm)) {
-                p.put("codigo_barras", barrasNorm);
-            }
+            corrigirGtinMem(p);
 
             // String nulls to ''
             if (isNull(p.get("nome"))) p.put("nome", "");
@@ -1359,5 +1351,37 @@ public class AjusteGeralStep extends StepBase {
         }
 
         execIgnore(c, "UPDATE "+t+" SET ativo = 0 WHERE nome IS NULL OR nome = ''", t);
+    }
+
+    /**
+     * GTIN invalido sai do campo de codigo de barras e vai para o primeiro lugar livre,
+     * na ordem catalogada: {@code codigo} vazio -> codigo; senao {@code referencia}
+     * vazia -> referencia; senao anexa em {@code observacoes}. O campo de barras fica
+     * sempre limpo, entao rodar duas vezes da' o mesmo resultado.
+     *
+     * <p>Este pacote e' isolado e tinha so' a normalizacao de zeros: GTIN invalido
+     * FICAVA no campo, e Clipp e Gdoor5 (os 2 sistemas que passam por aqui) entregavam
+     * codigo que nao escaneia no PDV. Mesma regra do AjusteGeralStep do syspdv, com o
+     * GtinValidator compartilhado, que e' nucleo.
+     */
+    void corrigirGtinMem(java.util.Map<String, Object> p) {
+        String barras = safeStr(p.get("codigo_barras"))
+            .replace("'", "").replace(" ", "").trim();
+        // Zeros de ENCHIMENTO da origem (ver GtinValidator.normalizar):
+        //   0095188878572 -> 095188878572 (UPC-A)   0000078942653 -> 78942653 (EAN-8)
+        String norm = GtinValidator.normalizar(barras);
+        if (!norm.equals(barras)) { p.put("codigo_barras", norm); barras = norm; }
+        // Fica no campo se ESCANEIA (digitos + comprimento + DV). Prefixo GS1 fora da
+        // lista do legado nao condena mais — ver GtinValidator.escaneavel.
+        if (barras.isEmpty() || GtinValidator.escaneavel(barras)) return;
+        if (safeStr(p.get("codigo")).isEmpty()) {
+            p.put("codigo", barras);
+        } else if (safeStr(p.get("referencia")).isEmpty()) {
+            p.put("referencia", barras);
+        } else {
+            p.put("observacoes", safeStr(p.get("observacoes"))
+                + "\r\n" + "CODIGO MIGRADO: (" + barras + ")");
+        }
+        p.put("codigo_barras", "");
     }
 }
