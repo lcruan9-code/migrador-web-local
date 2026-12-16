@@ -1106,7 +1106,10 @@ public final class FabricaMigracao {
         }
 
         if ("excel".equalsIgnoreCase(sistema) || "velosistemas".equalsIgnoreCase(sistema)
-            || "meuerponline".equalsIgnoreCase(sistema) || "smbstore".equalsIgnoreCase(sistema)) {
+            || "meuerponline".equalsIgnoreCase(sistema) || "smbstore".equalsIgnoreCase(sistema)
+            // BLING: a origem e' o ZIP do site, lido pelo LeitorBling no MigracaoEngine — mas
+            // o resultado e' a mesma Planilha, entao os 16 steps do excel servem inteiros.
+            || "bling".equalsIgnoreCase(sistema)) {
             // IMPORTADOR GENÉRICO DE EXCEL — origem = planilha (JSON normalizado do portal),
             // não banco. PRODUTOS (+ lookups NCM/CEST/CATEGORIA/UNIDADE/FABRICANTE +
             // tributação por regime), CLIENTE, FORNECEDOR, RECEBER e PAGAR — cada lista só

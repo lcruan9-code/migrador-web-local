@@ -231,6 +231,11 @@ export const SISTEMAS: Sistema[] = [
   // prática é o export de produtos do próprio sistema — um .txt de LARGURA FIXA, que a tela
   // de planilha reconhece sozinha pelo cabeçalho e pela largura da linha (lib/sysmarketTxt.ts).
   { value: "sysmarket", grupo: "excel",    label: "Sysmarket",              arquivo: ".txt (export do sistema)", sigla: "SK" },
+
+  // BLING: ZIP exportado do site (produtos.xls + contatos/contas em .csv). NAO entra em
+  // SISTEMAS_PLANILHA de proposito — o ZIP sobe pelo fluxo normal e quem le' e' o worker
+  // (LeitorBling), nao a tela /excel de mapear coluna a mao: o layout do export e' fixo.
+  { value: "bling", grupo: "excel",        label: "Bling",                  arquivo: ".zip (backup do site)", sigla: "BL" },
 ];
 
 export const SISTEMAS_GRUPOS = [
@@ -792,6 +797,9 @@ export const CAMPOS_PRODUTO: CampoExcel[] = [
   { key: "subcategoria",    label: "Subcategoria / subgrupo" },
   { key: "fabricante",      label: "Fabricante / marca" },
   { key: "fornecedor",      label: "Fornecedor (só o nome já serve)" },
+  // No FIM de proposito: "origem" e' palavra solta e, mais acima, roubaria cabecalho como
+  // "Origem do preco" ou "Sistema de origem" no passo "contem" do auto-mapeamento.
+  { key: "origem",          label: "Origem do produto (0 nacional, 1 importado direto…)" },
 ];
 
 export const CAMPOS_CLIENTE: CampoExcel[] = [
@@ -809,6 +817,7 @@ export const CAMPOS_CLIENTE: CampoExcel[] = [
   { key: "estado",      label: "Estado (UF)" },
   { key: "cep",         label: "CEP" },
   { key: "telefone",    label: "Telefone" },
+  { key: "celular",     label: "Celular (vai em tel_comercial)" },
   { key: "email",       label: "E-mail" },
   { key: "ativo",       label: "Ativo" },
 ];
@@ -1028,6 +1037,7 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     categoria: ["categoria", "grupo de mercadoria", "grupo", "setor"],
     subcategoria: ["subcategoria", "subgrupo", "sub grupo", "sub categoria", "familia"],
     fabricante: ["fabricante", "marca"],
+    origem: ["origem", "origem produto", "origem mercadoria", "cst origem"],
     fornecedor: ["fornecedor", "nome fornecedor", "razao fornecedor"],
   },
   cliente: {
@@ -1044,7 +1054,10 @@ export const SINONIMOS_EXCEL: Record<AbaExcel, Record<string, string[]>> = {
     cidade: ["cidade", "municipio"],
     estado: ["estado", "uf"],
     cep: ["cep"],
-    telefone: ["telefone", "fone", "celular", "tel"],
+    // "celular" saiu daqui quando o campo proprio nasceu: no cadastro do BLING so' 44 dos
+    // 295 contatos tem Fone e 165 tem Celular — juntar os dois perdia o segundo numero.
+    telefone: ["telefone", "fone", "tel"],
+    celular: ["celular", "whatsapp", "cel"],
     email: ["email", "e-mail"],
     ativo: ["ativo", "situacao"],
   },

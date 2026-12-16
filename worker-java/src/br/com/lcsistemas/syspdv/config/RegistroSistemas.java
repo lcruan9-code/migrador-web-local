@@ -410,6 +410,11 @@ public final class RegistroSistemas {
         // SMB Store: exportacao de tabelas em planilha (.xlsx/.csv) via utilitario do suporte —
         // produtos, clientes, fornecedores, contas a receber e pagar (despesas). Mesmo motor Excel.
         MAP.put("smbstore", new Origem("excel", "", ""));
+
+        // BLING: ZIP exportado do site (produtos.xls + 4 CSVs). Nao e' "excel" porque o
+        // "excel" le' um JSON ja' normalizado pelo portal; aqui o worker le' os arquivos
+        // crus. O resultado e' o mesmo objeto, e os 16 steps do excel rodam iguais.
+        MAP.put("bling", new Origem("bling", "", ""));
         // SYSMARKET: o banco e' SQL Server 2000 e o .MDF NAO abre em container nenhum -- a
         // imagem oficial mais antiga e' a 2017 e o piso dela e' banco de 2008 (ver
         // DetectorMdf e docs/estado/sysmarket.md). Entao a origem pratica e' o export de

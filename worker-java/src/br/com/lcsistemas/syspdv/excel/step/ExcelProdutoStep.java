@@ -57,8 +57,8 @@ public class ExcelProdutoStep extends StepBase {
         "preco_venda2, preco_venda3, preco_venda4, qtd_minimapv2, qtd_minimapv3, observacoes, " +
         "local, trib_unidadetributavel, " +
         "id_unidadeatacado2, id_unidadeatacado3, id_unidadeatacado4, qtd_minimapv4, " +
-        "trib_fatorunidade) " +
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+        "trib_fatorunidade, origem_produto) " +
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
 
     @Override
     public void execute(MigracaoContext ctx) throws MigracaoException {
@@ -242,6 +242,11 @@ public class ExcelProdutoStep extends StepBase {
                     // Coluna NOVA entra no fim da lista do INSERT (ver o javadoc do
                     // SQL_INSERT): no meio ela renumeraria tudo daqui para baixo em silêncio.
                     setDoubleOrNull(pst, 41, fatorTrib);
+                    // Origem do produto (0 nacional, 1 importacao direta, ...). O BLING traz:
+                    // MEDIDO em 16/12/2026, 1.601 com "0" mas 50 com "2", 20 com "5" e 6 com
+                    // "1" — sem esta coluna os 76 sairiam como nacional, e a origem entra na
+                    // composicao do grupo de tributacao.
+                    pst.setString(42, origemProduto(ExcelValores.campo(r, "origem")));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -498,5 +503,12 @@ public class ExcelProdutoStep extends StepBase {
     @Override
     public void rollback(MigracaoContext ctx) {
         execIgnore(ctx.getDestinoConn(), "DELETE FROM lc_sistemas.produto", "rollback ExcelProdutoStep");
+    }
+
+    /** Origem da NF-e: um digito de 0 a 8. Vazio, lixo ou fora da faixa viram "0" (nacional). */
+    static String origemProduto(String bruto) {
+        String t = bruto == null ? "" : bruto.trim();
+        if (t.length() == 1 && t.charAt(0) >= '0' && t.charAt(0) <= '8') return t;
+        return "0";
     }
 }

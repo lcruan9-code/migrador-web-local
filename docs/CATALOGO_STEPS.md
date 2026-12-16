@@ -58,7 +58,7 @@
 | esystem | esystem | sqlserver | MigracaoEsystem | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Produto Receber Unidade |
 | erpretaguarda | erpretaguarda | firebird (padrao) | MigracaoErpRetaguarda | Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Unidade |
 | exata | exata | firebird (padrão) | MigracaoExata | Cadastro Categoria Cest Cliente Fornecedor Ncm Pagar Pessoa Produto Receber Unidade |
-| excel / velosistemas / meuerponline / smbstore | excel | excel | MigracaoExcel | AjusteGeral AjustePos Categoria Cest Cliente CstCfop Fabricante FornecedorNome Fornecedor GrupoTributacao Ncm Pagar Produto Receber Subcategoria Unidade |
+| excel / velosistemas / meuerponline / smbstore / **bling** | excel | excel (o bling le o ZIP do site pelo LeitorBling, ver docs/estado/bling.md) | MigracaoExcel | AjusteGeral AjustePos Categoria Cest Cliente CstCfop Fabricante FornecedorNome Fornecedor GrupoTributacao Ncm Pagar Produto Receber Subcategoria Unidade |
 | — | extracao | — | — | Conferencia Estoque Extracao Nivelamento Pagar Preparo Receber Tributacao |
 | farmax | farmax | firebird (padrão) | MigracaoFarmax | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria |
 | galago | galago | firebird (padrão) | MigracaoGalago | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |

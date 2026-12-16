@@ -238,6 +238,8 @@ public class MigracaoConfig {
     /** Origem = dump {@code .sql} (mysqldump) restaurado em container MySQL 5.7 (ex: STI3). */
     public boolean isOrigemMysqlDump()        { return "mysqldump".equalsIgnoreCase(tipoOrigem); }
     public boolean isOrigemExcel()            { return "excel".equalsIgnoreCase(tipoOrigem); }
+    /** Origem = ZIP exportado do site do BLING (produtos.xls + contatos/contas em .csv). */
+    public boolean isOrigemBling()            { return "bling".equalsIgnoreCase(tipoOrigem); }
     /** Origem = arquivo SQLite lido direto do disco, sem servidor (ex: NAVI Vendas / PDV+). */
     public boolean isOrigemSqlite()           { return "sqlite".equalsIgnoreCase(tipoOrigem); }
     /**

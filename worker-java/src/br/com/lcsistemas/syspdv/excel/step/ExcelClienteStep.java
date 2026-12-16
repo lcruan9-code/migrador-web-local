@@ -65,12 +65,15 @@ public class ExcelClienteStep extends StepBase {
         int ins = 0, err = 0, ign = 0;
         PreparedStatement pst = null;
         try {
+            // tel_comercial entrou no FIM da lista de colunas: no meio ela renumeraria os
+            // 21 binds daqui para baixo, em silencio.
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.cliente(" +
                 "numero_cartao, nome, razao_social, apelido_adi, cpf_cnpj, tipo, " +
                 "endereco, numero, referencia, bairro, cep, telefone, email_adi, " +
-                "id_cidade, id_cidade2, id_estado, id_estado2, id_pais, id_clientecanal, id_empresa, ativo) " +
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                "id_cidade, id_cidade2, id_estado, id_estado2, id_pais, id_clientecanal, id_empresa, ativo, " +
+                "tel_comercial) " +
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
 
             for (Map<String, String> r : regs) {
                 String nome = ExcelValores.campo(r, "nome");
@@ -87,6 +90,9 @@ public class ExcelClienteStep extends StepBase {
                 String bairro   = ExcelValores.campo(r, "bairro");
                 String cep      = ExcelValores.campo(r, "cep");
                 String fone     = ExcelValores.campo(r, "telefone");
+                // O celular vai no campo PROPRIO (tel_comercial), nunca so' na obs: no export
+                // do BLING so' 44 dos 295 contatos tem "Fone", mas 165 tem "Celular".
+                String celular  = ExcelValores.campo(r, "celular");
                 String email    = ExcelValores.campo(r, "email");
                 String ativo    = parseAtivo(ExcelValores.campo(r, "ativo"));
 
@@ -139,6 +145,7 @@ public class ExcelClienteStep extends StepBase {
                     pst.setInt(19, 0);                // id_clientecanal
                     pst.setInt(20, ID_EMPRESA);
                     pst.setString(21, ativo);
+                    pst.setString(22, limparTelefone(celular, 14));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {

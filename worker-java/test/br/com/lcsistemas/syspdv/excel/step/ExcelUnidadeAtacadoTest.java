@@ -97,6 +97,8 @@ class ExcelUnidadeAtacadoTest {
             // lista em 08/12/2026 e é por isso que este teste existe: sem ele, o ? a mais
             // só apareceria na casa do cliente.
             pst.setDouble(41, 1.0);
+            // origem_produto — tambem entrou no FIM da lista (BLING, 16/12/2026).
+            pst.setString(42, "0");
             pst.executeUpdate();
         }
 

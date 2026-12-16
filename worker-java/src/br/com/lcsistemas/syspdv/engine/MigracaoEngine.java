@@ -227,6 +227,18 @@ public class MigracaoEngine {
                     + " pagar=" + excelPl.pagar.size()
                     + ". Sem conexão de banco de origem.");
                 // origemConn permanece null — os steps Excel leem os registros do contexto.
+            } else if (config.isOrigemBling()) {
+                // BLING: o Descompactador devolveu o MAIOR arquivo do ZIP (o produtos.xls) —
+                // a PASTA dele e' que vale, igual ao NexusDB logo abaixo.
+                log("[2/5] Origem BLING — lendo o export do site (produtos.xls + .csv)...");
+                excelPl = br.com.lcsistemas.syspdv.bling.LeitorBling.ler(config.getFbArquivo());
+                log("[3/5] Export lido: produtos=" + excelPl.produtos.size()
+                    + " clientes=" + excelPl.clientes.size()
+                    + " fornecedores=" + excelPl.fornecedores.size()
+                    + " receber=" + excelPl.receber.size()
+                    + " pagar=" + excelPl.pagar.size()
+                    + ". Sem conexão de banco de origem.");
+                // origemConn permanece null — os steps Excel leem os registros do contexto.
             } else if (config.isOrigemNexusdb()) {
                 // ── Origem NexusDB (NEX): a pasta com os .nx1 e' o banco ───────
                 // Nao ha' servidor nem driver; o worker le' os arquivos direto. O caminho que
@@ -418,7 +430,9 @@ public class MigracaoEngine {
             }
 
             // Excel: disponibiliza os registros de produto e/ou cliente aos steps.
-            if (config.isOrigemExcel() && excelPl != null) {
+            // O BLING entra aqui tambem: a origem e' outra (ZIP do site, lido pelo
+            // LeitorBling), mas o que sai e' a MESMA Planilha e sao os mesmos steps.
+            if ((config.isOrigemExcel() || config.isOrigemBling()) && excelPl != null) {
                 ctx.put("excelRegistros", excelPl.produtos);
                 ctx.put("excelRegistrosCliente", excelPl.clientes);
                 ctx.put("excelRegistrosFornecedor", excelPl.fornecedores);
