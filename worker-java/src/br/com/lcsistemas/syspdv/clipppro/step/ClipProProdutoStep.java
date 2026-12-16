@@ -79,7 +79,7 @@ public class ClipProProdutoStep extends StepBase {
                 ? "CAST(NULL AS VARCHAR(10)) AS CSOSN"
                 : "p." + colCsosn.toUpperCase() + " AS CSOSN";
             rs = stFb.executeQuery(
-                "SELECT e.ID_ESTOQUE, e.DESCRICAO, e.UNI_MEDIDA, e.PRC_VENDA, e.PRC_CUSTO, " +
+                "SELECT e.ID_ESTOQUE, e.DESCRICAO, e.UNI_MEDIDA, e.PRC_VENDA, e.PRC_CUSTO, e.ID_TIPOITEM, " +
                 "e.PRC_ATACADO, e.POR_COMISSAO, e.FRACIONADO, e.DT_CADAST, " +
                 "e.ID_GRUPO, " + colSubgrupo + ", e.CFOP, e.CST_PIS, e.CST_COFINS, e.PIS, e.COFINS, " +
                 "e.ULT_FORNEC, e.OBSERVACAO, " +
@@ -98,8 +98,8 @@ public class ClipProProdutoStep extends StepBase {
                 "preco_venda,preco_custo,custo_medio,preco_venda2,comissao," +
                 "trib_pissaida,trib_cofinssaida,trib_pisaliqsaida,trib_cofinsaliqsaida,trib_genero," +
                 "estoque,estoque_minimo,codigo_barras,referencia," +
-                "id_ncm,id_cest,id_categoria,id_subcategoria,id_unidade,id_cfop,id_cst,id_fornecedor,id_empresa)" +
-                " VALUES (?,NOW(),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
+                "id_ncm,id_cest,id_categoria,id_subcategoria,id_unidade,id_cfop,id_cst,id_fornecedor,tipo_produto,id_empresa)" +
+                " VALUES (?,NOW(),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
 
             while (rs.next()) {
                 int    idEst   = rs.getInt("ID_ESTOQUE");
@@ -118,6 +118,7 @@ public class ClipProProdutoStep extends StepBase {
                 String cstCof  = rs.getString("CST_COFINS");
                 double pis     = clampPreco(rs.getDouble("PIS"));
                 double cofins  = clampPreco(rs.getDouble("COFINS"));
+                int    tipoItem= rs.getInt("ID_TIPOITEM");
                 int    ultForn = rs.getInt("ULT_FORNEC");
                 String obsRaw  = readClob(rs, "OBSERVACAO");
 
@@ -162,6 +163,16 @@ public class ClipProProdutoStep extends StepBase {
 
                 String frac = "S".equalsIgnoreCase(fracRaw != null ? fracRaw.trim() : "") ? "S" : "N";
 
+                // MEDIDO na base do cliente (16/12/2026, 1.820 itens): ID_TIPOITEM e' o tipo
+                // de item da NF-e, e 9 = Servicos. Dos 147 itens cujo nome comeca com
+                // "SERVICO", 136 tem ID_TIPOITEM=9, e so' 2 dos 1.673 restantes o tem.
+                // A tabela TB_EST_SERVICO NAO serve para isso: traz peca (GRAMPO, TERMINAL
+                // DE DIRECAO) tanto quanto servico — 74 dos 147 de um lado e 60 do outro.
+                // Decisao do Ruan (16/12/2026): so' o campo fiscal manda. Os 11 servicos que
+                // o cliente nao marcou vao como PRODUTO, igual estao no sistema antigo.
+                // O AjusteGeralStep zera o estoque de quem e' SERVICO, no fim da migracao.
+                String tipoProduto = tipoProduto(tipoItem);
+
                 String barras = codBarra != null ? codBarra.trim().replaceAll("^0+","") : "";
                 String codigoBarras = barras.length() <= 14 ? barras : "";
                 String referencia   = (ref != null && !ref.trim().isEmpty()) ? ref.trim()
@@ -197,6 +208,7 @@ public class ClipProProdutoStep extends StepBase {
                     pst.setInt(26, idCfopVal);
                     if (idCstVal!= null) pst.setInt(27, idCstVal); else pst.setNull(27, Types.INTEGER);
                     if (idForn  != null) pst.setInt(28, idForn);  else pst.setNull(28, Types.INTEGER);
+                    pst.setString(29, tipoProduto);
                     pst.executeUpdate(); ins++;
                 } catch (SQLException e) {
                     LOG.warning("[ClipProProdutoStep] id=" + idEst + ": " + e.getMessage());
@@ -227,5 +239,23 @@ public class ClipProProdutoStep extends StepBase {
     @Override
     public void rollback(MigracaoContext ctx) {
         execIgnore(ctx.getDestinoConn(), "DELETE FROM lc_sistemas.produto", "rollback ClipProProdutoStep");
+    }
+
+    /** Tipo de item da NF-e: 09 = Servicos (00 revenda, 01 materia-prima, ... 99 outras). */
+    static final int TIPOITEM_SERVICO = 9;
+
+    /**
+     * O que decide entre PRODUTO e SERVICO no destino.
+     *
+     * <p>MEDIDO na base do cliente (16/12/2026, 1.820 itens): dos 147 cujo nome comeca com
+     * "SERVICO", 136 tem {@code ID_TIPOITEM = 9}, e so' 2 dos 1.673 restantes o tem. A
+     * tabela {@code TB_EST_SERVICO} NAO serve para isso — traz peca (GRAMPO, TERMINAL DE
+     * DIRECAO) tanto quanto servico, 74 dos 147 de um lado e 60 do outro.
+     *
+     * <p>Decisao do Ruan (16/12/2026): so' o campo fiscal manda. Os 11 servicos que o
+     * cliente nao marcou na origem vao como PRODUTO, como estao no sistema antigo.
+     */
+    static String tipoProduto(int idTipoItem) {
+        return idTipoItem == TIPOITEM_SERVICO ? "SERVICO" : "PRODUTO";
     }
 }
