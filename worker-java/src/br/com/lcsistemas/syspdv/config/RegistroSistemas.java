@@ -177,6 +177,12 @@ public final class RegistroSistemas {
         // I9 AMAZON / I9 EMPRESA: dump do HeidiSQL sobre MySQL 5.5, schema i9erp. O
         // proprio dump traz CREATE DATABASE + USE, entao o nome do banco e' o do schema.
         MAP.put("i9amazon", new Origem("mysqldump", "", "i9erp"));
+        // TORONTO WEB: dump MySQL de 405 tabelas que NAO traz CREATE DATABASE nem USE.
+        // Sem USE, as tabelas caem no schema que o restaurador escolher - este aqui. O
+        // nome segue o que o script do setor usa ("nfce.produto", "nfce.consumidorvenda"),
+        // para o SQL do setor continuar servindo de conferencia. E' o caso FACIL do
+        // GerenciadorMysqlDump; o dificil e' dump COM USE apontando para outro banco.
+        MAP.put("torontoweb", new Origem("mysqldump", "", "nfce"));
         // SUPERMARKET / Sam System: dump .sql (origem Access 97 exportado) cria o schema
         // "supermarketdb". PRODUTO (mercadorias⋈mercadorias2)/CLIENTE (clientes⋈clientes2)/
         // FORNECEDOR + lookups (Categoria por depart, Unidade por tipoun). Regime SIMPLES

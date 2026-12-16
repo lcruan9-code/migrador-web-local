@@ -768,6 +768,24 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("torontoweb".equalsIgnoreCase(sistema)) {
+            // TORONTO WEB - dump MySQL, 405 tabelas. Entrega de CADASTROS BASICOS:
+            // PRODUTO (preco em produto.valorUnitario, PROVADO contra o relatorio
+            // impresso do cliente; estoque do local 1 da produtoestoque, negativo
+            // zerado por decisao do operador) + UNIDADE (so' as 28 em uso) + NCM e CEST
+            // (tirados do PRODUTO, nao das tabelas oficiais de 11.139 e 798 linhas) +
+            // FORNECEDOR (fontederecursos) + CLIENTE (consumidorvenda de nota de SAIDA,
+            // so' os identificados).
+            // A origem NAO separa cliente de fornecedor por tabela, separa por tipo de
+            // nota: das 207 linhas de consumidorvenda, 163 sao de nota de ENTRADA (=
+            // fornecedor). O script do setor migra as 207 como cliente.
+            // Categoria/subcategoria/fabricante ficam no padrao do destino: a origem tem
+            // 0, 1 e 1 linhas para 1.079 produtos. Isolado em br...syspdv.torontoweb.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.torontoweb.MigracaoTorontoweb(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("lsinsgestor".equalsIgnoreCase(sistema)) {
             // LSI NS GESTOR Firebird (.FDB, ODS 11 -> engine 2.5), 593 tabelas. PRODUTO /
             // CLIENTE / FORNECEDOR + lookups (CATEGORIA=Grupo_Produto,

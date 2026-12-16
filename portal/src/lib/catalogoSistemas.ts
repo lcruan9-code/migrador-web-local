@@ -184,6 +184,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "ecffs",    grupo: "mysql",     label: "ECF FS",                 arquivo: ".sql",           sigla: "EF" },
   { value: "tcl",      grupo: "mysql",     label: "TCL ERP",                arquivo: ".sql",           sigla: "TC" },
   { value: "i9amazon", grupo: "mysql",     label: "I9 Amazon / I9 Empresa", arquivo: ".sql",           sigla: "IA" },
+  { value: "torontoweb", grupo: "mysql",   label: "Toronto Web", arquivo: ".sql",                  sigla: "TW" },
   { value: "supermarket", grupo: "mysql",  label: "Supermarket / Sam System", arquivo: ".sql",         sigla: "SM" },
   { value: "sysloja",  grupo: "mysql",     label: "SYS LOJA / Tk2000",      arquivo: ".sql",           sigla: "SL" },
   { value: "pontti",   grupo: "mysql",     label: "Pontti Sistemas",        arquivo: ".sql",           sigla: "PT" },
@@ -433,7 +434,7 @@ export const CONTAS_HIPER_SLOTS = [
   { tipo: "receber" as const, label: "Contas a receber (relatório do Hiper)", emoji: "💰" },
   { tipo: "pagar" as const, label: "Contas a pagar (relatório do Hiper)", emoji: "🧾" },
 ];
-export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "ecffs", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm", "pallas", "hardclub"]);
+export const SISTEMAS_MYSQLDUMP = new Set(["sti3", "ecffs", "tcl", "supermarket", "sysloja", "pontti", "quicksys", "sysonpdv", "herasistemas", "i9amazon", "ourofarmavsm", "pallas", "hardclub", "torontoweb"]);
 /** Origem é um arquivo SQLite: sem servidor, sem restore — o worker abre o arquivo. */
 export const SISTEMAS_SQLITE = new Set(["navivendas", "gestorpdv"]);
 
