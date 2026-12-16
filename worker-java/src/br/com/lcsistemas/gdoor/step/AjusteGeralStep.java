@@ -103,7 +103,7 @@ public class AjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET tipo = 'F' WHERE LENGTH(cnpj_cpf) <= 11", t);
         execIgnore(c, "UPDATE "+t+" SET tipo = 'J' WHERE LENGTH(cnpj_cpf) > 11", t);
 
-        execIgnore(c, "UPDATE "+t+" SET tipo_fornecedor = 'Outros' WHERE tipo_fornecedor IS NULL", t);
+        execIgnore(c, "UPDATE "+t+" SET tipo_fornecedor = 'Outros' WHERE " + TIPO_FORNECEDOR_VAZIO, t);
         execIgnore(c, "UPDATE "+t+" SET id_planoContas  = 0  WHERE id_planoContas IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET nome        = '' WHERE nome IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET razao_social= '' WHERE razao_social IS NULL", t);

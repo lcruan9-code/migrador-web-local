@@ -367,6 +367,35 @@ public abstract class StepBase implements MigracaoStep {
         return v.isEmpty() ? "9" : v;
     }
 
+    /**
+     * O tipo do fornecedor. Vazio vira {@code "Outros"} — e <b>"SEL" tambem</b>.
+     *
+     * <p><b>'SEL' nao e um tipo: e o placeholder "SELECIONE" do LC.</b> As duas linhas que o
+     * proprio LC traz de fabrica na tabela fornecedor (id 1 PADRAO e id 2 AJUSTE DE ESTOQUE)
+     * vem com {@code tipo_fornecedor = 'SEL'} no banco_novo.sql — conferido em 16/12/2026 nos
+     * dois schemas, o do repo e o v321_19_30_11. Como 'SEL' nao e NULL, todo ajuste escrito
+     * como {@code WHERE tipo_fornecedor IS NULL} passava por cima dele e o valor chegava
+     * assim na entrega.
+     *
+     * <p>Mesma armadilha do {@link #indicadorIe}: <b>vazio nao e NULL</b>. Aqui sao tres
+     * estados que significam "nao preenchido" — NULL, string em branco e 'SEL'.
+     *
+     * @param atual o que esta no campo (pode ser null)
+     */
+    public static String tipoFornecedor(Object atual) {
+        String v = atual == null ? "" : atual.toString().trim();
+        if (v.isEmpty() || "SEL".equalsIgnoreCase(v)) return "Outros";
+        return v;
+    }
+
+    /**
+     * O WHERE que pega os tres estados de "tipo_fornecedor nao preenchido".
+     * Use este, nunca {@code IS NULL} sozinho. Ver {@link #tipoFornecedor}.
+     */
+    public static final String TIPO_FORNECEDOR_VAZIO =
+        "tipo_fornecedor IS NULL OR TRIM(tipo_fornecedor) = '' "
+        + "OR UPPER(TRIM(tipo_fornecedor)) = 'SEL'";
+
     protected static String extrairNumeros(String texto) {
         if (texto == null) return "";
         return texto.replaceAll("[^0-9]", "");

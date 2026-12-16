@@ -296,4 +296,24 @@ public abstract class StepBase implements MigracaoStep {
     protected static void close(ResultSet rs) {
         if (rs != null) try { rs.close(); } catch (SQLException ignored) {}
     }
+
+    /**
+     * O tipo do fornecedor. Vazio vira "Outros" — e <b>"SEL" tambem</b>.
+     *
+     * <p><b>'SEL' nao e um tipo: e o placeholder "SELECIONE" do LC.</b> As duas linhas de
+     * fabrica da tabela fornecedor (id 1 PADRAO, id 2 AJUSTE DE ESTOQUE) vem com
+     * tipo_fornecedor = 'SEL' no banco_novo.sql. Como nao e NULL, todo ajuste escrito como
+     * WHERE tipo_fornecedor IS NULL passava por cima e o valor chegava assim na entrega.
+     * Conferido em 16/12/2026. Regra igual a do pacote syspdv.
+     */
+    public static String tipoFornecedor(Object atual) {
+        String v = atual == null ? "" : atual.toString().trim();
+        if (v.isEmpty() || "SEL".equalsIgnoreCase(v)) return "Outros";
+        return v;
+    }
+
+    /** WHERE que pega NULL, vazio e o placeholder 'SEL'. Nunca use IS NULL sozinho. */
+    public static final String TIPO_FORNECEDOR_VAZIO =
+        "tipo_fornecedor IS NULL OR TRIM(tipo_fornecedor) = '' "
+        + "OR UPPER(TRIM(tipo_fornecedor)) = 'SEL'";
 }

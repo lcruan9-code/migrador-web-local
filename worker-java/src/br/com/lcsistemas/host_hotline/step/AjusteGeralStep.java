@@ -224,7 +224,7 @@ public class AjusteGeralStep extends StepBase {
             r.put("tipo", cnpj.length() <= 11 ? "F" : "J");
 
             // Defaults
-            if (isNull(r.get("tipo_fornecedor"))) r.put("tipo_fornecedor", "Outros");
+            r.put("tipo_fornecedor", tipoFornecedor(r.get("tipo_fornecedor")));
             if (isNull(r.get("id_planoContas"))) r.put("id_planoContas", 0);
             if (isNull(r.get("nome"))) r.put("nome", "");
             if (isNull(r.get("razao_social"))) r.put("razao_social", "");
@@ -902,7 +902,7 @@ public class AjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET tipo = 'F' WHERE LENGTH(cnpj_cpf) <= 11", t);
         execIgnore(c, "UPDATE "+t+" SET tipo = 'J' WHERE LENGTH(cnpj_cpf) > 11", t);
 
-        execIgnore(c, "UPDATE "+t+" SET tipo_fornecedor = 'Outros' WHERE tipo_fornecedor IS NULL", t);
+        execIgnore(c, "UPDATE "+t+" SET tipo_fornecedor = 'Outros' WHERE " + TIPO_FORNECEDOR_VAZIO, t);
         execIgnore(c, "UPDATE "+t+" SET id_planoContas  = 0  WHERE id_planoContas IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET nome        = '' WHERE nome IS NULL", t);
         execIgnore(c, "UPDATE "+t+" SET razao_social= '' WHERE razao_social IS NULL", t);
