@@ -3,6 +3,7 @@ package br.com.lcsistemas.syspdv.step;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -44,6 +45,14 @@ class AjusteGeralGtinH2Test {
     private static final String NAO_ESCANEIA = "7891234";
     /** GTIN-13 com dígito verificador correto. */
     private static final String ESCANEIA = "7891910000197";
+
+    /**
+     * Passa em digitos, comprimento e digito verificador, mas o prefixo 692 NAO esta na
+     * lista do LC: o Util.ValidacaoGTIN do PI.jar recusa este codigo ao salvar o produto,
+     * com "Codigo de barras (Gtin) invalido". Por isso ele tem de SAIR do campo na
+     * migracao — era o retorno que o suporte recebia (caso do Ruan, 16/12/2026).
+     */
+    private static final String PREFIXO_RECUSADO = "6923561501028";
 
     private static Connection h2;
 
@@ -228,6 +237,8 @@ class AjusteGeralGtinH2Test {
             { "",   "R1", NAO_ESCANEIA, null },
             { "C1", "",   NAO_ESCANEIA, null },
             { "C1", "R1", ESCANEIA,     null },
+            { "",   "",   NAO_ESCANEIA, null },   // os dois livres: vai para a REFERENCIA
+            { "",   "",   PREFIXO_RECUSADO, null },
         };
 
         int id = 0;
@@ -332,5 +343,30 @@ class AjusteGeralGtinH2Test {
         assertTrue(achados.isEmpty(),
             "CHAR(n,n) e' sintaxe do MySQL e morre calada no H2 — use CHAR(n), CHAR(n). "
             + "Encontrado em: " + achados);
+    }
+
+    @Test
+    @DisplayName("com os dois campos livres, o codigo invalido vai para a REFERENCIA")
+    void destino_preferido_e_a_referencia() throws Exception {
+        java.util.Map<String,Object> mem = new LinkedHashMap<>();
+        mem.put("codigo", ""); mem.put("referencia", "");
+        mem.put("codigo_barras", NAO_ESCANEIA); mem.put("observacoes", "");
+        new AjusteGeralStep().corrigirGtinMem(mem);
+
+        assertEquals(NAO_ESCANEIA, mem.get("referencia"), "ordem: referencia vem antes do codigo");
+        assertEquals("", mem.get("codigo"));
+        assertEquals("", mem.get("codigo_barras"));
+    }
+
+    @Test
+    @DisplayName("prefixo fora da lista do LC sai do campo, mesmo com o DV certo")
+    void prefixo_recusado_pelo_lc_sai_do_campo() throws Exception {
+        java.util.Map<String,Object> mem = new LinkedHashMap<>();
+        mem.put("codigo", ""); mem.put("referencia", "");
+        mem.put("codigo_barras", PREFIXO_RECUSADO); mem.put("observacoes", "");
+        new AjusteGeralStep().corrigirGtinMem(mem);
+
+        assertEquals("", mem.get("codigo_barras"), "o LC recusa este codigo ao salvar");
+        assertEquals(PREFIXO_RECUSADO, mem.get("referencia"));
     }
 }

@@ -378,7 +378,9 @@ public class ProdutoStep extends StepBase {
                                                   String codigoOriginal,
                                                   boolean deBalanca) {
         if (auxiliares != null && !auxiliares.isEmpty()) return auxiliares;
-        if (!deBalanca && GtinValidator.escaneavel(codigoOriginal)) {
+        // valido (e nao escaneavel): o codigo so' vira codigo de barras se o LC
+        // ACEITAR ao salvar — prefixo incluido. Ver AjusteGeralStep.corrigirGtinMem.
+        if (!deBalanca && GtinValidator.valido(codigoOriginal)) {
             return java.util.Collections.singletonList(codigoOriginal);
         }
         return java.util.Collections.singletonList("");

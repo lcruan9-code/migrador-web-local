@@ -227,13 +227,19 @@ public class ExcelAjusteGeralStep extends StepBase {
         //   0095188878572 -> 095188878572 (UPC-A)   0000078942653 -> 78942653 (EAN-8)
         String norm = GtinValidator.normalizar(barras);
         if (!norm.equals(barras)) { p.put("codigo_barras", norm); barras = norm; }
-        // Fica no campo se ESCANEIA (dígitos + comprimento + DV). Prefixo GS1 fora
-        // da lista do legado não condena mais — ver GtinValidator.escaneavel.
-        if (barras.isEmpty() || GtinValidator.escaneavel(barras)) return;
-        if (safeStr(p.get("codigo")).isEmpty()) {
-            p.put("codigo", barras);
-        } else if (safeStr(p.get("referencia")).isEmpty()) {
+        // Fica no campo so' o que o LC ACEITA ao salvar o produto: o GtinValidator.valido
+        // e' o mesmo Util.ValidacaoGTIN do PI.jar — digitos + comprimento 8/12/13/14 + DV
+        // GS1 + os 3 primeiros digitos na lista fixa do LC (conferido em 16/12/2026: 309
+        // prefixos recusados dos dois lados, zero diferenca). O prefixo voltou a condenar
+        // (decisao do Ruan, 16/12/2026): deixar no campo o que o LC recusa ao salvar so'
+        // gera retorno de "Codigo de barras (Gtin) invalido" e retrabalho.
+        if (barras.isEmpty() || GtinValidator.valido(barras)) return;
+        // Ordem de destino (decisao do Ruan, 16/12/2026): REFERENCIA primeiro, depois
+        // codigo, e so' entao a observacao.
+        if (safeStr(p.get("referencia")).isEmpty()) {
             p.put("referencia", barras);
+        } else if (safeStr(p.get("codigo")).isEmpty()) {
+            p.put("codigo", barras);
         } else {
             p.put("observacoes", safeStr(p.get("observacoes")) + "\r\n" + "CODIGO MIGRADO: (" + barras + ")");
         }
@@ -253,7 +259,7 @@ public class ExcelAjusteGeralStep extends StepBase {
                 String barras = bar == null ? "" : bar.replace("'", "").replace(" ", "").trim();
                 // Zeros de enchimento saem antes do julgamento (ver GtinValidator.normalizar).
                 String norm = GtinValidator.normalizar(barras);
-                if (norm.equals(barras) && (barras.isEmpty() || GtinValidator.escaneavel(barras))) continue;
+                if (norm.equals(barras) && (barras.isEmpty() || GtinValidator.valido(barras))) continue;
                 pend.add(new Object[]{ id, cod, ref, norm });
             }
         } catch (java.sql.SQLException e) {
@@ -269,13 +275,14 @@ public class ExcelAjusteGeralStep extends StepBase {
             if (norm.isEmpty()) {
                 // era so zeros: nao havia codigo de barras nenhum
                 sql = "UPDATE " + tabela + " SET codigo_barras='' WHERE id=" + id;
-            } else if (GtinValidator.escaneavel(norm)) {
+            } else if (GtinValidator.valido(norm)) {
                 // so perdeu o enchimento: continua GTIN valido, fica no campo certo
                 sql = "UPDATE " + tabela + " SET codigo_barras='" + barras + "' WHERE id=" + id;
+            } else if (ref == null || ref.isEmpty()) {
+                // REFERENCIA primeiro, depois codigo (decisao do Ruan, 16/12/2026).
+                sql = "UPDATE " + tabela + " SET referencia='" + barras + "', codigo_barras='' WHERE id=" + id;
             } else if (cod == null || cod.isEmpty()) {
                 sql = "UPDATE " + tabela + " SET codigo='" + barras + "', codigo_barras='' WHERE id=" + id;
-            } else if (ref == null || ref.isEmpty()) {
-                sql = "UPDATE " + tabela + " SET referencia='" + barras + "', codigo_barras='' WHERE id=" + id;
             } else {
                 // CHAR(13), CHAR(10) — duas chamadas de UM argumento. `CHAR(13,10)` e'
                 // sintaxe do MySQL; no H2 (o destino real, ver CONTRATO_MIGRACAO.md §1) o

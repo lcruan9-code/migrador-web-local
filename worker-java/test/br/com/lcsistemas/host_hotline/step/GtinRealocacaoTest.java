@@ -39,8 +39,17 @@ class GtinRealocacaoTest {
     }
 
     @Test
-    @DisplayName("invalido vai para o codigo quando o codigo esta vazio")
-    void invalido_vai_para_o_codigo() {
+    @DisplayName("com os dois livres, vai para a REFERENCIA (ordem nova)")
+    void destino_preferido_e_a_referencia() {
+        Map<String, Object> p = corrigir(produto("", "", "123"));
+        assertEquals("123", p.get("referencia"));
+        assertEquals("", p.get("codigo"));
+        assertEquals("", p.get("codigo_barras"));
+    }
+
+    @Test
+    @DisplayName("referencia ocupada: so' entao vai para o codigo")
+    void referencia_ocupada_vai_para_o_codigo() {
         Map<String, Object> p = corrigir(produto("", "REF1", "123"));
         assertEquals("123", p.get("codigo"));
         assertEquals("REF1", p.get("referencia"));
@@ -48,12 +57,13 @@ class GtinRealocacaoTest {
     }
 
     @Test
-    @DisplayName("codigo ocupado: vai para a referencia")
-    void invalido_vai_para_a_referencia() {
-        Map<String, Object> p = corrigir(produto("C1", "", "123"));
-        assertEquals("C1", p.get("codigo"));
-        assertEquals("123", p.get("referencia"));
+    @DisplayName("prefixo fora da lista do LC sai do campo, mesmo com o DV certo")
+    void prefixo_recusado_pelo_lc_sai_do_campo() {
+        // 6923561501028: 13 digitos e DV correto, mas o prefixo 692 nao esta na lista
+        // do Util.ValidacaoGTIN do PI.jar — o LC recusa ao salvar o produto.
+        Map<String, Object> p = corrigir(produto("", "", "6923561501028"));
         assertEquals("", p.get("codigo_barras"));
+        assertEquals("6923561501028", p.get("referencia"));
     }
 
     @Test
