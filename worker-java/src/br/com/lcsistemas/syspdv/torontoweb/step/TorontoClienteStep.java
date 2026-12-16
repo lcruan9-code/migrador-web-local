@@ -57,6 +57,8 @@ public class TorontoClienteStep extends StepBase {
         Connection my = ctx.getDestinoConn();
 
         exec(my, "DELETE FROM lc_sistemas.cliente WHERE id > " + FIXOS);
+        execIgnore(my, "ALTER TABLE lc_sistemas.cliente AUTO_INCREMENT = "
+            + (FIXOS + 1), "reset AI cliente");
 
         Map<Integer, int[]> cidades = carregarMapaCidade(my, getNome());
         Set<String> jaVisto = new HashSet<String>();
@@ -66,20 +68,27 @@ public class TorontoClienteStep extends StepBase {
         try {
             st = or.createStatement();
             rs = st.executeQuery(
-                "SELECT cv.RazaoSocial, cv.NomeFantasia, cv.CNPJ, cv.CPF, cv.RG,"
-              + " cv.InscricaoEstadual, cv.Endereco, cv.Numero, cv.Bairro, cv.CEP,"
+                "SELECT cv.sr_recno, cv.RazaoSocial, cv.NomeFantasia, cv.CNPJ, cv.CPF,"
+              + " cv.RG, cv.InscricaoEstadual, cv.Endereco, cv.Numero, cv.Bairro, cv.CEP,"
+              + " cv.complemento, cv.PontoReferencia, cv.Apelido, cv.datanasc,"
               + " cv.Cidade, cv.UF, cv.codigoIBGE, cv.email,"
               + " cv.dddFone, cv.Fone, cv.dddCel, cv.Celular, cv.dddFax, cv.Fax"
               + " FROM consumidorvenda cv"
               + " JOIN venda v ON v.sr_recno = cv.IDVenda"
-              + " WHERE v.tpNF = 1");
+              // MEDIDO: 2 das 44 notas de saida tem a linha do consumidor MARCADA como
+              // apagada (sr_deleted='T'). Sem este filtro elas viravam cliente no LC.
+              + " WHERE v.tpNF = 1 AND " + TorontoUtil.naoApagado("cv")
+              // ordem de cadastro: deixa o dedup deterministico entre execucoes.
+              + " ORDER BY cv.sr_recno");
 
             pst = prepararInsert(my,
-                "INSERT INTO lc_sistemas.cliente(nome, razao_social, cpf_cnpj, ie,"
-              + " ie_indicador, rg, telefone, tel_comercial, fax, cep, endereco, numero,"
-              + " bairro, email_adi, id_cidade, id_estado, id_cidade2, id_estado2,"
+                "INSERT INTO lc_sistemas.cliente(numero_cartao, nome, razao_social,"
+              + " apelido_adi, cpf_cnpj, ie,"
+              + " ie_indicador, tipo, rg, telefone, tel_comercial, fax, cep, endereco,"
+              + " numero, referencia, bairro, email_adi, nascimento_adi, obs,"
+              + " id_cidade, id_estado, id_cidade2, id_estado2,"
               + " id_clientecanal, id_pais, id_empresa, ativo)"
-              + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+              + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
               + CLIENTE_CANAL + "," + ID_PAIS + "," + ID_EMPRESA + ",'1')");
 
             while (rs.next()) {
@@ -109,11 +118,16 @@ public class TorontoClienteStep extends StepBase {
 
                 try {
                     int i = 1;
+                    // numero_cartao guarda o codigo que a pessoa tinha na origem, para o
+                    // cliente se achar no LC pelo numero antigo (padrao do projeto).
+                    pst.setString(i++, fit(String.valueOf(rs.getInt("sr_recno")), 20));
                     pst.setString(i++, fit(nome.isEmpty() ? razao : nome, 80));
                     pst.setString(i++, fit(razao.isEmpty() ? nome : razao, 80));
+                    pst.setString(i++, fit(TorontoUtil.s(rs.getString("Apelido")), 80));
                     pst.setString(i++, fit(doc, 19));
                     pst.setString(i++, fit(ie, 20));
                     pst.setString(i++, indicadorIe(null, ie, tipo));
+                    pst.setString(i++, tipo);
                     pst.setString(i++, fit(TorontoUtil.s(rs.getString("RG")), 17));
                     // Telefone nos campos PRÓPRIOS; a origem guarda o DDD separado.
                     pst.setString(i++, telefone(rs, "dddFone", "Fone", 14));
@@ -123,8 +137,15 @@ public class TorontoClienteStep extends StepBase {
                                            TorontoUtil.s(rs.getString("CEP"))), 15));
                     pst.setString(i++, fit(TorontoUtil.s(rs.getString("Endereco")), 80));
                     pst.setString(i++, fit(TorontoUtil.s(rs.getString("Numero")), 10));
+                    pst.setString(i++, fit(TorontoUtil.s(
+                        rs.getString("PontoReferencia")), 80));
                     pst.setString(i++, fit(TorontoUtil.s(rs.getString("Bairro")), 45));
                     pst.setString(i++, fit(TorontoUtil.s(rs.getString("email")), 100));
+                    pst.setDate(i++, rs.getDate("datanasc"));
+                    // obs e' complementar: o telefone ja foi nos campos proprios acima.
+                    // A cliente do LC nao tem coluna de complemento (conferido no
+                    // banco_novo.sql), entao o complemento da origem vem para ca'.
+                    pst.setString(i++, fit(obsDe(rs), 100));
                     pst.setInt(i++, idCidade);
                     pst.setInt(i++, idEstado);
                     pst.setInt(i++, idCidade);
@@ -152,6 +173,20 @@ public class TorontoClienteStep extends StepBase {
     }
 
     /** DDD e número vêm em colunas separadas nesta origem. */
+    /** O que nao tem campo proprio no destino: complemento e a cidade escrita na origem. */
+    private static String obsDe(ResultSet rs) throws SQLException {
+        StringBuilder sb = new StringBuilder();
+        String compl = TorontoUtil.s(rs.getString("complemento"));
+        if (!compl.isEmpty()) sb.append("COMPLEMENTO: ").append(compl);
+        String cidade = TorontoUtil.s(rs.getString("Cidade"));
+        if (!cidade.isEmpty()) {
+            if (sb.length() > 0) sb.append(" | ");
+            sb.append("CIDADE NA ORIGEM: ").append(cidade)
+              .append('/').append(TorontoUtil.s(rs.getString("UF")));
+        }
+        return sb.toString();
+    }
+
     private String telefone(ResultSet rs, String colDdd, String colNumero, int max)
             throws SQLException {
         String ddd  = extrairNumeros(TorontoUtil.s(rs.getString(colDdd)));

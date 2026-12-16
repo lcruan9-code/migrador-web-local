@@ -37,6 +37,8 @@ public class TorontoNcmStep extends StepBase {
         Connection my = ctx.getDestinoConn();
 
         exec(my, "DELETE FROM lc_sistemas.ncm WHERE id > " + FIXOS);
+        execIgnore(my, "ALTER TABLE lc_sistemas.ncm AUTO_INCREMENT = "
+            + (FIXOS + 1), "reset AI ncm");
 
         Map<String, Integer> mapa = new HashMap<String, Integer>();
         int ins = 0, err = 0;

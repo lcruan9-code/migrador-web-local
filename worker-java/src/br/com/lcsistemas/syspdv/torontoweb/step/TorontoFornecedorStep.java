@@ -42,6 +42,8 @@ public class TorontoFornecedorStep extends StepBase {
         Connection my = ctx.getDestinoConn();
 
         exec(my, "DELETE FROM lc_sistemas.fornecedor WHERE id > " + FIXOS);
+        execIgnore(my, "ALTER TABLE lc_sistemas.fornecedor AUTO_INCREMENT = "
+            + (FIXOS + 1), "reset AI fornecedor");
 
         // id_estado e id_cidade sao NOT NULL na fornecedor do LC (conferido no
         // banco_novo.sql). O validar_colunas nao pega isso: ele so' confere que a coluna
@@ -59,16 +61,17 @@ public class TorontoFornecedorStep extends StepBase {
                 "SELECT f.sr_recno, f.RazaoSocial, f.NomeFantasia, f.Cnpj, f.cpf,"
               + " f.InscricaoEstadual, f.endereco, f.Numero, f.Bairro, f.CEP,"
               + " f.DDDFone, f.Fone, f.DDDCEL, f.Celular, f.DDDFAX, f.Fax,"
-              + " f.email, f.TipoPessoa, f.codigoIBGE"
-              + " FROM fontederecursos f");
+              + " f.email, f.TipoPessoa, f.codigoIBGE, f.observacao, f.Desativado,"
+              + " f.Cidade, f.UF"
+              + " FROM fontederecursos f WHERE " + TorontoUtil.naoApagado("f"));
 
             // A fornecedor do LC NAO tem ie_indicador nem id_pais (so' a cliente tem),
             // e o documento e' cnpj_cpf, nao cnpj. Conferido no banco_novo.sql.
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.fornecedor(nome, razao_social, tipo, tipo_fornecedor,"
               + " cnpj_cpf, ie, endereco, numero, bairro, cep, fone, fax,"
-              + " email_site, id_cidade, id_estado, id_empresa, ativo)"
-              + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?," + ID_EMPRESA + ",'1')",
+              + " email_site, obs, id_cidade, id_estado, id_empresa, ativo)"
+              + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?," + ID_EMPRESA + ",?)",
                 Statement.RETURN_GENERATED_KEYS);
 
             while (rs.next()) {
@@ -115,8 +118,20 @@ public class TorontoFornecedorStep extends StepBase {
                     pst.setString(i++, fone);
                     pst.setString(i++, telefone(rs, "DDDFAX", "Fax"));
                     pst.setString(i++, fit(TorontoUtil.s(rs.getString("email")), 80));
+                    // obs e' complementar: telefone e endereco ja foram nos campos
+                    // proprios. Guarda a cidade escrita na origem, que ajuda a conferir
+                    // quando o IBGE nao casou.
+                    String obsOrigem = TorontoUtil.s(rs.getString("observacao"));
+                    String cidadeOrigem = TorontoUtil.s(rs.getString("Cidade"));
+                    if (!cidadeOrigem.isEmpty()) {
+                        String marca = "CIDADE NA ORIGEM: " + cidadeOrigem + "/"
+                                     + TorontoUtil.s(rs.getString("UF"));
+                        obsOrigem = obsOrigem.isEmpty() ? marca : obsOrigem + " | " + marca;
+                    }
+                    pst.setString(i++, obsOrigem);
                     pst.setInt(i++, cidEst[0]);
                     pst.setInt(i++, cidEst[1]);
+                    pst.setString(i++, TorontoUtil.flag(rs, "Desativado") ? "0" : "1");
                     pst.executeUpdate();
 
                     ResultSet gk = pst.getGeneratedKeys();

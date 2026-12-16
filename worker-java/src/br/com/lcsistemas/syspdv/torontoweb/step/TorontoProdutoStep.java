@@ -52,8 +52,14 @@ import java.util.Map;
  */
 public class TorontoProdutoStep extends StepBase {
 
-    private static final String TIPO_MERCADORIA = "MERCADORIA";
-    private static final String ORIGEM_PADRAO   = "0";
+    /** O valor que o projeto inteiro usa em tipo_produto (SERVICO e' o outro). */
+    private static final String TIPO_PRODUTO  = "PRODUTO";
+    private static final String ORIGEM_PADRAO = "0";
+
+    /** Linhas de fabrica do LC (contrato secao 2): a origem nao categoriza nada. */
+    private static final int ID_CATEGORIA_PADRAO    = 1;
+    private static final int ID_SUBCATEGORIA_PADRAO = 1;
+    private static final int ID_FABRICANTE_PADRAO   = 1;
 
     private static final int CFOP_VENDA = 289;
 
@@ -69,6 +75,8 @@ public class TorontoProdutoStep extends StepBase {
         Connection my = ctx.getDestinoConn();
 
         exec(my, "DELETE FROM lc_sistemas.produto");
+        execIgnore(my, "ALTER TABLE lc_sistemas.produto AUTO_INCREMENT = 100000",
+            "reset AI produto");
 
         boolean simples = regimeSimples(ctx);
         Map<Integer, Integer> unidades   = mapaInt(ctx, "mapaUnidadeToronto");
@@ -91,6 +99,7 @@ public class TorontoProdutoStep extends StepBase {
 
         int ins = 0, ign = 0, err = 0;
         int semNome = 0, semBarras = 0, zerados = 0, semNcm = 0;
+        int balancas = 0, fracionados = 0, comFornecedor = 0;
 
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
@@ -100,22 +109,34 @@ public class TorontoProdutoStep extends StepBase {
                 // (so' pRetPIS/pRetCOFINS, que sao percentuais de retencao), e o
                 // cod_cst_Icms, que existe, esta NULL nos 1.079 produtos. Ou seja: a
                 // origem nao tributa nada — quem decide e' o regime do portal.
-                "SELECT p.codigo, p.codigoBarras, p.Descricao, p.valorUnitario,"
-              + " p.NCM, p.cest, p.IDUnidade"
-              + " FROM produto p");
+                "SELECT p.codigo, p.referencia, p.codigoBarras, p.Descricao, p.descAbrev,"
+              + " p.valorUnitario, p.valorCusto, p.NCM, p.cest, p.IDUnidade,"
+              + " p.GENERO, p.Origem, p.LePeso, p.AceitaFracao, p.Desativado"
+              + " FROM produto p WHERE " + TorontoUtil.naoApagado("p"));
 
+            // id_categoria/id_subcategoria/id_fabricante vao na linha de fabrica do LC
+            // (id 1): a origem tem as tabelas, mas MEDIDO em 16/12/2026 elas estao vazias
+            // ou nulas (categorias 0 linhas, IDGrupo NULL nos 1.079, marcas 1 linha).
+            // Decisao do operador: usar os padroes do destino.
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.produto("
               + "tipo_produto, codigo, referencia, codigo_barras, nome, descricao,"
               + " datahora_cadastro, datahora_alteracao,"
-              + " preco_venda, estoque, origem_produto,"
+              + " preco_venda, preco_custo, custo_medio, preco_compra,"
+              + " estoque, estoque_minimo, origem_produto, trib_genero,"
+              + " pode_balanca, pode_fracionado,"
               + " trib_pissaida, trib_cofinssaida,"
-              + " id_cst, id_cfop, id_ncm, id_cest, id_unidade, ativo, id_empresa)"
-              + " VALUES ('" + TIPO_MERCADORIA + "',?,?,?,?,?,"
+              + " id_cst, id_cfop, id_ncm, id_cest, id_unidade, id_fornecedor,"
+              + " id_categoria, id_subcategoria, id_fabricante, ativo, id_empresa)"
+              + " VALUES ('" + TIPO_PRODUTO + "',?,?,?,?,?,"
               + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,"
-              + "?,?,'" + ORIGEM_PADRAO + "',"
+              + "?,?,?,?,"
+              + "?,0,?,?,"
               + "?,?,"
-              + "?," + CFOP_VENDA + ",?,?,?,'1'," + ID_EMPRESA + ")");
+              + "?,?,"
+              + "?," + CFOP_VENDA + ",?,?,?,?,"
+              + ID_CATEGORIA_PADRAO + "," + ID_SUBCATEGORIA_PADRAO + ","
+              + ID_FABRICANTE_PADRAO + ",?," + ID_EMPRESA + ")");
 
             while (rs.next()) {
                 String codigo = TorontoUtil.s(rs.getString("codigo"));
@@ -129,10 +150,13 @@ public class TorontoProdutoStep extends StepBase {
                 if (rs.wasNull()) preco = 0d;
                 if (preco <= 0d) zerados++;
 
-                // O saldo vem do local escolhido; negativo entra ZERADO (decisão do operador).
+                double custo = rs.getDouble("valorCusto");
+                if (rs.wasNull() || custo < 0d) custo = 0d;
+
+                // O saldo vem do local escolhido. O negativo NAO e' zerado aqui: quem zera
+                // e' o AjusteGeralStep, no fim, para todos os sistemas (contrato secao 5).
                 Double saldo = estoques.get(codigo);
                 double estoque = saldo == null ? 0d : saldo.doubleValue();
-                if (estoque < 0d) estoque = 0d;
 
                 String ncm = TorontoUtil.s(rs.getString("NCM"));
                 Integer idNcm = ncm.length() == 8 ? ncms.get(ncm) : null;
@@ -143,21 +167,56 @@ public class TorontoProdutoStep extends StepBase {
 
                 Integer idUnidade = unidades.get(Integer.valueOf(rs.getInt("IDUnidade")));
 
+                // A origem tem uma referencia propria (1.028 dos 1.079 preenchidas); o
+                // codigo nao serve de referencia, sao campos diferentes.
+                String referencia = TorontoUtil.s(rs.getString("referencia"));
+                // descAbrev quase sempre vazia (1 de 1.079): cai no nome.
+                String descricao = TorontoUtil.s(rs.getString("descAbrev"));
+                if (descricao.isEmpty()) descricao = nome;
+
+                // GENERO e' o genero da mercadoria, os 2 primeiros digitos do NCM. MEDIDO
+                // em 16/12/2026: preenchido nos 1.079 e BATE com o NCM nos 1.079 — e' dado
+                // da origem, nao precisa ser derivado.
+                String genero = TorontoUtil.s(rs.getString("GENERO"));
+                if (genero.length() == 1) genero = "0" + genero;
+
+                // Origem do produto: NULL em 976 e '0' em 103 — nacional em todos.
+                String origem = TorontoUtil.s(rs.getString("Origem"));
+                if (origem.isEmpty()) origem = ORIGEM_PADRAO;
+
+                boolean balanca    = TorontoUtil.flag(rs, "LePeso");
+                boolean fracionado = TorontoUtil.flag(rs, "AceitaFracao");
+                if (balanca) balancas++;
+                if (fracionado) fracionados++;
+
+                Integer codNum = toIntOrNull(codigo);
+                Integer idForn = codNum == null ? null : fornecPorProduto.get(codNum);
+                if (idForn != null) comFornecedor++;
+
                 try {
                     int i = 1;
                     pst.setString(i++, fit(codigo, 50));
-                    pst.setString(i++, fit(codigo, 50));
+                    pst.setString(i++, fit(referencia, 50));
                     pst.setString(i++, fit(barras, 15));
                     pst.setString(i++, fit(nome, 250));
-                    pst.setString(i++, fit(nome, 250));
+                    pst.setString(i++, fit(descricao, 250));
                     pst.setDouble(i++, preco);
+                    pst.setDouble(i++, custo);   // preco_custo
+                    pst.setDouble(i++, custo);   // custo_medio
+                    pst.setDouble(i++, custo);   // preco_compra
                     pst.setDouble(i++, estoque);
+                    pst.setString(i++, fit(origem, 1));
+                    pst.setString(i++, fit(genero, 3));
+                    pst.setString(i++, balanca ? "S" : "N");
+                    pst.setString(i++, fracionado ? "S" : "N");
                     pst.setString(i++, TorontoUtil.CST_PIS_COFINS_SEM);
                     pst.setString(i++, TorontoUtil.CST_PIS_COFINS_SEM);
                     setIntOuNulo(pst, i++, idCstPadrao);
                     setIntOuNulo(pst, i++, idNcm);
                     setIntOuNulo(pst, i++, idCest);
                     setIntOuNulo(pst, i++, idUnidade);
+                    setIntOuNulo(pst, i++, idForn);
+                    pst.setString(i++, TorontoUtil.flag(rs, "Desativado") ? "0" : "1");
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
@@ -179,7 +238,8 @@ public class TorontoProdutoStep extends StepBase {
                + " | inseridos=" + ins + " sem nome=" + semNome
                + " | sem codigo de barras=" + semBarras
                + " preco zerado=" + zerados + " sem NCM=" + semNcm
-               + " | fornecedor ligado a produto=" + fornecPorProduto.size());
+               + " | com fornecedor=" + comFornecedor
+               + " de balanca=" + balancas + " fracionados=" + fracionados);
 
         contarInseridos(ctx, ins);
         contarIgnorados(ctx, ign);
@@ -218,7 +278,16 @@ public class TorontoProdutoStep extends StepBase {
         Statement st = null; ResultSet rs = null;
         try {
             st = or.createStatement();
-            rs = st.executeQuery("SELECT pf.IDProduto, pf.IDFonte FROM produtofornecedor pf");
+            // MEDIDO em 16/12/2026: 1.023 ligacoes para 998 produtos — 974 produtos tem UM
+            // fornecedor, 23 tem dois e 1 tem tres. O produto do LC guarda um so', e a
+            // origem nao tem data nessa tabela: o criterio possivel e' a ordem de cadastro
+            // (sr_recno), e fica o ULTIMO cadastrado, que e' o fornecedor mais recente.
+            // O IDProduto daqui e' o produto.codigo, nao o produto.IDProduto (que esta
+            // NULL nos 1.079) — mesma pegadinha do produtoestoque.
+            rs = st.executeQuery(
+                "SELECT pf.IDProduto, pf.IDFonte FROM produtofornecedor pf"
+              + " WHERE " + TorontoUtil.naoApagado("pf")
+              + " ORDER BY pf.sr_recno");
             while (rs.next()) {
                 Integer destino = fornecs.get(Integer.valueOf(rs.getInt(2)));
                 if (destino != null) m.put(Integer.valueOf(rs.getInt(1)), destino);

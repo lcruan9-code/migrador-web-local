@@ -112,4 +112,37 @@ class TorontoRegrasTest {
 
         assertTrue(simples.size() >= 2 && normal.size() >= 2, "as duas tabelas tem conteudo");
     }
+
+    @Test
+    @DisplayName("linha marcada como apagada fica de fora (sr_deleted = 'T')")
+    void linha_apagada_fica_de_fora() {
+        // MEDIDO em 16/12/2026: 2 das 44 notas de saida tem o consumidor marcado como
+        // apagado. Sem o filtro, os 2 viravam cliente no LC.
+        assertEquals("COALESCE(cv.sr_deleted, '') <> 'T'", TorontoUtil.naoApagado("cv"));
+        assertTrue(TorontoUtil.naoApagado("p").contains("p.sr_deleted"));
+    }
+
+    @Test
+    @DisplayName("flag da origem le bit, tinyint e char sem supor o tipo")
+    void flag_aceita_os_tres_tipos() throws Exception {
+        Statement st = h2.createStatement();
+        st.execute("DROP TABLE IF EXISTS flags");
+        st.execute("CREATE TABLE flags(nome VARCHAR(20), v VARCHAR(5))");
+        st.execute("INSERT INTO flags VALUES ('um','1'),('zero','0'),('s','S'),('n','N'),"
+                 + "('t','T'),('f','F'),('vazio',''),('nulo',NULL)");
+        java.sql.ResultSet rs = st.executeQuery("SELECT nome, v FROM flags ORDER BY nome");
+        java.util.Map<String, Boolean> lido = new java.util.HashMap<String, Boolean>();
+        while (rs.next()) lido.put(rs.getString("nome"), Boolean.valueOf(
+            TorontoUtil.flag(rs, "v")));
+        rs.close(); st.close();
+
+        assertTrue(lido.get("um").booleanValue());
+        assertTrue(lido.get("s").booleanValue());
+        assertTrue(lido.get("t").booleanValue());
+        assertEquals(Boolean.FALSE, lido.get("zero"));
+        assertEquals(Boolean.FALSE, lido.get("n"));
+        assertEquals(Boolean.FALSE, lido.get("f"));
+        assertEquals(Boolean.FALSE, lido.get("vazio"));
+        assertEquals(Boolean.FALSE, lido.get("nulo"));
+    }
 }

@@ -43,6 +43,36 @@ final class TorontoUtil {
     static String s(String v) { return v == null ? "" : v.trim(); }
 
     /**
+     * Filtro de linha apagada, para colar no WHERE.
+     *
+     * <p>Esta origem apaga por marcação, não de verdade: a coluna {@code sr_deleted} fica
+     * com {@code 'T'} e a linha continua na tabela. <b>MEDIDO em 16/12/2026:</b> em
+     * {@code consumidorvenda} são 2 linhas marcadas, e <b>as 2 estão entre as 44 notas de
+     * saída</b> — sem este filtro elas viram cliente no LC. Nas outras tabelas do escopo
+     * (produto, fontederecursos, produtoestoque, produtofornecedor) a coluna está vazia
+     * em todas as linhas hoje, mas o filtro vai junto: é a mesma origem.
+     */
+    static final String NAO_APAGADO = "COALESCE(%s.sr_deleted, '') <> 'T'";
+
+    static String naoApagado(String apelido) {
+        return NAO_APAGADO.replace("%s", apelido);
+    }
+
+    /**
+     * Lê um campo de "sim/não" da origem sem supor o tipo.
+     *
+     * <p>Esta origem mistura {@code bit}, {@code tinyint} e {@code char} nas flags
+     * ({@code LePeso}, {@code AceitaFracao}, {@code Desativado}), então {@code getBoolean}
+     * sozinho não serve. Vazio, NULL, {@code 0}, {@code N} e {@code F} são falso.
+     */
+    static boolean flag(ResultSet rs, String coluna) throws SQLException {
+        String v = s(rs.getString(coluna));
+        if (v.isEmpty()) return false;
+        char c = Character.toUpperCase(v.charAt(0));
+        return c != '0' && c != 'N' && c != 'F';
+    }
+
+    /**
      * Cidade/estado a usar quando a linha não traz IBGE que case com o destino: o que o
      * operador escolheu no portal.
      *

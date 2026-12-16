@@ -38,6 +38,8 @@ public class TorontoUnidadeStep extends StepBase {
         Connection my = ctx.getDestinoConn();
 
         exec(my, "DELETE FROM lc_sistemas.unidade WHERE id > " + FIXAS);
+        execIgnore(my, "ALTER TABLE lc_sistemas.unidade AUTO_INCREMENT = "
+            + (FIXAS + 1), "reset AI unidade");
 
         Map<String, Integer> jaExiste = unidadesDoDestino(my);
         Map<Integer, Integer> mapa = new HashMap<Integer, Integer>();

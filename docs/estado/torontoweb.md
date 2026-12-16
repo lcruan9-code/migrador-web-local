@@ -272,3 +272,69 @@ tributacao) se ele pedir.
 
 Nada commitado deste sistema. Último commit do repo: `8496fc7` (espelho do schema v321_19_30_11).
 Commit do sistema TORONTO WEB (ver git log). Anterior: `8496fc7`.
+
+## 4a rodada — auditoria contra o PADRAO do projeto (16/12/2026)
+
+O operador apontou, depois da migracao rodar: *"nao seguiu as regras de criacao dos steps
+como e sanitizado ou como sao feitos os outros steps... a ordem e numero dos ids e tipo de
+produto, muitos pontos estao fora do padrao"*. Estava certo. Em vez de adivinhar, comparei
+os steps do TORONTO com os dos outros sistemas (script de auditoria: para cada tabela de
+cadastro, quais colunas a MAIORIA dos steps grava e o TORONTO nao).
+
+### O que a comparacao mostrou
+
+| achado | medida |
+|---|---|
+| **Nenhum AUTO_INCREMENT reiniciado** | 51 sistemas fazem `produto AUTO_INCREMENT = 100000`; cliente 67, fornecedor 66, unidade 53, ncm 43, cest 35. O TORONTO: **zero**. Os ids do produto saiam em 1..1079 |
+| **`tipo_produto = 'MERCADORIA'`** | so' o TORONTO usava; o projeto inteiro usa **`'PRODUTO'`** (o outro valor e' `'SERVICO'`) |
+| **colunas que a maioria grava e o TORONTO nao** | produto: `preco_custo` 98/102, `id_categoria` 90/102, `estoque_minimo` 70/102, `id_fabricante` 66/102, `pode_balanca` 66/102, `trib_genero` 64/102, `id_fornecedor` 63/102, `pode_fracionado` 53/102, `preco_compra` 51/102. cliente: `numero_cartao` 81/97, `obs` 82/97, `referencia` 63/97, `tipo` 52/97, `nascimento_adi` 56/97. fornecedor: `obs` 74/85 |
+| **estoque negativo zerado no step** | o contrato (secao 5) diz que quem zera e' o `AjusteGeralStep`, no fim, para todos |
+| **`id_fornecedor` calculado e jogado fora** | o step carregava `produtofornecedor` e so' logava o tamanho do mapa |
+
+### Medido na origem antes de corrigir (a origem era bem mais rica do que eu usei)
+
+| coluna da origem | medida | para onde vai |
+|---|---|---|
+| `GENERO` | **1.079 preenchidos, e BATE com os 2 primeiros digitos do NCM nos 1.079** | `trib_genero` (dado da origem, nao derivado) |
+| `referencia` | 1.028 de 1.079 | `referencia` (eu gravava o `codigo` nos dois) |
+| `AceitaFracao` | 100 produtos | `pode_fracionado` |
+| `LePeso` | 0 | `pode_balanca` = N |
+| `Origem` | NULL em 976, `'0'` em 103 | `origem_produto` (nacional em todos) |
+| `valorCusto` | **zerado nos 1.079** | `preco_custo`/`custo_medio`/`preco_compra` (vai 0, mas lido da coluna) |
+| `Desativado` | 0 desativados | `ativo` |
+| `produtofornecedor` | 1.023 ligacoes, 998 produtos, 13 fornecedores; `IDProduto` casa com `produto.codigo` em 1.014 | `id_fornecedor` |
+| `descAbrev` | 1 de 1.079 | `descricao` (cai no nome) |
+
+**`sr_deleted` — o achado que mais pesou.** Esta origem apaga por marcacao: a coluna fica
+`'T'` e a linha continua na tabela. MEDIDO: `consumidorvenda` tem 2 linhas marcadas, e
+**as 2 estao entre as 44 notas de saida** — eu estava migrando registro apagado como
+cliente. O filtro foi para todas as tabelas do escopo.
+
+**Fornecedor do produto, quando ha mais de um:** 974 produtos tem um, 23 tem dois, 1 tem
+tres. A tabela nao tem data; o criterio possivel e' a ordem de cadastro (`sr_recno`), e
+fica o **ultimo cadastrado**.
+
+### Erro meu que o smoke pegou antes de subir
+
+`cliente.complemento` **nao existe** no LC — eu supus. O smoke real reprovou no
+`ClienteStep` e o `validar_colunas` confirmou. O complemento da origem (8 dos 44) foi para
+a `obs`, que e' complementar por definicao.
+
+### Resultado da 4a execucao real
+
+8 steps, **0 erros**, e agora dentro do padrao:
+
+| conferencia | antes | agora |
+|---|---|---|
+| ids do produto | 1..1.079 | **100000..101078** |
+| `tipo_produto` | MERCADORIA | **PRODUTO** nos 1.079 |
+| `trib_genero` | vazio | 87(784), 40(110), 65(26), 61(26)… |
+| `id_fornecedor` | vazio | **13 fornecedores distintos**; 136 caem no PADRAO pelo AjustePosMigracao |
+| `pode_fracionado` | vazio | 100 em S |
+| `referencia` | igual ao codigo | **diferente do codigo nos 1.079** |
+| estoque negativo | zerado no step | **zerado pelo AjusteGeralStep** (0 no arquivo) |
+| cliente apagado | migrava | **fora** (42 linhas validas → 21 + 21 ignorados) |
+| cliente `numero_cartao` / `tipo` / `obs` | vazios | 21 / F19-J4 / 18 |
+| fornecedor `obs` / `ativo` | vazios | 35 / todos ativos |
+
+Portao: build OK | **1.149 testes, 0 falhas** | `validar_colunas` OK | 2 smokes OK.
