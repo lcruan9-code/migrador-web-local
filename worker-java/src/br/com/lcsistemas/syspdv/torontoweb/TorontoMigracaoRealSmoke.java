@@ -33,9 +33,13 @@ public final class TorontoMigracaoRealSmoke {
     };
 
     public static void main(String[] args) throws Exception {
+        // O runner do deploy varre e executa TODO *Smoke sem argumento. Este precisa do
+        // dump do cliente, que nao mora no repo — sem ele, PULA (sai 0). Sair != 0 aqui
+        // reprovou o deploy inteiro em 16/12/2026.
         if (args.length < 1) {
-            System.out.println("uso: TorontoMigracaoRealSmoke <dump.sql> [UF] [idCidade] [idEstado] [REGIME]");
-            System.exit(2);
+            System.out.println("SMOKE PULADO — precisa do dump do cliente."
+                + " uso: TorontoMigracaoRealSmoke <dump.sql> [UF] [idCidade] [idEstado] [REGIME]");
+            return;
         }
         File dump = new File(args[0]);
         if (!dump.isFile()) {
