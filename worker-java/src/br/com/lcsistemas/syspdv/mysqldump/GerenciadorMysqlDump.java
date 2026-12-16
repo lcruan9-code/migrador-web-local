@@ -49,6 +49,18 @@ public class GerenciadorMysqlDump {
 
     private static final String IMAGEM = "mysql:5.7";
 
+    // MEDIDO EM 16/12/2026 (TORONTO WEB, dump de 47 MB gerado por painel web): o cabecalho
+    // dizia "Base: vagner_bo (MariaDB 10.6.7)" e TODO CREATE TABLE trazia
+    // `DEFAULT unhex(replace(uuid(),'-',''))` — default por expressao, que o MariaDB 10.2+
+    // aceita e o MySQL 5.7 nao. Resultado: ERROR 1064 em cada tabela, ERROR 1146 em cada
+    // INSERT, e o restore se declarou "com sucesso" por causa do --force. A migracao so'
+    // morreu no 1o step ("Table 'nfce.unidade' doesn't exist"), sem apontar a causa.
+    // O dump decide a imagem: dialeto de MariaDB so' restaura em servidor MariaDB.
+    private static final String IMAGEM_MARIADB = "mariadb:10.6";
+
+    /** Quantos bytes do inicio do dump lemos para descobrir o dialeto. */
+    private static final int BYTES_CABECALHO = 4096;
+
     // Timeouts (segundos)
     private static final long TIMEOUT_RUN     = 600;    // inclui pull da imagem na 1ª vez
     private static final long TIMEOUT_CURTO   = 30;
@@ -145,6 +157,11 @@ public class GerenciadorMysqlDump {
             return false;
         }
 
+        // O dialeto do dump escolhe a imagem. Sem isso um dump MariaDB entra pela metade
+        // num servidor MySQL (ver IMAGEM_MARIADB). As flags abaixo (--sql-mode,
+        // --lower-case-table-names, --max-allowed-packet) valem nos dois servidores.
+        final String imagem = escolherImagem(sqlFile, log);
+
         // 1. docker run -d com retry de porta (Windows/WinNAT pode reservar faixas)
         int porta = -1;
         for (int tentativa = 1; tentativa <= 8 && porta < 0; tentativa++) {
@@ -164,7 +181,7 @@ public class GerenciadorMysqlDump {
                 "-e", "MYSQL_ROOT_PASSWORD=" + config.getMysqlOrigemSenha(),
                 "-e", "MYSQL_DATABASE=" + config.getMysqlOrigemDatabase(),
                 "-p", "127.0.0.1:" + p + ":3306",
-                IMAGEM,
+                imagem,
                 // sql_mode não-estrito NO SERVIDOR (arg do mysqld, sem shell/aspas): tolera
                 // truncamento em vez de abortar (ERROR 1406/1366) — evita o inferno de aspas
                 // de um --init-command dentro do sh -c.
@@ -261,6 +278,18 @@ public class GerenciadorMysqlDump {
             log.log("[MysqlDump] ❌ O servidor caiu durante o restore (\"server has gone away\"):"
                 + " o dump entrou pela metade. Causa tipica: uma linha maior que o"
                 + " max_allowed_packet, ou falta de memoria no container.");
+            return false;
+        }
+        // Mesmo motivo do "server has gone away": ERROR 1064 em CREATE TABLE nao e' erro
+        // residual, e' o servidor nao entendendo o dialeto do dump — a tabela nao nasce e
+        // todo INSERT dela vira ERROR 1146. O --force engole os dois e sai 0. Falhar aqui,
+        // nomeando a causa, custa um log; deixar passar custa a migracao inteira.
+        int sintaxe = contarErrosDeSintaxe(rest.out);
+        if (sintaxe > 0) {
+            log.log("[MysqlDump] ❌ O servidor nao entendeu o dump: " + sintaxe
+                + " tabela(s) nao foram criadas (ERROR 1064). Isso e' incompatibilidade de"
+                + " dialeto, nao erro residual — confira se o dump e' MariaDB e a imagem"
+                + " usada foi " + IMAGEM_MARIADB + ".");
             return false;
         }
         log.log("[MysqlDump] ✅ Dump restaurado com sucesso.");
@@ -714,6 +743,51 @@ public class GerenciadorMysqlDump {
         if (saida == null) return false;
         String s = saida.toLowerCase();
         return s.contains("server has gone away") || s.contains("lost connection to mysql server");
+    }
+
+    /**
+     * Quantas linhas da saida do cliente sao erro de SINTAXE (ERROR 1064).
+     *
+     * <p>Conta so' o 1064 de proposito. Os outros erros que o {@code --force} engole sao
+     * residuais e esperados em dump de cliente (1215 ordem de FK, 1406/1366 truncamento,
+     * 1146 em cascata). O 1064 nunca e' residual: o servidor nao entendeu o comando.
+     */
+    static int contarErrosDeSintaxe(String saida) {
+        if (saida == null) return 0;
+        int n = 0;
+        for (String linha : saida.split("\\R")) {
+            if (linha.contains("ERROR 1064")) n++;
+        }
+        return n;
+    }
+
+    /**
+     * Imagem do container, decidida pelo cabecalho do dump.
+     *
+     * <p>Dump de MariaDB so' restaura em MariaDB. Na duvida (arquivo ausente, ilegivel, ou
+     * sem a marca) fica no {@link #IMAGEM}, que e' o que os demais sistemas ja usam.
+     */
+    static String escolherImagem(File sqlFile, LogCallback log) {
+        if (sqlFile == null || !sqlFile.isFile()) return IMAGEM;
+        byte[] buf = new byte[BYTES_CABECALHO];
+        int lidos;
+        try (java.io.InputStream in = new java.io.FileInputStream(sqlFile)) {
+            lidos = in.read(buf);
+        } catch (java.io.IOException e) {
+            LOG.warning("[GerenciadorMysqlDump] escolherImagem: " + e.getMessage());
+            return IMAGEM;
+        }
+        if (lidos <= 0) return IMAGEM;
+        String cabecalho = new String(buf, 0, lidos, java.nio.charset.StandardCharsets.ISO_8859_1)
+                .toLowerCase();
+        if (cabecalho.contains("mariadb")) {
+            if (log != null) {
+                log.log("[MysqlDump] Dump e' MariaDB (visto no cabecalho) — usando "
+                    + IMAGEM_MARIADB + " em vez de " + IMAGEM + ".");
+            }
+            return IMAGEM_MARIADB;
+        }
+        return IMAGEM;
     }
 
     private static String abbrev(String s) {

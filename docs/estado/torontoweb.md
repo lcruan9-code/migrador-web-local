@@ -137,11 +137,47 @@ Wire-up: `config/RegistroSistemas.java` (origem mysqldump, schema `nfce`),
 5. O `produtoprecobase` (1.003 linhas) **nao e' fonte de preco** - provado contra o
    relatorio do cliente. Se um dia precisarem dele, o papel dele continua desconhecido.
 
+## 1a tentativa real (job nº 9, 16/12/2026 10:28) — FALHOU no restore
+
+Config usada: UF=MG, Cidade=IPATINGA, **Regime=SIMPLES**, id_estado=11, id_cidade=2686.
+Upload OK (47 MB em 6 partes). Morreu no `UnidadeStep`:
+`Table 'nfce.unidade' doesn't exist`.
+
+**Causa (medida, nao suposta):** o dump e' **MariaDB**, o container era **mysql:5.7**.
+O cabecalho do arquivo diz `-- Base: vagner_bo (MariaDB 10.6.7)`, e todo `CREATE TABLE`
+traz `DEFAULT unhex(replace(uuid(),'-','')) COMMENT 'id uuid'` — default por expressao,
+que o MariaDB 10.2+ aceita e o MySQL 5.7 nao. Dai `ERROR 1064` em cada tabela e
+`ERROR 1146` em cada INSERT, em cascata. O inventario do executor passou porque ele
+subiu MariaDB 10.6.28; a migracao real nao.
+
+**Segundo defeito, independente:** o `mysql --force` sai com 0 mesmo assim, entao o
+worker logou `✅ Dump restaurado com sucesso` com o banco praticamente vazio. Mesma
+armadilha do incidente de 20/10 (`perdeuOServidor`), em outra forma.
+
+**Corrigido em `GerenciadorMysqlDump`:**
+
+| mudanca | o que faz |
+|---|---|
+| `escolherImagem(sqlFile)` | le os 4 KB iniciais; se o cabecalho tem "mariadb", usa `mariadb:10.6`, senao fica em `mysql:5.7` (os 20+ sistemas em producao nao mudam) |
+| `contarErrosDeSintaxe(saida)` | conta so' `ERROR 1064`; > 0 reprova o restore nomeando a causa. 1215/1406/1366/1146 continuam tolerados — e' para isso que o `--force` existe |
+
+Provado com container descartavel `mariadb:10.6` (porta 53217, removido depois):
+`MYSQL_ROOT_PASSWORD`/`MYSQL_DATABASE` sao honrados, `lower_case_table_names=1`,
+`max_allowed_packet=536870912` e `sql_mode=NO_ENGINE_SUBSTITUTION` aplicam, e o DDL
+exato que quebrava criou a tabela e inseriu.
+
+Testes: `DialetoDoDumpTest` (7 casos) — suite 1.140 -> **1.147, 0 falhas**.
+
 ## PROXIMA ACAO EXATA
 
-Rodar a migracao de verdade contra `vagner_bo_2026-12-15_painel_v3.sql` pelo portal
-(sistema "Toronto Web", UF=MG, cidade IPATINGA, regime a confirmar com o operador) e
-conferir os numeros contra a tabela "Numeros medidos na origem" acima.
+Repetir o job pelo portal com a MESMA config do job nº 9 (Toronto Web, MG, IPATINGA,
+**SIMPLES**) e conferir contra a tabela "Numeros medidos na origem" acima.
+Na 1a vez o Docker vai baixar a imagem `mariadb:10.6` — o passo do container demora
+alguns minutos a mais, so' nessa rodada.
+
+Atencao a uma pendencia nova do proprio dump: o cabecalho avisa
+`tabelas bloqueadas pelo painel ficam sem dados`. Se algum step vier com 0 inseridos,
+conferir essa lista no fim do .sql antes de culpar o mapeamento.
 
 ## Ultimo ponto seguro
 
