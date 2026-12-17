@@ -61,7 +61,7 @@ public class HiperProdutoStep extends StepBase {
             br.com.lcsistemas.syspdv.hiper.HiperVariante.detectar(ms);
         ctx.put(br.com.lcsistemas.syspdv.hiper.HiperVariante.CHAVE, variante);
 
-        Map<String, String>  mapaBarras  = carregarBarras(ms, variante);
+        Map<String, java.util.List<String>> mapaBarras = carregarBarras(ms, variante);
         Map<String, Double>  mapaEstoque = carregarEstoque(ms, variante);
         java.util.Set<String> unidadesPesaveis = carregarUnidadesPesaveis(ms);
         br.com.lcsistemas.syspdv.hiper.HiperTributacao trib =
@@ -123,9 +123,8 @@ public class HiperProdutoStep extends StepBase {
                 String referencia = !refVar.isEmpty() ? refVar : refP;
 
                 String key = idProd + "|" + idVar;
-                String barras = mapaBarras.get(key);
-                if (barras == null) barras = "";
-                if (barras.length() > 14) barras = "";   // SCRIPT: >14 → limpa (corretor GTIN cuida do resto)
+                // Uma linha de produto POR codigo de barras valido — ver barrasQueViramProduto.
+                java.util.List<String> barrasDoProduto = barrasQueViramProduto(mapaBarras.get(key));
                 Double est = mapaEstoque.get(key);
                 double estoque = est != null ? clamp(est) : 0.0;
 
@@ -146,6 +145,8 @@ public class HiperProdutoStep extends StepBase {
                 Integer idCest = mapaCest.get(idNcmRaw);         // cest mapeado pelo código NCM COM pontos
                 Integer idForW = mapaForn.get(idForn);
 
+                for (int b = 0; b < barrasDoProduto.size(); b++) {
+                String barras = barrasDoProduto.get(b);
                 try {
                     pst.setString(1, fit(codigo, 50));
                     pst.setString(2, fit(referencia, 50));
@@ -177,6 +178,7 @@ public class HiperProdutoStep extends StepBase {
                     err++;
                 }
                 if ((ins + err) % 500 == 0) { try { my.commit(); } catch (SQLException ex) {} }
+                }
             }
             my.commit();
         } catch (SQLException e) {
@@ -253,9 +255,20 @@ public class HiperProdutoStep extends StepBase {
         }
     }
 
-    private Map<String, String> carregarBarras(Connection ms,
+    /**
+     * (id_produto|id_variacao) &rarr; TODOS os sinonimos distintos, melhor primeiro.
+     *
+     * <p>Nesta origem o mesmo produto tem varios sinonimos: o codigo interno E os EANs. No
+     * produto 10310 vinham, nesta ordem, "10310" (interno) e "7896557308187" (EAN). Na base
+     * medida: 6.971 codigos de 4 digitos convivendo com 11.115 EANs — por isso a lista sai
+     * ordenada por {@link #pontuarBarras}, e nao na ordem do SELECT.
+     *
+     * <p>Ate' 17/12/2026 so' o melhor era guardado e os demais EANs sumiam da migracao
+     * (relato do Ruan: o 4740 MUCILON tem 7891000035832 E 7891000356890).
+     */
+    private Map<String, java.util.List<String>> carregarBarras(Connection ms,
             br.com.lcsistemas.syspdv.hiper.HiperVariante variante) {
-        Map<String, String> m = new HashMap<>();
+        Map<String, java.util.List<String>> m = new HashMap<>();
         Statement st = null; ResultSet rs = null;
         try {
             st = ms.createStatement();
@@ -269,18 +282,52 @@ public class HiperProdutoStep extends StepBase {
                 cb = cb.trim();
                 if (cb.isEmpty()) continue;
                 String key = s(rs.getString("idp")) + "|" + s(rs.getString("idv"));
-                // NAO e' "o primeiro vence". Nesta origem o mesmo produto tem varios
-                // sinonimos: o codigo interno E o EAN. No produto 10310 vinham, nesta ordem,
-                // "10310" (interno) e "7896557308187" (EAN) — e o primeiro ganhava. O produto
-                // ia para o LC com o codigo interno no campo de barras, o corretor de GTIN
-                // reprovava e limpava, e o operador via "faltou codigo de barras".
-                // Na base medida: 6.971 codigos de 4 digitos convivendo com 11.115 EANs.
-                String atual = m.get(key);
-                if (atual == null || pontuarBarras(cb) > pontuarBarras(atual)) m.put(key, cb);
+                java.util.List<String> lista = m.get(key);
+                if (lista == null) { lista = new java.util.ArrayList<String>(); m.put(key, lista); }
+                if (!lista.contains(cb)) lista.add(cb);
             }
         } catch (SQLException e) { LOG.warning("[HiperProdutoStep] carregarBarras: " + e.getMessage()); }
         finally { close(rs); close(st); }
+        // Melhor primeiro: o produto sem nenhum GTIN valido migra com o sinonimo mais
+        // parecido com codigo de barras, nao com o que o SELECT devolveu antes.
+        for (java.util.List<String> lista : m.values()) {
+            java.util.Collections.sort(lista, new java.util.Comparator<String>() {
+                @Override public int compare(String a, String b) {
+                    return pontuarBarras(b) - pontuarBarras(a);
+                }
+            });
+        }
         return m;
+    }
+
+    /**
+     * Os codigos de barras que viram, cada um, uma linha de produto.
+     *
+     * <p>REGRA DO RUAN, 17/12/2026: um produto do HIPER com mais de um codigo de barras vira
+     * um produto do LC <b>por codigo de barras</b>, com o <b>mesmo estoque</b> em cada — o
+     * caso do 4740 MUCILON (7891000035832 e 7891000356890). A soma do estoque no destino
+     * fica maior que a da origem: e' o preco da regra, e foi decisao dele.
+     *
+     * <p>So' multiplica por GTIN que o {@link GtinValidator} aprova (comprimento E digito
+     * verificador). Sem esse filtro, o codigo interno de 4 digitos e o EAN com DV errado
+     * criariam um produto repetido que o corretor do AjusteGeral deixaria sem codigo de
+     * barras nenhum. Produto sem GTIN valido continua com uma linha so'.
+     */
+    static java.util.List<String> barrasQueViramProduto(java.util.List<String> sinonimos) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        if (sinonimos == null || sinonimos.isEmpty()) { out.add(""); return out; }
+        for (int i = 0; i < sinonimos.size(); i++) {
+            String cb = sinonimos.get(i);
+            if (cb.length() > 14) continue;              // SCRIPT: >14 nao e' codigo de barras
+            if (GtinValidator.valido(cb) && !out.contains(cb)) out.add(cb);
+        }
+        if (out.isEmpty()) {
+            // Nenhum GTIN de verdade: uma linha so', com o melhor palpite. O corretor de
+            // GTIN do AjusteGeral e' quem decide se ele fica no campo ou vai para referencia.
+            String melhor = sinonimos.get(0);
+            out.add(melhor.length() > 14 ? "" : melhor);
+        }
+        return out;
     }
 
     /** saldo_estoque: (id_produto|id_variacao) → SUM(quantidade) de todos os locais. */

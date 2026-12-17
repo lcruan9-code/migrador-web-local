@@ -79,11 +79,24 @@ public final class HiperVariante {
      * <p>Na geração antiga cai em {@code referencia_interna_produto}, que é o identificador
      * que o operador conhece naquele sistema. Sem isso o produto entraria sem código e o
      * cliente não reconheceria o próprio cadastro.
+     *
+     * <p><b>E, se esse campo estiver vazio, vale o {@code id_produto}</b> — MEDIDO no backup
+     * do cliente de 16/12/2026 (geração antiga, 4.878 produtos): a
+     * {@code referencia_interna_produto} está vazia em <b>7.342 das 7.355 linhas</b>, ou
+     * seja, quase todo o cadastro ia para o LC sem código nenhum. O {@code id_produto} é o
+     * que a própria tela do Hiper mostra como código do produto (o "4740" do MUCILON no
+     * print do Ruan), então é ele o identificador que o operador reconhece.
+     *
+     * <p>O mesmo COALESCE vale na geração nova: onde {@code produto.codigo} está preenchido
+     * nada muda (no backup de jul/2026 estava em 100% dos 12.211), e onde estiver vazio o
+     * produto deixa de entrar sem código.
      */
     public String exprCodigoProduto() {
-        return temCodigoProduto
+        String preferido = temCodigoProduto
             ? "CAST(p.codigo AS VARCHAR(60))"
             : "CAST(p.referencia_interna_produto AS VARCHAR(60))";
+        return "COALESCE(NULLIF(LTRIM(RTRIM(" + preferido + ")), ''), "
+             + "CAST(p.id_produto AS VARCHAR(60)))";
     }
 
     /**

@@ -13,6 +13,17 @@ package br.com.lcsistemas.syspdv.hiper;
  */
 public class HiperVarianteSmoke {
 
+    /**
+     * O molde da expressao: o campo preferido, e o {@code id_produto} quando ele vem vazio.
+     *
+     * <p>O id de reserva entrou em 17/12/2026: no backup do cliente de 16/12 a
+     * {@code referencia_interna_produto} estava vazia em 7.342 das 7.355 linhas e quase todo
+     * o cadastro ia para o LC <b>sem codigo nenhum</b>. O {@code id_produto} e' o que a tela
+     * do Hiper mostra como codigo do produto.
+     */
+    private static final String COALESCE_ID =
+        "COALESCE(NULLIF(LTRIM(RTRIM(@)), ''), CAST(p.id_produto AS VARCHAR(60)))";
+
     private static int falhas = 0;
 
     public static void main(String[] args) {
@@ -33,7 +44,8 @@ public class HiperVarianteSmoke {
         check(v.temCodigoProduto(), "reconhece que tem produto.codigo");
         eq(" AND v.excluido = 0 ", v.filtroExcluido("AND", "v."), "filtro com alias");
         eq(" WHERE excluido = 0 ", v.filtroExcluido("WHERE", ""),  "filtro sem alias");
-        eq("CAST(p.codigo AS VARCHAR(60))", v.exprCodigoProduto(), "codigo vem de produto.codigo");
+        eq(COALESCE_ID.replace("@", "CAST(p.codigo AS VARCHAR(60))"), v.exprCodigoProduto(),
+           "codigo vem de produto.codigo, com id_produto de reserva");
         check(v.descricao().contains("NOVA"), "descricao diz NOVA");
     }
 
@@ -42,7 +54,7 @@ public class HiperVarianteSmoke {
         HiperVariante v = HiperVariante.paraTeste(false, false);
         eq("", v.filtroExcluido("AND", "v."), "sem excluido o filtro SOME (nao vira 'AND 1=1')");
         eq("", v.filtroExcluido("WHERE", ""),  "idem sem alias");
-        eq("CAST(p.referencia_interna_produto AS VARCHAR(60))", v.exprCodigoProduto(),
+        eq(COALESCE_ID.replace("@", "CAST(p.referencia_interna_produto AS VARCHAR(60))"), v.exprCodigoProduto(),
            "codigo cai em referencia_interna_produto");
         check(v.descricao().contains("ANTIGA"), "descricao diz ANTIGA");
         check(v.descricao().contains("referencia_interna_produto"),
@@ -53,7 +65,7 @@ public class HiperVarianteSmoke {
         System.out.println("\n=== combinacao que nenhum backup em maos produz ===");
         HiperVariante v = HiperVariante.paraTeste(true, false);
         eq(" AND excluido = 0 ", v.filtroExcluido("AND", ""), "usa o que achou: filtra");
-        eq("CAST(p.referencia_interna_produto AS VARCHAR(60))", v.exprCodigoProduto(),
+        eq(COALESCE_ID.replace("@", "CAST(p.referencia_interna_produto AS VARCHAR(60))"), v.exprCodigoProduto(),
            "usa o que achou: sem produto.codigo");
         check(v.descricao().contains("MISTA"), "avisa que e' combinacao desconhecida");
     }

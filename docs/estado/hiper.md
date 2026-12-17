@@ -242,6 +242,68 @@ O navegador mantém keep-alive entre as partes, então o caminho real é o de ci
 retentativa continua sendo o que salva quando a conexão da vez é a ruim — e foi exatamente
 a PRIMEIRA requisição grande, em conexão fria, que matava o upload antes.
 
+## 17/12/2026 — um produto por código de barras
+
+**Relato do Ruan, com print da tela do Hiper 2017:** o produto `4740 - MUCILON MULTICEREAIS
+NESTLE SACHE 360G` tem **dois** códigos de barras (`7891000035832` e `7891000356890`) e só
+um chegava ao LC.
+
+**Regra que ele decidiu:** cada código de barras vira **um produto do LC**, com o **mesmo
+estoque** em cada. Consequência aceita por ele: a soma do estoque no destino fica maior que
+a da origem.
+
+**Como ficou** (`HiperProdutoStep.barrasQueViramProduto`):
+
+- Multiplica só por código que o `GtinValidator` aprova — comprimento (8/12/13/14) **e**
+  dígito verificador. Sem esse filtro o código interno de 4 dígitos (6.971 deles na base de
+  julho) e o EAN com DV errado criariam um produto repetido que o corretor do
+  `AjusteGeralStep` deixaria **sem código de barras nenhum**.
+- Produto sem nenhum GTIN válido continua com **uma** linha, com o melhor palpite — o
+  corretor decide se ele fica no campo ou vai para `referencia`.
+- O mesmo EAN repetido na origem não duplica.
+- `codigo`, `nome`, preços, estoque e FKs são iguais em todas as linhas. `produto.codigo` do
+  destino não tem índice único, então repetir é aceito pelo banco.
+
+**Provado por** `HiperProdutoBarrasSmoke` (novo): monta a origem `dbo` em H2 com o caso do
+MUCILON, roda o `HiperProdutoStep` de verdade contra o `banco_novo` e confere as 7 linhas que
+saem dos 6 produtos. Mais o `HiperBarrasSmoke`, que ganhou 7 conferências da regra.
+
+### Contra o backup real do cliente (`Hiper.bak` de 16/12/2026, 3,6 GB)
+
+Restaurado em container efêmero (`mssql/server:2022-latest`, porta 14399 — nunca 1433/1434) e
+o `HiperProdutoStep` rodado contra ele:
+
+| | |
+|---|---|
+| pares (produto, variação) na origem | 4.878 |
+| **linhas de produto no destino** | **7.355** (0 ignorado, 0 erro) |
+| códigos com mais de uma linha | 1.052 |
+| linhas com `codigo_barras` preenchido | 7.349 |
+| o mesmo EAN em produtos diferentes | **0** |
+
+O **4740 MUCILON** saiu exatamente como na tela do Hiper: duas linhas, `7891000035832` e
+`7891000356890`, mesmo código, mesmo preço e mesmo estoque.
+
+**Os 20 que faltam para o total "teórico" de 7.375.** Contando só comprimento + dígito
+verificador dariam 6.167 GTINs; com a **4ª regra do `GtinValidator` — prefixo GS1 nos 3
+primeiros dígitos** — são 6.120. Os 47 reprovados são **DUN-14 e UPC-A legítimos**
+(`17891645107199` tem prefixo lido como "178" porque o 1º dígito do GTIN-14 é o indicador de
+embalagem; `602883933576` é UPC-A, que em GTIN-13 seria "060…"). 27 deles eram o único código
+do seu produto, que por isso ficou com uma linha só. **Isso é limitação do validador global,
+não da regra nova, e vale para todos os sistemas** — mexer nele é decisão à parte.
+
+## 17/12/2026 — produto sem código: 7.342 de 7.355
+
+Achado na mesma medição. Esta base é da **geração antiga** do Hiper: não tem `produto.codigo`,
+e o worker caía em `referencia_interna_produto` — que está **vazia em 7.342 das 7.355 linhas**.
+Quase todo o cadastro ia para o LC sem código, e o operador não reconheceria o próprio produto.
+
+`HiperVariante.exprCodigoProduto` passou a ter o **`id_produto` como reserva**
+(`COALESCE(NULLIF(TRIM(preferido),''), id_produto)`), que é o número que a tela do Hiper
+mostra como código — o "4740" do print. Depois da correção: **0 produto sem código**, 4.877
+códigos distintos. Onde o campo preferido está preenchido nada muda (no backup de jul/2026,
+`produto.codigo` estava em 100% dos 12.211).
+
 ## PRÓXIMA AÇÃO EXATA
 
 Nada pendente no HIPER. Se aparecer outro cliente Hiper, o caminho é o mesmo: `.BAK` no
