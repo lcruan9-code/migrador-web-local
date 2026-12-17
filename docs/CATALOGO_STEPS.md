@@ -55,6 +55,7 @@
 | datacaixatopmaster | datacaixa | firebird (padrão) | MigracaoDatacaixa | Categoria Cliente Empresa Fiscal Fornecedor Produto Receber Unidade |
 | digisat (alt: excel) | digisat | mysql | MigracaoDigisat | Cest Cliente CstCfop Estoque Fornecedor Ncm Produto Unidade |
 | ecocentauro | ecocentauro | firebird (padrão) | MigracaoEcoCentauro | Categoria Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Subcategoria Unidade |
+| satfacil | satfacil | firebird (padrão) | MigracaoSatfacil | Categoria Cest Cliente Fabricante Fornecedor Ncm Pagar Produto Receber Unidade |
 | esystem | esystem | sqlserver | MigracaoEsystem | Categoria Cest Cliente CstCfop Fabricante Fornecedor Ncm Produto Receber Unidade |
 | erpretaguarda | erpretaguarda | firebird (padrao) | MigracaoErpRetaguarda | Categoria Cest Cliente Fabricante Fornecedor Ncm Produto Receber Unidade |
 | exata | exata | firebird (padrão) | MigracaoExata | Cadastro Categoria Cest Cliente Fornecedor Ncm Pagar Pessoa Produto Receber Unidade |

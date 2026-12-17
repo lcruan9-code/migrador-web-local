@@ -53,6 +53,7 @@ export const SISTEMAS: Sistema[] = [
   { value: "gfil",     grupo: "firebird",  label: "GFIL",                   arquivo: ".FDB liberado",  sigla: "GF" },
   { value: "sief",     grupo: "firebird",  label: "SIEF",                   arquivo: ".FDB / .FBK",    sigla: "SI" },
   { value: "megasys",  grupo: "firebird",  label: "MEGASYS (Santana Soft.)", arquivo: ".FDB / .FBK",   sigla: "MG" },
+  { value: "satfacil", grupo: "firebird",  label: "SAT Facil",              arquivo: ".FDB / .FBK",    sigla: "SB" },
   // Promovido de SISTEMAS_CATALOGADOS ("Incompleto", 4 migracoes a mao) em 24/11/2026. Nao e'
   // preciso tirar do arquivo gerado: a linha 254 deste arquivo ja' filtra o catalogado que virou
   // implementado, e a tarja sobe para "Ok" sozinha.

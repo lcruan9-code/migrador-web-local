@@ -892,6 +892,16 @@ public final class FabricaMigracao {
             );
         }
 
+        if ("satfacil".equalsIgnoreCase(sistema)) {
+            // SAT FACIL (Firebird 2.5, ODS 11) - PRODUTOS (cadastro, preco, custo e estoque
+            // juntos) + SECAO/UNIDADES/FABRICANTES + NCM e CEST tirados do proprio produto,
+            // CLIENTES, FORNECEDORES, CONTAS_RECEBER e CONTAS_PAGAR. A origem nao tem CST
+            // de ICMS nem liga produto a PERFIL_FISCAL: a tributacao sai do REGIME do portal.
+            return Arrays.<AdaptadorMigracao>asList(
+                new br.com.lcsistemas.syspdv.satfacil.MigracaoSatfacil(ctx, listener, cancelCheck)
+            );
+        }
+
         if ("ecocentauro".equalsIgnoreCase(sistema)) {
             // ECO CENTAURO (Firebird, arquivo com extensao .ECO) — PRODUTO (TESTPRODUTOGERAL +
             // TESTPRODUTO por empresa) / CLIENTE (TRECCLIENTEGERAL) / FORNECEDOR (TPAGFORNECEDOR)
