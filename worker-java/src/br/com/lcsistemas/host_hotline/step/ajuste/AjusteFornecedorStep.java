@@ -88,6 +88,9 @@ public class AjusteFornecedorStep extends AjusteBase {
             if (isNull(r.get("obs")))              r.put("obs", "");
             if (isNull(r.get("ativo")))            r.put("ativo", 1);
 
+            // ANTES da mascara: depois dela o campo deixa de estar vazio e o resgate nao agiria.
+            resgatarTelefoneMem(r, "fone", "fax");
+
             String fone = safeStr(r.get("fone"));
             String fax  = safeStr(r.get("fax"));
             if (fone.isEmpty()) r.put("fone", "(  )     -    ");

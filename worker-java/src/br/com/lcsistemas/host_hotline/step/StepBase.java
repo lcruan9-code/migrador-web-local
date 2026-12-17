@@ -494,4 +494,223 @@ public abstract class StepBase implements MigracaoStep {
     public static final String TIPO_FORNECEDOR_VAZIO =
         "tipo_fornecedor IS NULL OR TRIM(tipo_fornecedor) = '' "
         + "OR UPPER(TRIM(tipo_fornecedor)) = 'SEL'";
+    // =========================================================================
+    //  RESGATE DE TELEFONE DA OBSERVACAO — memoria e SQL
+    //  CÓPIA do syspdv/step/StepBase pelo isolamento do pacote host_hotline. Se a regra
+    //  mudar lá, muda aqui: o LeitorBlingTest/AjusteTelefoneTest cobre as duas.
+    // =========================================================================
+    /**
+     * Rotulos de telefone que os steps de origem gravam na observacao.
+     *
+     * <p>MEDIDO em 17/12/2026 sobre os 103 adaptadores: FONE (33 ocorrencias), CONTATO (23),
+     * TELEFONE (14), FONE-1 (9), TEL (7), TEL-1, CELULAR, CEL, FAX, TEL3, FONE1, FONE-2 —
+     * com e sem espaco antes dos dois pontos. As alternativas longas vem primeiro para
+     * "TELEFONE" nao ser consumido por "TEL".
+     */
+    private static final String ROTULOS_TELEFONE =
+        "TELEFONES|TELEFONE|CELULARES|CELULAR|WHATSAPP|WHATS|CONTATOS|CONTATO"
+        + "|FONES|FONE|TELS|TEL|CEL|ZAP|FAX";
+    /** O rotulo, e o valor ate' o fim da linha OU ate' o proximo rotulo (ha' obs com
+     *  "FONE: 5133334444 CEL: 51999887766" numa linha so'). */
+    private static final java.util.regex.Pattern ROTULO_TELEFONE = java.util.regex.Pattern.compile(
+        "(?i)\\b(" + ROTULOS_TELEFONE + ")\\s*-?\\s*\\d?\\s*:\\s*"
+        + "([^\\r\\n;|]*?)(?=\\s*\\b(?:" + ROTULOS_TELEFONE + ")\\s*-?\\s*\\d?\\s*:|[\\r\\n;|]|$)");
+
+    /**
+     * Telefones achados numa observacao: <code>[0]</code> fixo, <code>[1]</code> celular,
+     * <code>[2]</code> fax — string vazia onde nao ha.
+     *
+     * <p>So entra o que PARECE telefone: 8 a 11 digitos depois do {@code limparTelefone}.
+     * E' esse filtro que descarta "CONTATO: Joao da Silva" (nome, nao numero) e um CNPJ de
+     * 14 digitos, sem precisar de lista de excecao.
+     */
+    protected static String[] telefonesDaObs(String obs) {
+        String[] out = { "", "", "" };
+        if (obs == null || obs.isEmpty()) return out;
+        java.util.regex.Matcher m = ROTULO_TELEFONE.matcher(obs);
+        while (m.find()) {
+            String rotulo = m.group(1).toUpperCase(java.util.Locale.ROOT);
+            // Os digitos se contam no valor CRU: o limparTelefone tira DDD duplicado e
+            // prefixo, entao um CNPJ de 14 digitos sairia dele com 11 e passaria por
+            // telefone (pego pelo AjusteTelefoneTest em 17/12/2026).
+            int digitos = extrairNumeros(m.group(2)).length();
+            if (digitos < 8 || digitos > 11) continue;
+            String numero = limparTelefone(m.group(2), 14);
+            if (numero.isEmpty()) continue;
+            int alvo = rotulo.startsWith("FAX") ? 2
+                     : (rotulo.startsWith("CEL") || rotulo.startsWith("WHATS") || rotulo.equals("ZAP")) ? 1
+                     : 0;
+            if (out[alvo].isEmpty()) out[alvo] = numero;
+        }
+        // O campo principal nunca fica vazio havendo numero: sem fixo, o celular sobe. Deixar
+        // "Fone" em branco com o celular na coluna de tras repete o defeito que isto corrige.
+        if (out[0].isEmpty() && !out[1].isEmpty()) { out[0] = out[1]; out[1] = ""; }
+        return out;
+    }
+
+    /**
+     * Poe na COLUNA PROPRIA o telefone que o step de origem deixou so' na observacao.
+     *
+     * <p>Por que aqui e nao em cada step: em 17/12/2026, 17 steps de fornecedor e 5 de
+     * cliente liam telefone da origem e gravavam so' na obs (o .txt do setor faz isso, e o
+     * step copiava). Corrigir os 22 INSERTs um a um renumera os binds em silencio — a
+     * armadilha que ja derrubou migracao antes. Aqui a regra vale para TODOS os sistemas,
+     * inclusive os que ainda nao existem, porque o AjusteGeral roda no fim de todos.
+     *
+     * <p>Nunca sobrescreve campo ja preenchido e NUNCA apaga a obs: ela e' complementar
+     * (historico), nao substituta. Idempotente — rodar duas vezes nao muda nada.
+     */
+    protected void resgatarTelefoneMem(java.util.Map<String,Object> r, String campoPrincipal, String campoSecundario) {
+        String principal  = txt(r.get(campoPrincipal));
+        String secundario = txt(r.get(campoSecundario));
+        if (!principal.isEmpty() && !secundario.isEmpty()) return;
+
+        String[] tel = telefonesDaObs(txt(r.get("obs")));
+        if (principal.isEmpty() && !tel[0].isEmpty()) r.put(campoPrincipal, tel[0]);
+        if (secundario.isEmpty()) {
+            String s = !tel[1].isEmpty() ? tel[1] : tel[2];
+            if (!s.isEmpty()) r.put(campoSecundario, s);
+        }
+    }
+
+    /** Versao SQL (destino MySQL/H2 real) do {@link #resgatarTelefoneMem}. */
+    protected void resgatarTelefoneSql(Connection c, String tabela, String campoPrincipal, String campoSecundario) {
+        java.sql.Statement st = null; java.sql.ResultSet rs = null;
+        java.util.List<String[]> pend = new java.util.ArrayList<>();
+        try {
+            st = c.createStatement();
+            rs = st.executeQuery("SELECT id, COALESCE(" + campoPrincipal + ",''), COALESCE("
+                + campoSecundario + ",''), COALESCE(obs,'') FROM " + tabela
+                // O WHERE e' so' para nao ler a tabela inteira: quem decide e' o Java abaixo.
+                + " WHERE COALESCE(" + campoPrincipal + ",'') = '' OR COALESCE(" + campoSecundario + ",'') = ''");
+            while (rs.next()) {
+                String id = String.valueOf(rs.getInt(1));
+                String principal = rs.getString(2), secundario = rs.getString(3), obs = rs.getString(4);
+                String[] tel = telefonesDaObs(obs);
+                String novoP = (principal == null || principal.isEmpty()) ? tel[0] : "";
+                String novoS = "";
+                if (secundario == null || secundario.isEmpty()) novoS = !tel[1].isEmpty() ? tel[1] : tel[2];
+                if (novoP.isEmpty() && novoS.isEmpty()) continue;
+                pend.add(new String[]{ id, novoP, novoS });
+            }
+        } catch (java.sql.SQLException e) {
+            LOG.warning("[host_hotline StepBase] resgatarTelefoneSql scan " + tabela + ": " + e.getMessage());
+        } finally { close(rs); close(st); }
+
+        // PreparedStatement, nao concatenacao: o valor ja' sai so' com digitos do
+        // limparTelefone, mas montar UPDATE com aspas a mao e' como nasce bug de quoting.
+        for (String[] u : pend) {
+            StringBuilder sets = new StringBuilder();
+            if (!u[1].isEmpty()) sets.append(campoPrincipal).append("=?");
+            if (!u[2].isEmpty()) {
+                if (sets.length() > 0) sets.append(", ");
+                sets.append(campoSecundario).append("=?");
+            }
+            java.sql.PreparedStatement ps = null;
+            try {
+                ps = c.prepareStatement("UPDATE " + tabela + " SET " + sets + " WHERE id=?");
+                int i = 1;
+                if (!u[1].isEmpty()) ps.setString(i++, u[1]);
+                if (!u[2].isEmpty()) ps.setString(i++, u[2]);
+                ps.setInt(i, Integer.parseInt(u[0]));
+                ps.executeUpdate();
+            } catch (java.sql.SQLException e) {
+                LOG.warning("[host_hotline StepBase] resgatarTelefoneSql id=" + u[0] + ": " + e.getMessage());
+            } finally { close(ps); }
+        }
+    }
+
+    /** Valor de celula como texto, sem NPE. */
+    private static String txt(Object v) { return v == null ? "" : String.valueOf(v); }
+
+
+    /**
+     * GTIN invalido sai do campo de codigo de barras e vai para o primeiro lugar livre,
+     * na ordem catalogada: {@code codigo} vazio -> codigo; senao {@code referencia}
+     * vazia -> referencia; senao anexa em {@code observacoes}. O campo de barras fica
+     * sempre limpo, entao rodar duas vezes da' o mesmo resultado.
+     *
+     * <p>Este pacote e' isolado e tinha so' a normalizacao de zeros: GTIN invalido
+     * FICAVA no campo, e Clipp e Gdoor5 (os 2 sistemas que passam por aqui) entregavam
+     * codigo que nao escaneia no PDV. Mesma regra do AjusteGeralStep do syspdv, com o
+     * GtinValidator compartilhado, que e' nucleo.
+     */
+    protected void corrigirGtinMem(java.util.Map<String, Object> p) {
+        String barras = txt(p.get("codigo_barras"))
+            .replace("'", "").replace(" ", "").trim();
+        // Zeros de ENCHIMENTO da origem (ver br.com.lcsistemas.syspdv.step.GtinValidator.normalizar):
+        //   0095188878572 -> 095188878572 (UPC-A)   0000078942653 -> 78942653 (EAN-8)
+        String norm = br.com.lcsistemas.syspdv.step.GtinValidator.normalizar(barras);
+        if (!norm.equals(barras)) { p.put("codigo_barras", norm); barras = norm; }
+        // Fica no campo so' o que o LC ACEITA ao salvar o produto: o br.com.lcsistemas.syspdv.step.GtinValidator.valido
+        // e' o mesmo Util.ValidacaoGTIN do PI.jar — digitos + comprimento 8/12/13/14 + DV
+        // GS1 + os 3 primeiros digitos na lista fixa do LC (conferido em 16/12/2026: 309
+        // prefixos recusados dos dois lados, zero diferenca). O prefixo voltou a condenar
+        // (decisao do Ruan, 16/12/2026): deixar no campo o que o LC recusa ao salvar so'
+        // gera retorno de "Codigo de barras (Gtin) invalido" e retrabalho.
+        if (barras.isEmpty() || br.com.lcsistemas.syspdv.step.GtinValidator.valido(barras)) return;
+        // Ordem de destino (decisao do Ruan, 16/12/2026): REFERENCIA primeiro, depois
+        // codigo, e so' entao a observacao.
+        if (txt(p.get("referencia")).isEmpty()) {
+            p.put("referencia", barras);
+        } else if (txt(p.get("codigo")).isEmpty()) {
+            p.put("codigo", barras);
+        } else {
+            p.put("observacoes", txt(p.get("observacoes"))
+                + "\r\n" + "CODIGO MIGRADO: (" + barras + ")");
+        }
+        p.put("codigo_barras", "");
+    }
+
+    /** Versão SQL (destino MySQL/H2 real): varre a tabela e realoca por id. */
+    // package-private (e nao private) pelo mesmo motivo do `aplicarSubs`: o teste chama o
+    // metodo de producao em vez de reimplementar a cascata — uma copia no teste passaria
+    // mesmo com o SQL de verdade quebrado, que e' exatamente o defeito a travar aqui.
+    protected void corrigirGtinSql(Connection c, String tabela) {
+        java.sql.Statement st = null; java.sql.ResultSet rs = null;
+        java.util.List<Object[]> pend = new java.util.ArrayList<>();
+        try {
+            st = c.createStatement();
+            rs = st.executeQuery("SELECT id, COALESCE(codigo,''), COALESCE(referencia,''), COALESCE(codigo_barras,'') FROM " + tabela);
+            while (rs.next()) {
+                int id = rs.getInt(1);
+                String cod = rs.getString(2), ref = rs.getString(3), bar = rs.getString(4);
+                String barras = bar == null ? "" : bar.replace("'", "").replace(" ", "").trim();
+                // Zeros de enchimento saem antes do julgamento (ver br.com.lcsistemas.syspdv.step.GtinValidator.normalizar).
+                String norm = br.com.lcsistemas.syspdv.step.GtinValidator.normalizar(barras);
+                if (norm.equals(barras) && (barras.isEmpty() || br.com.lcsistemas.syspdv.step.GtinValidator.valido(barras))) continue;
+                pend.add(new Object[]{ id, cod, ref, norm });
+            }
+        } catch (java.sql.SQLException e) {
+            LOG.warning("[host_hotline StepBase] corrigirGtinSql scan: " + e.getMessage());
+        } finally { close(rs); close(st); }
+
+        for (Object[] u : pend) {
+            int id = (Integer) u[0];
+            String cod = (String) u[1], ref = (String) u[2];
+            String norm = (String) u[3];
+            String barras = norm.replace("'", "''");
+            String sql;
+            if (norm.isEmpty()) {
+                // era so zeros: nao havia codigo de barras nenhum
+                sql = "UPDATE " + tabela + " SET codigo_barras='' WHERE id=" + id;
+            } else if (br.com.lcsistemas.syspdv.step.GtinValidator.valido(norm)) {
+                // so perdeu o enchimento: continua GTIN valido, fica no campo certo
+                sql = "UPDATE " + tabela + " SET codigo_barras='" + barras + "' WHERE id=" + id;
+            } else if (ref == null || ref.isEmpty()) {
+                // REFERENCIA primeiro, depois codigo (decisao do Ruan, 16/12/2026).
+                sql = "UPDATE " + tabela + " SET referencia='" + barras + "', codigo_barras='' WHERE id=" + id;
+            } else if (cod == null || cod.isEmpty()) {
+                sql = "UPDATE " + tabela + " SET codigo='" + barras + "', codigo_barras='' WHERE id=" + id;
+            } else {
+                // CHAR(13), CHAR(10) — duas chamadas de UM argumento. `CHAR(13,10)` e'
+                // sintaxe do MySQL; no H2 (o destino real, ver CONTRATO_MIGRACAO.md §1) o
+                // CHAR so' aceita um argumento e o comando era erro de sintaxe, engolido
+                // pelo execIgnore: o produto ficava com a barra invalida no campo e nada
+                // era escrito em observacoes. Esta forma funciona nos dois bancos.
+                sql = "UPDATE " + tabela + " SET observacoes=CONCAT(COALESCE(observacoes,''), CHAR(13), CHAR(10), 'CODIGO MIGRADO: (" + barras + ")'), codigo_barras='' WHERE id=" + id;
+            }
+            execIgnore(c, sql, "corrigirGtinSql");
+        }
+    }
 }

@@ -102,6 +102,9 @@ public class AjusteClienteStep extends AjusteBase {
             if (isNull(c.get("endereco")))             c.put("endereco", "");
             if (isNull(c.get("referencia")))           c.put("referencia", "");
             if (isNull(c.get("bairro")))               c.put("bairro", "");
+            // O telefone que o step deixou so na obs sobe para a coluna propria.
+            resgatarTelefoneMem(c, "telefone", "tel_comercial");
+
             if (isNull(c.get("telefone")))             c.put("telefone", "");
             if (isNull(c.get("tel_comercial")))        c.put("tel_comercial", "");
             if (isNull(c.get("fax")))                  c.put("fax", "");

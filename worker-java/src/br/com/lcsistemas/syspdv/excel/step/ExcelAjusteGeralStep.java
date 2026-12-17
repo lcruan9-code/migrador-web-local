@@ -212,95 +212,13 @@ public class ExcelAjusteGeralStep extends StepBase {
     }
 
     // =========================================================================
-    //  CORRETOR DE GTIN (porta do VALIDADOR_GTIN.jar) — memória e SQL
-    // =========================================================================
-    /**
-     * Se {@code produto.codigo_barras} não é um GTIN válido ({@link GtinValidator}),
-     * realoca o valor: codigo vazio → codigo; senão referencia vazia → referencia;
-     * senão anexa em observacoes ("CODIGO MIGRADO: (...)"). Sempre limpa codigo_barras
-     * (idempotente — rodar 2x não duplica). Versão in-memory.
-     */
-    private void corrigirGtinMem(Map<String,Object> p) {
-        String barras = safeStr(p.get("codigo_barras")).replace("'", "").replace(" ", "").trim();
-        // Antes de julgar, tira os zeros de ENCHIMENTO que o sistema de origem gravava
-        // para completar o campo (ver GtinValidator.normalizar):
-        //   0095188878572 -> 095188878572 (UPC-A)   0000078942653 -> 78942653 (EAN-8)
-        String norm = GtinValidator.normalizar(barras);
-        if (!norm.equals(barras)) { p.put("codigo_barras", norm); barras = norm; }
-        // Fica no campo so' o que o LC ACEITA ao salvar o produto: o GtinValidator.valido
-        // e' o mesmo Util.ValidacaoGTIN do PI.jar — digitos + comprimento 8/12/13/14 + DV
-        // GS1 + os 3 primeiros digitos na lista fixa do LC (conferido em 16/12/2026: 309
-        // prefixos recusados dos dois lados, zero diferenca). O prefixo voltou a condenar
-        // (decisao do Ruan, 16/12/2026): deixar no campo o que o LC recusa ao salvar so'
-        // gera retorno de "Codigo de barras (Gtin) invalido" e retrabalho.
-        if (barras.isEmpty() || GtinValidator.valido(barras)) return;
-        // Ordem de destino (decisao do Ruan, 16/12/2026): REFERENCIA primeiro, depois
-        // codigo, e so' entao a observacao.
-        if (safeStr(p.get("referencia")).isEmpty()) {
-            p.put("referencia", barras);
-        } else if (safeStr(p.get("codigo")).isEmpty()) {
-            p.put("codigo", barras);
-        } else {
-            p.put("observacoes", safeStr(p.get("observacoes")) + "\r\n" + "CODIGO MIGRADO: (" + barras + ")");
-        }
-        p.put("codigo_barras", "");
-    }
-
-    /** Versão SQL (destino MySQL/H2 real): varre a tabela e realoca por id. */
-    private void corrigirGtinSql(Connection c, String tabela) {
-        java.sql.Statement st = null; java.sql.ResultSet rs = null;
-        java.util.List<Object[]> pend = new java.util.ArrayList<>();
-        try {
-            st = c.createStatement();
-            rs = st.executeQuery("SELECT id, COALESCE(codigo,''), COALESCE(referencia,''), COALESCE(codigo_barras,'') FROM " + tabela);
-            while (rs.next()) {
-                int id = rs.getInt(1);
-                String cod = rs.getString(2), ref = rs.getString(3), bar = rs.getString(4);
-                String barras = bar == null ? "" : bar.replace("'", "").replace(" ", "").trim();
-                // Zeros de enchimento saem antes do julgamento (ver GtinValidator.normalizar).
-                String norm = GtinValidator.normalizar(barras);
-                if (norm.equals(barras) && (barras.isEmpty() || GtinValidator.valido(barras))) continue;
-                pend.add(new Object[]{ id, cod, ref, norm });
-            }
-        } catch (java.sql.SQLException e) {
-            LOG.warning("[ExcelAjusteGeral] corrigirGtinSql scan: " + e.getMessage());
-        } finally { close(rs); close(st); }
-
-        for (Object[] u : pend) {
-            int id = (Integer) u[0];
-            String cod = (String) u[1], ref = (String) u[2];
-            String norm = (String) u[3];
-            String barras = norm.replace("'", "''");
-            String sql;
-            if (norm.isEmpty()) {
-                // era so zeros: nao havia codigo de barras nenhum
-                sql = "UPDATE " + tabela + " SET codigo_barras='' WHERE id=" + id;
-            } else if (GtinValidator.valido(norm)) {
-                // so perdeu o enchimento: continua GTIN valido, fica no campo certo
-                sql = "UPDATE " + tabela + " SET codigo_barras='" + barras + "' WHERE id=" + id;
-            } else if (ref == null || ref.isEmpty()) {
-                // REFERENCIA primeiro, depois codigo (decisao do Ruan, 16/12/2026).
-                sql = "UPDATE " + tabela + " SET referencia='" + barras + "', codigo_barras='' WHERE id=" + id;
-            } else if (cod == null || cod.isEmpty()) {
-                sql = "UPDATE " + tabela + " SET codigo='" + barras + "', codigo_barras='' WHERE id=" + id;
-            } else {
-                // CHAR(13), CHAR(10) — duas chamadas de UM argumento. `CHAR(13,10)` e'
-                // sintaxe do MySQL; no H2 (o destino real, ver CONTRATO_MIGRACAO.md §1) o
-                // CHAR so' aceita um argumento e o comando era erro de sintaxe, engolido
-                // pelo execIgnore. Mesma correcao do AjusteGeralStep (27/11/2026), aplicada
-                // aqui para a origem Excel nao divergir das demais.
-                sql = "UPDATE " + tabela + " SET observacoes=CONCAT(COALESCE(observacoes,''), CHAR(13), CHAR(10), 'CODIGO MIGRADO: (" + barras + ")'), codigo_barras='' WHERE id=" + id;
-            }
-            execIgnore(c, sql, "corrigirGtinSql");
-        }
-    }
-
-    // =========================================================================
     //  FORNECEDOR — in-memory
     // =========================================================================
     private void ajustarFornecedorMem(SqlMemoryStore store) {
         List<Map<String,Object>> rows = store.selectAll("fornecedor");
         for (Map<String,Object> r : rows) {
+            // O telefone que o step deixou so na obs sobe para a coluna propria.
+            resgatarTelefoneMem(r, "fone", "fax");
             // Strip CNPJ
             String cnpj = stripDoc(r.get("cnpj_cpf"));
             r.put("cnpj_cpf", cnpj);
@@ -703,6 +621,8 @@ public class ExcelAjusteGeralStep extends StepBase {
     private void ajustarClienteMem(SqlMemoryStore store, int cidadeDefault, int estadoDefault) {
         List<Map<String,Object>> rows = store.selectAll("cliente");
         for (Map<String,Object> c : rows) {
+            // O telefone que o step deixou so na obs sobe para a coluna propria.
+            resgatarTelefoneMem(c, "telefone", "tel_comercial");
             // Strip CPF/CNPJ
             String cpf = stripDoc(c.get("cpf_cnpj"));
             c.put("cpf_cnpj", cpf);
@@ -966,6 +886,8 @@ public class ExcelAjusteGeralStep extends StepBase {
     // =========================================================================
     private void ajustarFornecedor(Connection c) {
         String t = "lc_sistemas.fornecedor";
+
+        resgatarTelefoneSql(c, t, "fone", "fax");
 
         execIgnore(c, "UPDATE "+t+" SET cnpj_cpf = REPLACE(cnpj_cpf,'-','')", t);
         execIgnore(c, "UPDATE "+t+" SET cnpj_cpf = REPLACE(cnpj_cpf,'/','')", t);
@@ -1339,6 +1261,8 @@ public class ExcelAjusteGeralStep extends StepBase {
 
     private void ajustarCliente(Connection c, int cidadeDefault, int estadoDefault) {
         String t = "lc_sistemas.cliente";
+
+        resgatarTelefoneSql(c, t, "telefone", "tel_comercial");
 
         execIgnore(c, "UPDATE "+t+" SET cpf_cnpj = REPLACE(cpf_cnpj,'-','')", t);
         execIgnore(c, "UPDATE "+t+" SET cpf_cnpj = REPLACE(cpf_cnpj,'/','')", t);

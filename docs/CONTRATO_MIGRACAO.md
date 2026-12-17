@@ -72,6 +72,21 @@ RECEBER: ID_PAGAMENTO_REC   = 6   ID_PLANOCONTAS_REC   = 29   ID_CONTAMOV_REC   
 `fax` no fornecedor. Vale **mesmo que o `.txt` do setor jogue tudo na observação** — muitos
 jogam. A `obs` é complementar, nunca substituta.
 
+> **Rede de segurança (17/12/2026).** O step continua sendo o lugar certo de preencher,
+> mas quem esquecer não entrega mais fornecedor sem telefone: `StepBase.resgatarTelefoneMem`
+> / `resgatarTelefoneSql` varrem a `obs` por rótulo (FONE, TEL, CONTATO, CELULAR, FAX…),
+> aceitam só 8–11 dígitos (um nome ou um CNPJ não passa) e preenchem **o campo que estiver
+> vazio**, sem tocar na obs. Rodam dentro do `AjusteGeralStep` e dos ajustes por entidade.
+
+**GTIN que o LC recusa sai do campo.** `StepBase.corrigirGtinMem` / `corrigirGtinSql`:
+código de barras que o `GtinValidator` reprova vai para `referencia`, senão `codigo`, senão
+anexado em `observacoes` como `CODIGO MIGRADO: (…)`, e `codigo_barras` fica vazio. Nunca se
+perde o código; o que não pode é o LC recusar o cadastro na hora de salvar.
+
+> **Os dois ajustes acima são cobrados por teste.** `AjusteCoberturaTest` reprova o
+> adaptador que não rodar nenhum ajuste e o step de ajuste que não chamar a regra. Foi essa
+> lacuna que entregou GTIN inválido e fornecedor sem telefone numa migração do SYSPDV.
+
 **Balcão não é cliente.** Não migre "CONSUMIDOR FINAL" / "BALCÃO" / "A VISTA": o LC já tem o
 seu. E o título a receber dele some junto.
 

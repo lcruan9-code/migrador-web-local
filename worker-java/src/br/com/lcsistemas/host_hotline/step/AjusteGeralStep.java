@@ -1353,41 +1353,4 @@ public class AjusteGeralStep extends StepBase {
         execIgnore(c, "UPDATE "+t+" SET ativo = 0 WHERE nome IS NULL OR nome = ''", t);
     }
 
-    /**
-     * GTIN invalido sai do campo de codigo de barras e vai para o primeiro lugar livre,
-     * na ordem catalogada: {@code codigo} vazio -> codigo; senao {@code referencia}
-     * vazia -> referencia; senao anexa em {@code observacoes}. O campo de barras fica
-     * sempre limpo, entao rodar duas vezes da' o mesmo resultado.
-     *
-     * <p>Este pacote e' isolado e tinha so' a normalizacao de zeros: GTIN invalido
-     * FICAVA no campo, e Clipp e Gdoor5 (os 2 sistemas que passam por aqui) entregavam
-     * codigo que nao escaneia no PDV. Mesma regra do AjusteGeralStep do syspdv, com o
-     * GtinValidator compartilhado, que e' nucleo.
-     */
-    void corrigirGtinMem(java.util.Map<String, Object> p) {
-        String barras = safeStr(p.get("codigo_barras"))
-            .replace("'", "").replace(" ", "").trim();
-        // Zeros de ENCHIMENTO da origem (ver GtinValidator.normalizar):
-        //   0095188878572 -> 095188878572 (UPC-A)   0000078942653 -> 78942653 (EAN-8)
-        String norm = GtinValidator.normalizar(barras);
-        if (!norm.equals(barras)) { p.put("codigo_barras", norm); barras = norm; }
-        // Fica no campo so' o que o LC ACEITA ao salvar o produto: o GtinValidator.valido
-        // e' o mesmo Util.ValidacaoGTIN do PI.jar — digitos + comprimento 8/12/13/14 + DV
-        // GS1 + os 3 primeiros digitos na lista fixa do LC (conferido em 16/12/2026: 309
-        // prefixos recusados dos dois lados, zero diferenca). O prefixo voltou a condenar
-        // (decisao do Ruan, 16/12/2026): deixar no campo o que o LC recusa ao salvar so'
-        // gera retorno de "Codigo de barras (Gtin) invalido" e retrabalho.
-        if (barras.isEmpty() || GtinValidator.valido(barras)) return;
-        // Ordem de destino (decisao do Ruan, 16/12/2026): REFERENCIA primeiro, depois
-        // codigo, e so' entao a observacao.
-        if (safeStr(p.get("referencia")).isEmpty()) {
-            p.put("referencia", barras);
-        } else if (safeStr(p.get("codigo")).isEmpty()) {
-            p.put("codigo", barras);
-        } else {
-            p.put("observacoes", safeStr(p.get("observacoes"))
-                + "\r\n" + "CODIGO MIGRADO: (" + barras + ")");
-        }
-        p.put("codigo_barras", "");
-    }
 }

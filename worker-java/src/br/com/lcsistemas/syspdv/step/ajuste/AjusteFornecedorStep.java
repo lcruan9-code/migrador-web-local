@@ -88,6 +88,11 @@ public class AjusteFornecedorStep extends AjusteBase {
             if (isNull(r.get("obs")))              r.put("obs", "");
             if (isNull(r.get("ativo")))            r.put("ativo", 1);
 
+            // ANTES da mascara: depois dela o campo deixa de estar vazio e o resgate nao
+            // agiria. Defeito relatado em 17/12/2026: o FornecedorStep do SYSPDV grava
+            // "TELEFONE: ..." na obs e nao tem coluna fone no INSERT.
+            resgatarTelefoneMem(r, "fone", "fax");
+
             String fone = safeStr(r.get("fone"));
             String fax  = safeStr(r.get("fax"));
             if (fone.isEmpty()) r.put("fone", "(  )     -    ");

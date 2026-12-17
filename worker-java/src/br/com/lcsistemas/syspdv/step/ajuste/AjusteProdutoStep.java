@@ -82,6 +82,13 @@ public class AjusteProdutoStep extends AjusteBase {
             p.put("codigo",         cod);
             p.put("codigo_barras",  codBar);
 
+            // GTIN que o LC recusa ao salvar sai do campo e vai para referencia/codigo/obs.
+            // Estes dois AjusteProdutoStep (SYSPDV e HOST-HOTLINE) sao os unicos adaptadores
+            // que NAO passam pelo AjusteGeralStep: sem esta linha, os outros 87 sistemas
+            // ganharam a correcao em 16/12/2026 e estes dois ficaram para tras — foi assim
+            // que o GTIN invalido chegou na migracao do SYSPDV (relatado em 17/12/2026).
+            corrigirGtinMem(p);
+
             // String nulls to ''
             if (isNull(p.get("nome")))                         p.put("nome", "");
             if (isNull(p.get("descricao")))                    p.put("descricao", "");
@@ -349,6 +356,9 @@ public class AjusteProdutoStep extends AjusteBase {
     // =========================================================================
     private void ajustarProduto(Connection c) {
         String t = "lc_sistemas.produto";
+
+        // Mesma regra do caminho em memoria: GTIN que o LC recusa sai do campo.
+        corrigirGtinSql(c, t);
 
         execIgnore(c, "UPDATE "+t+" SET referencia   = '' WHERE referencia    LIKE '%SEM%'", t);
         execIgnore(c, "UPDATE "+t+" SET referencia   = '' WHERE referencia    LIKE '%GTIN%'", t);
