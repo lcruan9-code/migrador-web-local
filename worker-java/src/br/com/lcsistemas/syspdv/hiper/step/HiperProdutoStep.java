@@ -316,10 +316,15 @@ public class HiperProdutoStep extends StepBase {
     static java.util.List<String> barrasQueViramProduto(java.util.List<String> sinonimos) {
         java.util.List<String> out = new java.util.ArrayList<String>();
         if (sinonimos == null || sinonimos.isEmpty()) { out.add(""); return out; }
+        // A chave e' o GTIN NORMALIZADO, nao o texto: o produto 7363 do backup de 16/12/2026
+        // (MOLHO DE TUCUPI 330ML PAI DEGUA) tem '0619205609668' e '619205609668' — o mesmo
+        // UPC-A com e sem o zero de enchimento. Pelo texto viravam dois produtos iguais; o
+        // corretor do AjusteGeral normaliza os dois e a duplicata so' aparecia no .sql final.
+        java.util.Set<String> chaves = new java.util.HashSet<String>();
         for (int i = 0; i < sinonimos.size(); i++) {
             String cb = sinonimos.get(i);
             if (cb.length() > 14) continue;              // SCRIPT: >14 nao e' codigo de barras
-            if (GtinValidator.valido(cb) && !out.contains(cb)) out.add(cb);
+            if (GtinValidator.valido(cb) && chaves.add(GtinValidator.normalizar(cb))) out.add(cb);
         }
         if (out.isEmpty()) {
             // Nenhum GTIN de verdade: uma linha so', com o melhor palpite. O corretor de

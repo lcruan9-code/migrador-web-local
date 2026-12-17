@@ -292,6 +292,49 @@ embalagem; `602883933576` é UPC-A, que em GTIN-13 seria "060…"). 27 deles era
 do seu produto, que por isso ficou com uma linha só. **Isso é limitação do validador global,
 não da regra nova, e vale para todos os sistemas** — mexer nele é decisão à parte.
 
+## 17/12/2026 — migração COMPLETA contra o backup do cliente
+
+Engine real de ponta a ponta (container próprio, `.BAK` restaurado, 13 steps, `.sql` escrito),
+regime SIMPLES, UF PA. **328 s, 13 steps, 0 erro, 0 ignorado, .sql de 6 MB.**
+
+| step | migrou | confere com a origem |
+|---|---|---|
+| CategoriaStep | 17 | 18 em `hierarquia_produto` − "DIVERSOS", que o step exclui de propósito |
+| FabricanteStep | **0** | a única `marca_produto` é "Geral", também na lista de exclusão |
+| UnidadeStep | 14 | 25 na origem; 11 já estão entre as 36 de fábrica |
+| NcmStep | 415 | 415 NCMs distintos no produto — exato |
+| CestStep | 691 | — |
+| FornecedorStep | 4 | 4 com `flag_fornecedor = 1` — exato |
+| **ProdutoStep** | **7.354** | 4.878 pares, pela regra de um produto por código de barras |
+| ClienteStep | 147 | 147 com `flag_cliente = 1` — exato, e nenhum CONSUMIDOR FINAL |
+| ReceberStep | 521 | 42.659 = 41.938 quitados + 200 estornados + **521 em aberto**, todos com cliente |
+| PagarStep | 1 | 1 na origem — exato |
+| GrupoTributacaoStep | 415 | — |
+
+Conferido **dentro do `.sql`** (parser próprio, soma todos os lotes de 500 tuplas): 0 produto
+sem código, **0 estoque negativo**, 6.119 com código de barras, `id_cst`/`id_cfop`/`id_unidade`/
+`id_subcategoria` preenchidos em 100%, `id_cst = 15` e `id_cfop = 289` nos 7.354 (SIMPLES),
+**0 código de barras repetido entre produtos diferentes**, 132 dos 147 clientes com telefone em
+campo próprio, 521 títulos somando **R$ 54.827,37** e nenhum apontando para cliente inexistente.
+
+### O defeito que a migração completa pegou
+
+O produto 7363 (MOLHO DE TUCUPI 330ML PAI DEGUA) tem os sinônimos `0619205609668` e
+`619205609668`: **o mesmo UPC-A com e sem o zero de enchimento**. Pelo texto eram dois códigos
+e viravam dois produtos idênticos — o corretor do `AjusteGeral` normalizava os dois e a
+duplicata só aparecia no `.sql` final. `barrasQueViramProduto` passou a deduplicar pela forma
+de `GtinValidator.normalizar`, não pelo texto. Antes 7.355 linhas com 1 EAN repetido, depois
+**7.354 com 0**.
+
+### Alerta sobre a base deste cliente, não sobre o migrador
+
+`saldo_estoque` tem 4.498 pares e **4.490 são negativos** (soma −R$ 2.940.274,94); só **6** são
+positivos. O `saldo_estoque_diario` confirma: o saldo do MUCILON cai desde sempre, −719, −720,
+−721, −722, −723 — o cliente vende sem nunca dar entrada. Pela regra do contrato o
+`AjusteGeralStep` zera negativo, então o cliente recebe **estoque zerado em 7.348 dos 7.354
+produtos**. Não há outra fonte de saldo na base; se ele quiser estoque de verdade, o caminho é
+inventário depois da migração.
+
 ## 17/12/2026 — produto sem código: 7.342 de 7.355
 
 Achado na mesma medição. Esta base é da **geração antiga** do Hiper: não tem `produto.codigo`,

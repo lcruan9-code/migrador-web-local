@@ -87,8 +87,13 @@ public class HiperProdutoBarrasSmoke {
             // Produto sem codigo e sem referencia cai no id_produto — ver HiperVariante.
             check(so(linhas, "6").size() == 1, "produto sem codigo nem referencia recebeu o id_produto");
 
-            // 6 produtos na origem, um deles (o MUCILON) com 2 EANs: 2+1+1+1+1+1.
-            check(linhas.size() == 7, "total de linhas = 7 (veio " + linhas.size() + ")");
+            // O mesmo GTIN com e sem zero de enchimento e' UM codigo de barras.
+            List<String[]> tucupi = so(linhas, "7363");
+            check(tucupi.size() == 1,
+                  "GTIN com e sem zero a esquerda gera UMA linha (veio " + tucupi.size() + ")");
+
+            // 7 produtos na origem, um deles (o MUCILON) com 2 EANs: 2+1+1+1+1+1+1.
+            check(linhas.size() == 8, "total de linhas = 8 (veio " + linhas.size() + ")");
 
             System.out.println(falhas == 0
                 ? "\nSMOKE OK - um produto por codigo de barras, estoque igual em cada.\n"
@@ -139,14 +144,18 @@ public class HiperProdutoBarrasSmoke {
             + "(5, '902',   'PRODUTO SEM SINONIMO',                   1,  1.0,  1.0,  4.50,  4.0, 1, 1, 1, '1901.10.10', NULL, '',        NULL),"
             // codigo E referencia vazios: no backup de 16/12/2026 isso era 7.342 de 7.355
             // linhas, todas indo para o LC sem codigo. Agora cai no id_produto (= 6).
-            + "(6, '',      'PRODUTO SEM CODIGO NENHUM',              1,  1.0,  1.0,  6.50,  6.0, 1, 1, 1, '1901.10.10', NULL, '',        NULL)");
+            + "(6, '',      'PRODUTO SEM CODIGO NENHUM',              1,  1.0,  1.0,  6.50,  6.0, 1, 1, 1, '1901.10.10', NULL, '',        NULL),"
+            // O mesmo UPC-A com e sem zero de enchimento: e' UM codigo de barras, nao dois.
+            // Caso real do produto 7363 (MOLHO DE TUCUPI) no backup de 16/12/2026.
+            + "(7, '7363',  'MOLHO DE TUCUPI 330ML PAI DEGUA',        1,  1.0,  1.0,  7.50,  7.0, 1, 1, 1, '1901.10.10', NULL, '',        NULL)");
         st.execute("INSERT INTO dbo.produto_variacao VALUES "
             + "(1, 10, 'Diversos', NULL, NULL, NULL, 0),"
             + "(2, 20, 'Diversos', NULL, NULL, NULL, 0),"
             + "(3, 30, 'Diversos', NULL, NULL, NULL, 0),"
             + "(4, 40, 'Diversos', NULL, NULL, NULL, 0),"
             + "(5, 50, 'Diversos', NULL, NULL, NULL, 0),"
-            + "(6, 60, 'Diversos', NULL, NULL, NULL, 0)");
+            + "(6, 60, 'Diversos', NULL, NULL, NULL, 0),"
+            + "(7, 70, 'Diversos', NULL, NULL, NULL, 0)");
         // O codigo interno vem ANTES do EAN de proposito: era assim que o produto ia para o
         // LC com o codigo interno no campo de barras (relato de 18/09/2026).
         st.execute("INSERT INTO dbo.produto_sinonimo VALUES "
@@ -157,14 +166,18 @@ public class HiperProdutoBarrasSmoke {
             + "(2, 20, '7896557308187', 0),"
             + "(3, 30, '900',           0),"
             + "(4, 40, '7891000035833', 0),"   // digito verificador errado
-            + "(4, 40, '7891000035832', 0)");
+            + "(4, 40, '7891000035832', 0),"
+            + "(7, 70, '0619205609668', 0),"
+            + "(7, 70, '619205609668',  0),"
+            + "(7, 70, '7363',          0)");
         st.execute("INSERT INTO dbo.saldo_estoque VALUES "
             + "(1, 10, 2, 7.0,  0),"
             + "(2, 20, 2, 3.0,  0),"
             + "(3, 30, 2, 1.0,  0),"
             + "(4, 40, 2, 2.0,  0),"
             + "(5, 50, 2, 5.0,  0),"
-            + "(6, 60, 2, 6.0,  0)");
+            + "(6, 60, 2, 6.0,  0),"
+            + "(7, 70, 2, 9.0,  0)");
         st.close();
         return c;
     }
