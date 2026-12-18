@@ -34,6 +34,59 @@ public class RmProdutoStep extends StepBase {
 
     @Override public String getNome() { return "ProdutoStep"; }
 
+    // ── Locação (local do produto na loja) ────────────────────────────────────────
+    //
+    // A tela "Cadastro de Estoque / Serviço" mostra o campo Locação com um cadastro
+    // próprio (os prints da RSV trazem "0016" e "SALÃO"). No .mdf a mesma informação
+    // aparece em três formas, e qual delas está preenchida muda com a versão do RM:
+    //
+    //   1. tab_estoque.ID_LOCACAO  → FK para TAB_LOCACAO(ID_LOCACAO, DESCRICAO)
+    //   2. tab_estoque.LocacaoEstoque      → texto direto
+    //   3. tab_estoque.LocalizacaoEstoque  → texto direto (nome mais antigo)
+    //
+    // Por isso a coluna é sondada em vez de fixada: numa base que não tenha nenhuma
+    // delas o SELECT continua de pé e o campo sai vazio, em vez de derrubar o step
+    // inteiro e com ele o cadastro de produtos.
+    //
+    // MEDIDO 18/12/2026 (_DadosRSV.mdf, R M Sistemas): os três nomes existem no
+    // dicionário do arquivo. Qual tem valor NÃO foi verificado — o .ldf não veio
+    // junto e o banco não abre sem ele (o .mdf foi copiado com transação aberta).
+
+    static boolean temColuna(Connection ms, String tabela, String coluna) {
+        Statement st = null; ResultSet rs = null;
+        try {
+            st = ms.createStatement();
+            rs = st.executeQuery("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
+                + "WHERE UPPER(TABLE_NAME) = UPPER('" + tabela + "') "
+                + "AND UPPER(COLUMN_NAME) = UPPER('" + coluna + "')");
+            return rs.next() && rs.getInt(1) > 0;
+        } catch (SQLException e) {
+            return false;
+        } finally { close(rs); close(st); }
+    }
+
+    /** Expressão que devolve o nome da locação, conforme o que esta base tem. */
+    static String exprLocal(Connection ms) {
+        if (temColuna(ms, "tab_estoque", "ID_LOCACAO") && temColuna(ms, "TAB_LOCACAO", "DESCRICAO")) {
+            return "CAST(loc.DESCRICAO AS VARCHAR(80))";
+        }
+        if (temColuna(ms, "tab_estoque", "LocacaoEstoque")) {
+            return "CAST(e.LocacaoEstoque AS VARCHAR(80))";
+        }
+        if (temColuna(ms, "tab_estoque", "LocalizacaoEstoque")) {
+            return "CAST(e.LocalizacaoEstoque AS VARCHAR(80))";
+        }
+        return "CAST('' AS VARCHAR(80))";
+    }
+
+    /** O JOIN só entra quando a locação vem da tabela de cadastro. */
+    static String joinLocal(Connection ms) {
+        if (temColuna(ms, "tab_estoque", "ID_LOCACAO") && temColuna(ms, "TAB_LOCACAO", "DESCRICAO")) {
+            return "LEFT JOIN dbo.TAB_LOCACAO loc ON loc.ID_LOCACAO = e.ID_LOCACAO ";
+        }
+        return "";
+    }
+
     @Override
     public void execute(MigracaoContext ctx) throws MigracaoException {
         Connection ms = ctx.getOrigemConn();
@@ -70,16 +123,18 @@ public class RmProdutoStep extends StepBase {
                 // CST NORMAL: no SQL Server real a coluna é CSTICMSEstoque (o ".st" do script era
                 // alias da staging MySQL). SIMPLES usa SituacaoTrbEstoque. Ambas existem — o ramo
                 // por regime (resolverSimples/resolverNormal) escolhe qual usar.
-                "CAST(CSTICMSEstoque AS VARCHAR(10)) AS st, CAST(situacaotrbestoque AS VARCHAR(20)) AS situacaotrbestoque " +
-                "FROM dbo.tab_estoque WHERE LEN(LTRIM(RTRIM(ISNULL(produtoestoque,'')))) >= 1");
+                "CAST(CSTICMSEstoque AS VARCHAR(10)) AS st, CAST(situacaotrbestoque AS VARCHAR(20)) AS situacaotrbestoque, " +
+                exprLocal(ms) + " AS LOCAL " +
+                "FROM dbo.tab_estoque e " + joinLocal(ms)
+                + " WHERE LEN(LTRIM(RTRIM(ISNULL(e.produtoestoque,'')))) >= 1");
 
             pst = prepararInsert(my, 
                 "INSERT INTO lc_sistemas.produto(" +
                 "codigo_barras, referencia, codigo, nome, datahora_cadastro, peso_bruto, preco_compra, " +
                 "estoque_minimo, estoque, preco_custo, preco_venda, preco_venda2, preco_venda3, preco_venda4, " +
                 "trib_icmsaliqsaida, trib_pissaida, trib_cofinssaida, trib_genero, " +
-                "id_ncm, id_cest, id_unidade, id_fornecedor, id_cst, id_cfop, id_empresa, ativo) " +
-                "VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,1,'1')");
+                "id_ncm, id_cest, id_unidade, id_fornecedor, id_cst, id_cfop, local, id_empresa, ativo) " +
+                "VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?,1,'1')");
 
             while (rs.next()) {
                 String nome = s(rs.getString("produtoestoque"));
@@ -154,6 +209,7 @@ public class RmProdutoStep extends StepBase {
                     setIntOrNull(pst, 22, idForn);
                     setIntOrNull(pst, 23, idCst);
                     pst.setInt(24, idCfop);
+                    pst.setString(25, fit(s(rs.getString("LOCAL")), 80));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {
