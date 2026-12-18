@@ -1,5 +1,67 @@
 # HARDCLUB AUTOMAÇÃO — estado
 
+## 18/12/2026 — loja Tiburcio: todo o cadastro veio na categoria PADRAO
+
+**Relato (Neofarma Drogaria, loja Tiburcio):** praticamente todos os produtos chegaram ao LC
+com Categoria e Subcategoria "PADRAO". Não era caso isolado — eram os 16.930.
+
+**Causa.** São **duas gerações do mesmo sistema**, e o `CategoriaStep` só conhecia uma:
+
+| | CUMBICA (mercearia, 14/12) | TIBURCIO (farmácia, 18/12) |
+|---|---|---|
+| tabela `grupos` | **não existe** | 13 nomes reais |
+| `sgrupos` | 48 nomes | **vazia** |
+| quem tem nome | o subgrupo | o grupo |
+| `cadprod.REFERENCIA` | existe | **não existe** |
+| tabelas no dump | 11 | 17 |
+| cabeçalho do dump | `Database: cumbica` | `Database: tiburcio` |
+
+O step lia `sgrupos` e mais nada. Na Tiburcio ela está vazia → nenhuma categoria criada →
+todo produto caiu no id 1 (PADRAO). A subcategoria vazia **é esperada**: os 42 `COD_SGRUPO`
+usados no `cadprod` não têm nome em lugar nenhum, e inventar "SUBGRUPO 011" seria pior.
+
+**Conserto** — `HardclubVariante`, sondada uma vez e guardada no contexto:
+
+1. **Categoria sai do nível que tem nome.** Grupo quando `grupos` tem nome; senão subgrupo,
+   que é o caminho da Cumbica e **não mudou**. Com nome nos dois o grupo ganha e o log avisa.
+2. **`REFERENCIA` virou opcional.** A geração nova não tem a coluna — e pedir uma coluna que
+   não existe derruba o SELECT inteiro, levando junto o cadastro de produtos.
+3. **O schema deixou de ser constante.** Era `HcUtil.SCHEMA = "cumbica"` em 10 steps; agora a
+   sonda procura no catálogo quem tem `cadprod`, sem caixa. O cliente avisou que o nome muda,
+   e um dump que traga o próprio `USE` também passa a funcionar.
+
+### Prova contra o dump do cliente (`backupJKTTIBURCIO.sql`, 39,7 MB)
+
+Engine real de ponta a ponta, container MySQL próprio, 14 steps, **87 s, 0 erro**:
+
+| step | migrou |
+|---|---|
+| **CategoriaStep** | **13** (era **0**) |
+| FabricanteStep | 1.610 |
+| UnidadeStep | 2 |
+| NcmStep | 261 |
+| FornecedorStep | 133 |
+| **ProdutoStep** | **16.928** (2 ignorados) |
+| ConvenioStep / ClienteStep / ConvenioClienteStep | 33 / 4.594 / 3.901 |
+| ReceberStep / PagarStep | 111 / 176 |
+| GrupoTributacaoStep | 760 |
+
+Dentro do `.sql`: **16.927 dos 16.928 produtos com categoria real** — PERFUMARIAS 8.082,
+MEDICAMENTOS 3.718, BONIFICADOS 2.309, GENERICOS 1.970, OFICINAIS 368, PSICOTROPICOS 355,
+HOSPITALARES 95, SERVICOS 27, PRODUTOS CANCELADOS 2, FORMULAS 1. **Só 1 produto em PADRAO**,
+o único cujo `COD_GRUPO` é `/` e não existe em `grupos`. Subcategoria 1 em todos, como o
+cliente confirmou ser o esperado.
+
+### Divergência no produto que o cliente citou
+
+Ele indicou "código interno 000106898 (ANLODIPINO 10MG 20 CPDS GENERICO), COD_GRUPO = 002
+(Medicamentos)". Neste dump existe **um** ANLODIPINO 10MG 20 CPDS GENERICO, e ele é
+`COD_PRODUTO = 0000045588398`, `COD_BARRA = 7896181906223`, **`COD_GRUPO = 014` (GENERICOS)** —
+e é assim que ele sai agora. O `106898` aparece no dump, mas em `pdvconv`/`duplicatas`, não
+como código de produto. Vale confirmar com a loja se o 002 veio de outro produto ou de um
+backup anterior; o defeito e o conserto não dependem disso.
+
+
 - **Objetivo:** sistema novo no worker (chave `hardclub`): produto, cliente, fornecedor,
   contas a receber e contas a pagar.
 - **Origem:** dump mysqldump 5.5 do banco `cumbica` (11 tabelas, 53 MB:

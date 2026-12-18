@@ -43,7 +43,7 @@ public class HardclubUnidadeStep extends StepBase {
         try {
             st = or.createStatement();
             rs = st.executeQuery("SELECT DISTINCT TRIM(COD_UNIDADE) AS SIGLA, DES_UNIDADE FROM "
-                + HcUtil.SCHEMA + ".unidades ORDER BY SIGLA");
+                + HcUtil.schema(ctx, or) + ".unidades ORDER BY SIGLA");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.unidade(descricao, nome, fator_conversao, "

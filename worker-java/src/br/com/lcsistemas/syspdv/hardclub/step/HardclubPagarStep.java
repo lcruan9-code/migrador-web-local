@@ -54,7 +54,7 @@ public class HardclubPagarStep extends StepBase {
             st = or.createStatement();
             rs = st.executeQuery("SELECT TRIM(NF) AS NF, TRIM(NDUPLI) AS NDUPLI, "
                 + "TRIM(FORNEC) AS FORNEC, DATA_EMISSAO, DATA_VENCIMENTO, VALOR, VALORPAGO, OBS "
-                + "FROM " + HcUtil.SCHEMA + ".duplicatas "
+                + "FROM " + HcUtil.schema(ctx, or) + ".duplicatas "
                 + "WHERE COALESCE(PAGO, 'N') <> 'S' AND DATA_PAGAMENTO IS NULL "
                 + "ORDER BY DATA_VENCIMENTO, NF, NDUPLI");
 

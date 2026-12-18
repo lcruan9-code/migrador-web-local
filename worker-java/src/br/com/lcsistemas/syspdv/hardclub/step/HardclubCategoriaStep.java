@@ -1,6 +1,7 @@
 package br.com.lcsistemas.syspdv.hardclub.step;
 
 import br.com.lcsistemas.syspdv.core.MigracaoContext;
+import br.com.lcsistemas.syspdv.hardclub.HardclubVariante;
 import br.com.lcsistemas.syspdv.core.MigracaoException;
 import br.com.lcsistemas.syspdv.step.StepBase;
 
@@ -13,18 +14,29 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * HARDCLUB {@code sgrupos} → {@code lc_sistemas.categoria}.
+ * HARDCLUB: o nível que TEM NOME vira {@code lc_sistemas.categoria}.
  *
- * <p><b>Por que o subgrupo vira categoria, e não o grupo.</b> O {@code cadprod} tem dois
- * níveis: {@code COD_GRUPO} (13 códigos) e {@code COD_SGRUPO} (43). Só o subgrupo tem nome —
- * a tabela {@code sgrupos} (48 linhas, ex.: 997/998/999 especiais). O {@code COD_GRUPO} não
- * tem nome em <b>nenhuma</b> das 11 tabelas do dump: {@code descgrupo} é desconto de convênio
- * por grupo, não cadastro. Criar categoria "GRUPO 003" seria inventar nome; então o nível
- * com nome vira categoria e a subcategoria fica a padrão do LC (id 1).
+ * <p>O {@code cadprod} tem dois níveis, {@code COD_GRUPO} e {@code COD_SGRUPO}, e cada
+ * geração do sistema nomeia um deles — ver {@link HardclubVariante}:
+ *
+ * <ul>
+ *   <li><b>CUMBICA</b> (mercearia): não existe a tabela {@code grupos}; quem tem nome é
+ *       {@code sgrupos} (48 linhas). O <b>subgrupo</b> vira a categoria.</li>
+ *   <li><b>TIBURCIO</b> (Neofarma Drogaria): {@code grupos} tem 13 nomes que cobrem
+ *       16.929 dos 16.930 produtos, e {@code sgrupos} está <b>vazia</b>. O <b>grupo</b>
+ *       vira a categoria.</li>
+ * </ul>
+ *
+ * <p><b>18/12/2026 — o defeito que isto conserta.</b> O step lia {@code sgrupos} e mais
+ * nada. Na Tiburcio ela está vazia, então nenhuma categoria era criada e <b>os 16.930
+ * produtos caíam na categoria PADRAO</b> do LC. Foi assim que a loja recebeu o cadastro.
+ *
+ * <p>Com os dois níveis nomeados, o grupo é a categoria e o subgrupo a subcategoria. Sem
+ * nome em nenhum, o step avisa no log e tudo fica na padrão — inventar "GRUPO 003" seria
+ * pior que não ter.
  *
  * <p>{@code sgrupos} não tem {@code COD_GRUPO} e a coluna de filial chama
- * {@code COD_FILAIL} (typo da origem). 2 dos 43 subgrupos usados no {@code cadprod} não
- * existem em {@code sgrupos}: esses produtos ficam na categoria padrão.
+ * {@code COD_FILAIL} (typo da origem).
  */
 public class HardclubCategoriaStep extends StepBase {
 
@@ -46,9 +58,17 @@ public class HardclubCategoriaStep extends StepBase {
         int ins = 0, ign = 0, err = 0;
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
+            HardclubVariante v = HcUtil.variante(ctx, or);
+            // A categoria sai de grupos quando ele tem nome; senao de sgrupos (CUMBICA).
+            boolean peloGrupo = v.grupoTemNome();
+            String tabela = peloGrupo ? "grupos"     : "sgrupos";
+            String colCod = peloGrupo ? "COD_GRUPO"  : "COD_SGRUPO";
+            String colNome = peloGrupo ? "DES_GRUPO" : "DES_SGRUPO";
+
             st = or.createStatement();
-            rs = st.executeQuery("SELECT TRIM(COD_SGRUPO) AS COD, DES_SGRUPO FROM "
-                + HcUtil.SCHEMA + ".sgrupos ORDER BY COD_SGRUPO");
+            rs = st.executeQuery("SELECT DISTINCT TRIM(" + colCod + ") AS COD, "
+                + colNome + " AS NOME FROM " + v.schema() + "." + tabela
+                + " ORDER BY 1");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.categoria(nome, comissao, pode_gourmet, "
@@ -57,7 +77,7 @@ public class HardclubCategoriaStep extends StepBase {
 
             while (rs.next()) {
                 String cod = HcUtil.txt(rs.getString("COD"));
-                String nome = HcUtil.txt(rs.getString("DES_SGRUPO"));
+                String nome = HcUtil.txt(rs.getString("NOME"));
                 if (cod.isEmpty() || nome.isEmpty() || mapa.containsKey(cod)) { ign++; continue; }
                 try {
                     pst.setString(1, fit(nome, 45));
@@ -74,7 +94,8 @@ public class HardclubCategoriaStep extends StepBase {
             }
             my.commit();
         } catch (SQLException e) {
-            throw new MigracaoException(getNome(), "Erro lendo sgrupos: " + e.getMessage(), e);
+            throw new MigracaoException(getNome(),
+                "Erro lendo a tabela de categorias: " + e.getMessage(), e);
         } finally { close(rs); close(st); close(pst); }
 
         ctx.put(CHAVE_MAPA, mapa);

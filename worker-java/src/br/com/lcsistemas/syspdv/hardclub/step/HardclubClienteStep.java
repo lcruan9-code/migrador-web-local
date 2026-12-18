@@ -73,7 +73,7 @@ public class HardclubClienteStep extends StepBase {
                 + "RG_FUNC, CPF_FUNC, CNPJ_FUNC, IE_FUNC, LOGRA1_FUNC, NUM1_FUNC, BAI1_FUNC, "
                 + "CID1_FUNC, UF1_FUNC, CEP1_FUNC, LOGRA2_FUNC, TEL1_FUNC, TEL2_FUNC, "
                 + "CON1_FUNC, CREDITO_FUNC, OBS_FUNC, EMAIL_FUNC, SEXO_FUNC, NASC_FUNC, "
-                + "INICIO_FUNC FROM " + HcUtil.SCHEMA + ".funcconv "
+                + "INICIO_FUNC FROM " + HcUtil.schema(ctx, or) + ".funcconv "
                 + "ORDER BY COD_EMPCONV, COD_FUNC");
 
             pst = prepararInsert(my,

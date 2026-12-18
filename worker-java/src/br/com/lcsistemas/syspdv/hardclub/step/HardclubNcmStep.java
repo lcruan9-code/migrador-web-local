@@ -41,7 +41,7 @@ public class HardclubNcmStep extends StepBase {
         try {
             st = or.createStatement();
             rs = st.executeQuery("SELECT DISTINCT TRIM(CLFISCAL) AS NCM FROM "
-                + HcUtil.SCHEMA + ".cadprod ORDER BY NCM");
+                + HcUtil.schema(ctx, or) + ".cadprod ORDER BY NCM");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.ncm(codigo, ex, descricao, aliquota_nacional, "

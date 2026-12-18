@@ -27,7 +27,28 @@ final class HcUtil {
      * de ser o mesmo. "cumbica" é o nome da loja (filial Cumbica), e foi mantido porque é
      * o que aparece no cabeçalho do dump que o cliente gera.
      */
-    static final String SCHEMA = "cumbica";
+    /**
+     * A variante deste backup, sondada uma vez e guardada no contexto.
+     *
+     * <p>Cada step chama sem se importar com quem chegou primeiro: a sonda roda na primeira
+     * chamada e as outras pegam do contexto.
+     */
+    static br.com.lcsistemas.syspdv.hardclub.HardclubVariante variante(
+            br.com.lcsistemas.syspdv.core.MigracaoContext ctx, java.sql.Connection or) {
+        br.com.lcsistemas.syspdv.hardclub.HardclubVariante v =
+            ctx.get(br.com.lcsistemas.syspdv.hardclub.HardclubVariante.CHAVE);
+        if (v == null) {
+            v = br.com.lcsistemas.syspdv.hardclub.HardclubVariante.detectar(or);
+            ctx.put(br.com.lcsistemas.syspdv.hardclub.HardclubVariante.CHAVE, v);
+        }
+        return v;
+    }
+
+    /** O schema em que o dump caiu — ver {@link #variante}. */
+    static String schema(br.com.lcsistemas.syspdv.core.MigracaoContext ctx,
+                         java.sql.Connection or) {
+        return variante(ctx, or).schema();
+    }
 
     /** Texto aparado; nunca null. A origem é utf8 e veio sem mojibake (0 casos medidos). */
     static String txt(String v) {

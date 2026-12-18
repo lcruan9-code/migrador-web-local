@@ -42,7 +42,7 @@ public class HardclubFabricanteStep extends StepBase {
         try {
             st = or.createStatement();
             rs = st.executeQuery("SELECT DISTINCT TRIM(DES_FABRICANTE) AS NOME FROM "
-                + HcUtil.SCHEMA + ".cadprod ORDER BY NOME");
+                + HcUtil.schema(ctx, or) + ".cadprod ORDER BY NOME");
 
             pst = prepararInsert(my,
                 "INSERT INTO lc_sistemas.fabricante(nome, datahora_alteracao, ativo) "

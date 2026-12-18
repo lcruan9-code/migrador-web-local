@@ -1,6 +1,7 @@
 package br.com.lcsistemas.syspdv.hardclub.step;
 
 import br.com.lcsistemas.syspdv.core.MigracaoContext;
+import br.com.lcsistemas.syspdv.hardclub.HardclubVariante;
 import br.com.lcsistemas.syspdv.core.MigracaoException;
 import br.com.lcsistemas.syspdv.step.StepBase;
 
@@ -60,12 +61,16 @@ public class HardclubProdutoStep extends StepBase {
         Statement st = null; ResultSet rs = null; PreparedStatement pst = null;
         try {
             st = or.createStatement();
+            HardclubVariante v = HcUtil.variante(ctx, or);
+            // CAT e' o nivel que o CategoriaStep nomeou (grupo ou subgrupo) — as duas
+            // geracoes nomeiam um so'. REFERENCIA nao existe na geracao nova: pedi-la
+            // derrubaria o SELECT inteiro, e com ele o cadastro de produtos.
             rs = st.executeQuery("SELECT DEL, TRIM(COD_PRODUTO) AS COD, TRIM(COD_BARRA) AS BARRA, "
-                + "DES_PRODUTO, DES_FABRICANTE, TRIM(COD_SGRUPO) AS SGRUPO, "
+                + "DES_PRODUTO, DES_FABRICANTE, TRIM(" + v.colunaCategoria() + ") AS CAT, "
                 + "TRIM(COD_UNIDADE) AS UNIDADE, CLFISCAL, PESO, MARGEM, CUSTO, COMPRA, "
                 + "MEDCUSTO, PRECO01, PRECO02, PRECO03, IPI, ICMS, SALDOESTOQUE, ESTOQUEMINIMO, "
-                + "ESTOQUEMAXIMO, COMISSAO, TOTFISCAL, CFOP, REGMS, REFERENCIA, ORIGEM, "
-                + "ALIQ_PIS, ALIQ_COFINS FROM " + HcUtil.SCHEMA + ".cadprod "
+                + "ESTOQUEMAXIMO, COMISSAO, TOTFISCAL, CFOP, REGMS, " + v.exprReferencia()
+                + ", ORIGEM, ALIQ_PIS, ALIQ_COFINS FROM " + v.schema() + ".cadprod "
                 + "ORDER BY COD_PRODUTO");
 
             pst = prepararInsert(my,
@@ -122,7 +127,7 @@ public class HardclubProdutoStep extends StepBase {
                     pst.setString(23, fit(HcUtil.txt(rs.getString("REGMS")), 20));
                     pst.setString(24, HcUtil.origem(rs.getString("ORIGEM")));
                     pst.setString(25, ativo ? "1" : "0");
-                    setIdOuNulo(pst, 26, mapaCategoria, HcUtil.txt(rs.getString("SGRUPO")));
+                    setIdOuNulo(pst, 26, mapaCategoria, HcUtil.txt(rs.getString("CAT")));
                     setIdOuNulo(pst, 27, mapaUnidade, HcUtil.txt(rs.getString("UNIDADE")).toUpperCase());
                     setIdOuNulo(pst, 28, mapaFabricante,
                         HcUtil.normalizar(HcUtil.fabricante(rs.getString("DES_FABRICANTE"))));

@@ -14,14 +14,37 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class HardclubRegrasTest {
 
     /**
-     * O dump não tem CREATE DATABASE nem USE: quem nomeia o schema é o registro. Se o
-     * registro e o {@code HcUtil.SCHEMA} divergirem, todo SELECT cai num banco vazio.
+     * O dump não tem CREATE DATABASE nem USE: quem nomeia o schema é o registro.
+     *
+     * <p>Até 18/12/2026 os steps liam uma constante {@code HcUtil.SCHEMA = "cumbica"} e este
+     * teste existia para travar as duas pontas. Agora quem manda é a sonda
+     * ({@link br.com.lcsistemas.syspdv.hardclub.HardclubVariante}), que procura no catálogo
+     * quem tem {@code cadprod} — o backup da loja Tiburcio chega com o cabeçalho dizendo
+     * outro nome, e o cliente avisou que ele muda. O registro continua sendo quem cria o
+     * schema, então o nome dele é o fallback da sonda: os dois têm de seguir iguais.
      */
     @Test
-    void o_schema_do_registro_e_o_que_os_steps_leem() {
-        assertEquals("cumbica", HcUtil.SCHEMA);
-        assertEquals(HcUtil.SCHEMA, RegistroSistemas.origem("hardclub").database);
+    void o_schema_do_registro_e_o_fallback_da_sonda() {
+        assertEquals("cumbica", RegistroSistemas.origem("hardclub").database);
         assertEquals("mysqldump", RegistroSistemas.origem("hardclub").tipo);
+        assertEquals(RegistroSistemas.origem("hardclub").database,
+                     br.com.lcsistemas.syspdv.hardclub.HardclubVariante.SCHEMA_FALLBACK);
+    }
+
+    /** A geração nova (Tiburcio) nomeia o grupo; a antiga (Cumbica), o subgrupo. */
+    @Test
+    void a_categoria_sai_do_nivel_que_tem_nome() {
+        assertEquals("COD_GRUPO",
+            br.com.lcsistemas.syspdv.hardclub.HardclubVariante.paraTeste(true, false, false).colunaCategoria());
+        assertEquals("COD_SGRUPO",
+            br.com.lcsistemas.syspdv.hardclub.HardclubVariante.paraTeste(false, true, true).colunaCategoria());
+    }
+
+    /** Pedir REFERENCIA onde ela não existe derruba o SELECT — e com ele o cadastro. */
+    @Test
+    void referencia_vira_constante_quando_a_coluna_nao_existe() {
+        assertEquals("'' AS REFERENCIA", br.com.lcsistemas.syspdv.hardclub.HardclubVariante.paraTeste(true, false, false).exprReferencia());
+        assertEquals("REFERENCIA",       br.com.lcsistemas.syspdv.hardclub.HardclubVariante.paraTeste(false, true, true).exprReferencia());
     }
 
     // ── Tributação: decisão do Ruan, TOTFISCAL 'FF' OU CFOP 540x ──────────────────────

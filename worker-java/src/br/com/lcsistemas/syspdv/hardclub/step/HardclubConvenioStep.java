@@ -54,7 +54,7 @@ public class HardclubConvenioStep extends StepBase {
                 + "CPF_CLIENTE, CNPJ_CLIENTE, IE_CLIENTE, LOGRA1_CLIENTE, NUM1_CLIENTE, "
                 + "BAI1_CLIENTE, CID1_CLIENTE, UF1_CLIENTE, CEP1_CLIENTE, TEL1_CLIENTE, "
                 + "TEL2_CLIENTE, CON1_CLIENTE, EMAIL_CLIENTE, OBS_CLIENTE "
-                + "FROM " + HcUtil.SCHEMA + ".empconv "
+                + "FROM " + HcUtil.schema(ctx, or) + ".empconv "
                 + "ORDER BY COD_CLIENTE, CASE WHEN COD_FILIAL = '02' THEN 0 ELSE 1 END");
 
             pst = prepararInsert(my,

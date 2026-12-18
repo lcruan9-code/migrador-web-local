@@ -48,7 +48,7 @@ public class HardclubFornecedorStep extends StepBase {
             rs = st.executeQuery("SELECT TRIM(COD_FORNEC) AS COD, RAZ_FORNEC, TIPO_FORNEC, "
                 + "CPF_FORNEC, CNPJ_FORNEC, IE_FORNEC, RG_FORNEC, LOGRA1_FORNEC, NUM1_FORNEC, "
                 + "BAI1_FORNEC, CID1_FORNEC, UF1_FORNEC, CEP1_FORNEC, TEL1_FORNEC, "
-                + "CON1_FORNEC, RAM1_FORNEC FROM " + HcUtil.SCHEMA + ".fornecedores "
+                + "CON1_FORNEC, RAM1_FORNEC FROM " + HcUtil.schema(ctx, or) + ".fornecedores "
                 + "ORDER BY COD_FORNEC");
 
             pst = prepararInsert(my,

@@ -65,7 +65,7 @@ public class HardclubReceberStep extends StepBase {
             rs = st.executeQuery("SELECT TRIM(NUMDOC) AS NUMDOC, TRIM(COD_EMPRESA) AS EMP, "
                 + "TRIM(COD_FUNC) AS FUNC, TRIM(DATA_VENCIMENTO) AS VENC, "
                 + "MIN(DATA_EMISSAO) AS EMISSAO, SUM(VLR_LIQUIDO) AS VALOR, COUNT(*) AS ITENS "
-                + "FROM " + HcUtil.SCHEMA + ".pdvconv WHERE SITUACAO = 'A' "
+                + "FROM " + HcUtil.schema(ctx, or) + ".pdvconv WHERE SITUACAO = 'A' "
                 + "GROUP BY TRIM(NUMDOC), TRIM(COD_EMPRESA), TRIM(COD_FUNC), TRIM(DATA_VENCIMENTO) "
                 + "ORDER BY EMISSAO, NUMDOC");
 
