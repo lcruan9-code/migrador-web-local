@@ -52,28 +52,15 @@ public class RmProdutoStep extends StepBase {
     // dicionário do arquivo. Qual tem valor NÃO foi verificado — o .ldf não veio
     // junto e o banco não abre sem ele (o .mdf foi copiado com transação aberta).
 
-    static boolean temColuna(Connection ms, String tabela, String coluna) {
-        Statement st = null; ResultSet rs = null;
-        try {
-            st = ms.createStatement();
-            rs = st.executeQuery("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
-                + "WHERE UPPER(TABLE_NAME) = UPPER('" + tabela + "') "
-                + "AND UPPER(COLUMN_NAME) = UPPER('" + coluna + "')");
-            return rs.next() && rs.getInt(1) > 0;
-        } catch (SQLException e) {
-            return false;
-        } finally { close(rs); close(st); }
-    }
-
     /** Expressão que devolve o nome da locação, conforme o que esta base tem. */
     static String exprLocal(Connection ms) {
-        if (temColuna(ms, "tab_estoque", "ID_LOCACAO") && temColuna(ms, "TAB_LOCACAO", "DESCRICAO")) {
+        if (RmColunas.tem(ms, "tab_estoque", "ID_LOCACAO") && RmColunas.tem(ms, "TAB_LOCACAO", "DESCRICAO")) {
             return "CAST(loc.DESCRICAO AS VARCHAR(80))";
         }
-        if (temColuna(ms, "tab_estoque", "LocacaoEstoque")) {
+        if (RmColunas.tem(ms, "tab_estoque", "LocacaoEstoque")) {
             return "CAST(e.LocacaoEstoque AS VARCHAR(80))";
         }
-        if (temColuna(ms, "tab_estoque", "LocalizacaoEstoque")) {
+        if (RmColunas.tem(ms, "tab_estoque", "LocalizacaoEstoque")) {
             return "CAST(e.LocalizacaoEstoque AS VARCHAR(80))";
         }
         return "CAST('' AS VARCHAR(80))";
@@ -81,7 +68,7 @@ public class RmProdutoStep extends StepBase {
 
     /** O JOIN só entra quando a locação vem da tabela de cadastro. */
     static String joinLocal(Connection ms) {
-        if (temColuna(ms, "tab_estoque", "ID_LOCACAO") && temColuna(ms, "TAB_LOCACAO", "DESCRICAO")) {
+        if (RmColunas.tem(ms, "tab_estoque", "ID_LOCACAO") && RmColunas.tem(ms, "TAB_LOCACAO", "DESCRICAO")) {
             return "LEFT JOIN dbo.TAB_LOCACAO loc ON loc.ID_LOCACAO = e.ID_LOCACAO ";
         }
         return "";
@@ -103,6 +90,11 @@ public class RmProdutoStep extends StepBase {
         Map<String, Integer> mapaCest = mapa(ctx, "mapaCestRm");
         Map<String, Integer> mapaCstA = mapa(ctx, "mapaCstA");
         Map<String, Integer> mapaCstB = mapa(ctx, "mapaCstB");
+        // 18/12/2026: ate' hoje o RM nao gravava nenhum dos tres — todo produto do cliente
+        // chegava ao LC na categoria PADRAO, sem subcategoria e sem fabricante.
+        Map<String, Integer> mapaCat  = mapa(ctx, RmCategoriaStep.MAPA);
+        Map<String, Integer> mapaSub  = mapa(ctx, RmSubcategoriaStep.MAPA);
+        Map<String, Integer> mapaFab  = mapa(ctx, RmFabricanteStep.MAPA);
 
         SimpleDateFormat horaFmt = new SimpleDateFormat("HH:mm:ss");
         String horaAtual = horaFmt.format(new java.util.Date());
@@ -124,7 +116,10 @@ public class RmProdutoStep extends StepBase {
                 // alias da staging MySQL). SIMPLES usa SituacaoTrbEstoque. Ambas existem — o ramo
                 // por regime (resolverSimples/resolverNormal) escolhe qual usar.
                 "CAST(CSTICMSEstoque AS VARCHAR(10)) AS st, CAST(situacaotrbestoque AS VARCHAR(20)) AS situacaotrbestoque, " +
-                exprLocal(ms) + " AS LOCAL " +
+                exprLocal(ms) + " AS LOCAL, " +
+                RmColunas.texto(RmColunas.colunaEstoque(ms, "GrupoEstoque", "GrupoProd"), 45) + " AS GRUPO, " +
+                RmColunas.texto(RmColunas.colunaEstoque(ms, "SubGrupoEstoque"), 45) + " AS SUBGRUPO, " +
+                RmColunas.texto(RmColunas.colunaEstoque(ms, "MarcaEstoque", "MarcaProd"), 150) + " AS MARCA " +
                 "FROM dbo.tab_estoque e " + joinLocal(ms)
                 + " WHERE LEN(LTRIM(RTRIM(ISNULL(e.produtoestoque,'')))) >= 1");
 
@@ -133,8 +128,9 @@ public class RmProdutoStep extends StepBase {
                 "codigo_barras, referencia, codigo, nome, datahora_cadastro, peso_bruto, preco_compra, " +
                 "estoque_minimo, estoque, preco_custo, preco_venda, preco_venda2, preco_venda3, preco_venda4, " +
                 "trib_icmsaliqsaida, trib_pissaida, trib_cofinssaida, trib_genero, " +
-                "id_ncm, id_cest, id_unidade, id_fornecedor, id_cst, id_cfop, local, id_empresa, ativo) " +
-                "VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?,1,'1')");
+                "id_ncm, id_cest, id_unidade, id_fornecedor, id_cst, id_cfop, local, " +
+                "id_categoria, id_subcategoria, id_fabricante, id_empresa, ativo) " +
+                "VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,1,'1')");
 
             while (rs.next()) {
                 String nome = s(rs.getString("produtoestoque"));
@@ -210,6 +206,11 @@ public class RmProdutoStep extends StepBase {
                     setIntOrNull(pst, 23, idCst);
                     pst.setInt(24, idCfop);
                     pst.setString(25, fit(s(rs.getString("LOCAL")), 80));
+                    String grupo = s(rs.getString("GRUPO"));
+                    setIntOrNull(pst, 26, mapaCat.get(RmColunas.chave(grupo)));
+                    setIntOrNull(pst, 27, mapaSub.get(
+                        RmSubcategoriaStep.chavePar(grupo, s(rs.getString("SUBGRUPO")))));
+                    setIntOrNull(pst, 28, mapaFab.get(RmColunas.chave(s(rs.getString("MARCA")))));
                     pst.executeUpdate();
                     ins++;
                 } catch (SQLException e) {

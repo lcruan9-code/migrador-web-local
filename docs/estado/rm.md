@@ -1,5 +1,46 @@
 # RM SISTEMAS — estado
 
+## 18/12/2026 — o RM não classificava o produto (categoria, subcategoria, fabricante)
+
+Achado ao investigar a locação: **o RM não tinha step de categoria, subcategoria nem
+fabricante**, e o `RmProdutoStep` não gravava nenhum dos três campos. Todo produto migrado
+chegava ao LC **na categoria PADRÃO**, sem subcategoria e sem fabricante — o mesmo defeito
+que a loja Tiburcio relatou no HARDCLUB, esperando a próxima migração do RM.
+
+No RM a classificação é **texto no próprio cadastro de produto** (`dbo.tab_estoque`), não
+tabela com código: `GrupoEstoque`, `SubGrupoEstoque`, `MarcaEstoque`, `ClasseEstoque`.
+
+| origem | destino | step novo |
+|---|---|---|
+| `GrupoEstoque` | `categoria` | `RmCategoriaStep` |
+| `SubGrupoEstoque` | `subcategoria` (pai = o grupo da mesma linha) | `RmSubcategoriaStep` |
+| `MarcaEstoque` | `fabricante` | `RmFabricanteStep` |
+| `ClasseEstoque` | — | não migrado (o LC não tem o eixo) |
+
+**Decisões tomadas:**
+
+- **Marca vira fabricante.** A tela do RM tem os dois campos, mas em `tab_estoque` só a marca
+  é texto — o fabricante existe apenas como FK (`ID_FABRICANTE` → `TAB_FABRICANTE`) no
+  cadastro novo. O LC tem um campo só, e no PDV é a marca que o operador procura.
+- **A grafia que fica é a que a loja mais usa.** `FERRAMENTAS` e ` ferramentas ` são a mesma
+  categoria; gravar a primeira em ordem alfabética deixava o cadastro do cliente minúsculo.
+  Com empate exato de contagem a caixa é arbitrária — o que importa é cair na mesma linha.
+- **Subgrupo sem grupo fica na categoria 1** em vez de virar órfão: `id_categoria` é NOT NULL
+  e perder a subcategoria seria pior.
+- **Grupo/marca escritos "PADRAO" na origem apontam para a linha 1 de fábrica**, sem criar uma
+  segunda PADRÃO.
+- Produto sem classificação migra com os campos nulos, como o resto do worker faz.
+
+`RmClassificacaoSmoke` roda os quatro steps de verdade contra o `banco_novo` real, com uma
+origem `dbo` sintética de 7 produtos, e confere onde cada um foi parar.
+
+### Ainda NÃO provado contra a base real
+
+Vale o mesmo da locação: falta o `.ldf`. Quando chegar, medir quantas categorias,
+subcategorias e fabricantes a RSV tem, e quantos produtos ficam sem classificação. Conferir
+também se esta base usa o texto do `tab_estoque` ou as FKs do cadastro novo — se for o
+segundo, a sonda cai na constante vazia e os três eixos saem zerados (o log avisa).
+
 ## 18/12/2026 — Locação (local do produto) passou a migrar
 
 **Pergunta do cliente (base RSV / R M Sistemas):** "o local do produto está em locação,

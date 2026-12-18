@@ -114,6 +114,10 @@ public class MigracaoRm implements AdaptadorMigracao {
         if (comProduto || sel.contains("NCM"))      steps.add(new RmNcmStep());
         if (comProduto || sel.contains("CEST"))     steps.add(new RmCestStep());
         if (comProduto || sel.contains("CST"))      steps.add(new RmCstCfopStep());
+        // Classificacao: categoria -> subcategoria (o pai vem do mapa) -> fabricante.
+        if (comProduto || sel.contains("CATEGORIA"))   steps.add(new RmCategoriaStep());
+        if (comProduto || sel.contains("CATEGORIA"))   steps.add(new RmSubcategoriaStep());
+        if (comProduto || sel.contains("FABRICANTE"))  steps.add(new RmFabricanteStep());
         if (comProduto)                             steps.add(new RmProdutoStep());
         if (comCliente)                             steps.add(new RmClienteStep());
         if (comReceber)                             steps.add(new RmReceberStep());
